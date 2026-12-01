@@ -476,7 +476,33 @@
     });
   };
 
-  UI.title = function () {
+  /* pause / menu: continue, sound toggle, restart (restart needs a second tap) */
+  UI.menu = function (road) {
+    return new Promise((resolve) => {
+      const label = () => `${I.speaker}声音：${YW.Audio.muted ? '关' : '开'}`;
+      const v = UI.modal(`<div class="mh"><h2>${road ? '已暂停' : '菜单'}</h2></div><div class="mb">
+        <p>${road ? '追赶、天气和作物生长都停下来了。' : '准备时间只在搜刮和建造时消耗，打开菜单时不会流逝。进度会自动保存在这台设备上。'}</p>
+        <div class="menu-list">
+          <button class="btn primary" data-a="go">继续</button>
+          <button class="btn ghost" data-a="sound">${label()}</button>
+          <button class="btn ghost" data-a="restart">重新开始</button>
+        </div></div>`, 'menu');
+      const close = (c) => { if (UI._menu !== api) return; UI._menu = null; UI.closeModal(v); resolve(c); };
+      const api = { close };
+      UI._menu = api;
+      v.querySelector('[data-a="go"]').onclick = () => close('go');
+      const snd = v.querySelector('[data-a="sound"]');
+      snd.onclick = () => { YW.Audio.unlock(); YW.Audio.toggle(); snd.innerHTML = label(); };
+      const rs = v.querySelector('[data-a="restart"]');
+      rs.onclick = () => {
+        if (rs.dataset.armed) close('restart');
+        else { rs.dataset.armed = '1'; rs.textContent = '再点一次，放弃当前进度'; rs.classList.add('warn'); }
+      };
+      setTimeout(() => v.querySelector('[data-a="go"]').focus({ preventScroll: true }), 80);
+    });
+  };
+
+  UI.title = function (save) {
     return new Promise((resolve) => {
       const v = h(`
         <div class="title" id="titleScreen">
@@ -484,19 +510,24 @@
           <h1><span>余</span><span>温</span><span>公</span><span>路</span></h1>
           <div class="tagline">外面的世界越来越<em>危险</em>，车里却越来越<em>温暖</em>。</div>
           <div class="start">
-            <button class="btn primary" id="startBtn">开始准备</button>
-            <div class="meta"><b>游戏页面 Demo</b> · 约 4 分钟<br>点地点搜集物资 → 回车上修车、布置 → 出发</div>
+            ${save ? `<button class="btn primary" id="contBtn">继续准备</button><button class="btn ghost light" id="startBtn">重新开始</button>`
+              : '<button class="btn primary" id="startBtn">开始准备</button>'}
+            <div class="meta">${save ? `存档：距离封城 <b>${fmtTime(save.remaining)}</b> · 家的温度 <b>${save.warmth}</b>/100<br>继续会回到出发前的准备阶段` : '<b>序章试玩</b> · 约 4 分钟<br>点地点搜集物资 → 回车上修车、布置 → 出发'}</div>
           </div>
-          <div class="keys">键盘：1–4 前往地点 · B 打开建造 · Enter 确认 · Esc 关闭</div>
+          <div class="keys">键盘：1–4 前往地点 · B 打开建造 · Enter 确认 · Esc 菜单 · M 静音</div>
         </div>`);
       el.modals.appendChild(v);
-      const b = v.querySelector('#startBtn');
-      setTimeout(() => b.focus({ preventScroll: true }), 300);
-      b.addEventListener('click', () => {
+      const go = (choice) => {
         v.style.opacity = '0';
+        v.style.pointerEvents = 'none';
         setTimeout(() => v.remove(), 900);
-        resolve();
-      });
+        resolve(choice);
+      };
+      const b = v.querySelector('#contBtn') || v.querySelector('#startBtn');
+      setTimeout(() => b.focus({ preventScroll: true }), 300);
+      v.querySelector('#startBtn').addEventListener('click', () => go('new'));
+      const c = v.querySelector('#contBtn');
+      if (c) c.addEventListener('click', () => go('continue'));
     });
   };
 })();

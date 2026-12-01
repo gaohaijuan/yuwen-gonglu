@@ -11,6 +11,7 @@
   const G = (YW.Game = {});
   let st = null;
   G.state = () => st;
+  const sfx = (n) => YW.Audio && YW.Audio.sfx(n);
 
   function fresh() {
     return {
@@ -62,7 +63,12 @@
     return n;
   }
 
+  function persist() {
+    if (st.phase === 'prep' && !st.busy) YW.Save.save(st);
+  }
+
   function sync() {
+    persist();
     UI.setGoals(st);
     UI.setInv(st.inv, { need: st.phase === 'prep' ? needs() : null });
     const sug = suggestion();
@@ -108,6 +114,7 @@
   function danger() {
     const m = st.remaining;
     const B = D.BROADCAST.find((b) => m >= b.min) || D.BROADCAST[D.BROADCAST.length - 1];
+    if (UI.ticker.text && UI.ticker.text !== B.text) sfx(B.alert ? 'alert' : 'radio');
     UI.radio(B.tag, B.text, B.alert);
     if (m < 80) tween(S.look, { powerCut: m < 40 ? 0.8 : 0.35, smoke: m < 40 ? 0.55 : 0.25 }, 2.4);
     if (m < 55) tween(S.look, { farHorde: 1 }, 3);
@@ -149,7 +156,9 @@
     if (minTimeToLeave() <= st.remaining) return;
     st.phase = 'fail';
     UI.clearMarker(); UI.closeLocCard();
+    UI.show('pauseBtn', false);
     await wait(0.8);
+    sfx('fail');
     const again = await UI.ask('来不及了',
       `<p>按现在的物资和剩下的 <b>${st.remaining} 分钟</b>，已经无法在封城前修好发动机并带上 12 升燃油。</p><p>下次试试：先去<b>老周修理铺</b>拿修车材料，修好发动机，再去<b>远山加油站</b>取油。剩下的时间再用来布置车厢。</p>`,
       [{ label: '重新开始', value: true, cls: 'primary' }]);
@@ -174,6 +183,7 @@
     let x1, y1;
     if (space === 'world') { x1 = x; y1 = y; } else if (space === 'bus') { [x1, y1] = S.busToWorld(x, 0); } else { [x1, y1] = S.busToWorld(x, BUS.roof - 14); }
     h.space = 'world'; h.x = x0; h.y = y0; h.state = 'climb';
+    sfx('door');
     h.dir = x1 >= x0 ? 1 : -1;
     await animate(dur || 0.42, (e, k) => {
       const ek = Ease.inOutSine(k);
@@ -246,9 +256,39 @@
     S.overview(); S.snapCam();
     sync();
     UI.radio('应急广播', D.BROADCAST[0].text, false);
-    UI.title().then(intro);
+    const save = YW.Save.load();
+    UI.title(save).then((choice) => {
+      if (choice === 'continue' && save) resume(save);
+      else { YW.Save.clear(); intro(); }
+    });
   };
+
+  /* continue from a saved preparation phase */
+  function resume(save) {
+    st.remaining = save.remaining; st.spent = save.spent; st.warmth = save.warmth;
+    Object.assign(st.inv, save.inv);
+    for (const id in st.locs) st.locs[id].used = (save.locs[id] && save.locs[id].used) || 0;
+    Object.assign(st.built, save.built);
+    st.seen = save.seen || {}; st.said = save.said || {};
+    const b = S.bus;
+    for (const id of ['bed', 'lamp', 'garden', 'barrel']) b.built[id] = st.built[id] ? 1 : 0;
+    if (st.built.lamp) b.lampOn = 1;
+    if (st.built.engine) Object.assign(b, { engine: 1, running: true, head: 1, board: 1 });
+    if (st.built.garden) { b.plants.growth = 0.16; b.plants.thirsty = true; }
+    for (const id in st.locs) S.buildingState[id] = st.locs[id].used;
+    S.look.tod = todFor(st.spent);
+    st.phase = 'prep'; st.busy = false;
+    UI.setTime(st.remaining);
+    UI.show(['timer', 'radio', 'goals', 'dock', 'inv', 'actions', 'pauseBtn'], true);
+    danger();
+    camOverview(1.6);
+    sync();
+    UI.caption('继续准备。', `距离封城还有 ${UI.fmtTime(st.remaining)}。`, 3);
+    checkFeasible();
+  }
+
   G.restart = function () {
+    YW.Save.clear();
     UI.closeLocCard(); UI.clearMarker(); UI.clearBubble(); UI.hideCaption(); UI.openSheet(false);
     document.getElementById('modals').querySelectorAll('.veil').forEach((v) => v.remove());
     st = fresh();
@@ -284,7 +324,7 @@
     danger();
     UI.caption('广播说：三小时后封城。', '走路和查看不花时间，搜刮和建造才会消耗准备时间。', 4.6);
     await wait(1.2);
-    UI.show(['goals', 'dock', 'inv', 'actions'], true);
+    UI.show(['goals', 'dock', 'inv', 'actions', 'pauseBtn'], true);
     st.phase = 'prep';
     st.busy = false;
     sync();
@@ -327,6 +367,7 @@
     if (h.space !== 'world' || Math.abs(h.x - (B.x + B.door)) > 4) await toWorld(B.x + B.door);
     // step inside
     h.state = 'walk';
+    sfx('door');
     await tween(h, { alpha: 0, y: W.WALK - 10, scale: 0.92 }, 0.38);
     h.state = 'idle';
     spendTime(round.t);
@@ -334,6 +375,7 @@
     const doorX = B.x + B.door;
     for (let i = 0; i < 7; i++) {
       S.burst('dust', doorX + (Math.random() - 0.5) * 50, W.BASE - 20 - Math.random() * 40, 2, { speed: 40, size: 8, grow: 14, life: 0.8, color: '#cbbfa6', alpha: 0.55 });
+      sfx(i % 2 ? 'hammer' : 'step');
       if (i % 2) S.burst('plank', doorX, W.BASE - 40, 2, { speed: 140, angle: -Math.PI / 2, spread: 1.6, grav: 420, life: 0.7, size: 5, color: ['#b88452', '#9aa3a8', '#e0603c'] });
       await wait(0.2);
     }
@@ -346,6 +388,7 @@
     h.smile = true; later(1.2, () => (h.smile = false));
     // loot flies into the inventory
     const entries = Object.entries(round.loot);
+    later(0.55, () => sfx('loot'));
     const lands = entries.map(([k, n], i) => UI.fly(doorX, W.BASE - 46, k, n, i * 0.17).then(() => {
       st.inv[k] += n;
       UI.bumpChip(k, st.inv[k]);
@@ -428,6 +471,7 @@
     if (R.warmth) {
       const [x, y] = id === 'garden' || id === 'barrel' ? S.busToWorld(BUS.slots[id], BUS.roof - 70) : S.busToWorld(BUS.slots[id], -90);
       UI.floatText(x, y, `家的温度 +${R.warmth}`, 'warmth', 1.8);
+      sfx('warmth');
       UI.popHome(id);
     }
     later(0.4, () => UI.bubble(R.line, heroHead, 3.4));
@@ -455,6 +499,7 @@
       S.burst('spark', wx, wy, 4, { speed: 220, spread: 2.4, life: 0.35, size: 3, color: ['#ffd58c', '#fff1c4', '#ffb14d'], glow: true, drag: 3 });
       if (Math.random() < 0.5) S.burst('dust', wx, wy + 10, 2, { speed: 30, size: 7, grow: 12, life: 0.7, color: '#d8ccb4', alpha: 0.5 });
       S.addTrauma(0.05);
+      sfx(kind === 'engine' && Math.random() < 0.5 ? 'saw' : 'hammer');
       await wait(0.22);
     }
     h.state = 'idle';
@@ -474,6 +519,7 @@
       S.burst('dust', sx, sy, 10, { speed: 60, size: 12, grow: 18, life: 0.9, color: '#d8ccb4', alpha: 0.6, w: 60 });
       await tween(b.built, { bed: 0.4 }, 0.8, Ease.linear);
       S.addTrauma(0.18);
+      sfx('place');
       S.burst('dust', sx, S.floorY() - 2, 8, { speed: 50, size: 9, grow: 14, life: 0.7, color: '#d8ccb4', alpha: 0.6, w: 90 });
       await tween(b.built, { bed: 1 }, 1.2, Ease.linear);
       S.burst('leaf', sx + 30, sy - 30, 6, { speed: 70, size: 3, life: 1.2, grav: 60, color: ['#ffd58c', '#fff1c4'], glow: true });
@@ -482,6 +528,7 @@
       await wait(0.25);
       const t0 = S.t;
       b.flicker = (i) => (S.t - t0 < 0.9 && Math.sin(S.t * 38 + i * 1.7) > 0.25 ? 0.15 : 1);
+      sfx('lamp');
       await tween(b, { lampOn: 1.15 }, 1.1, Ease.outCubic);
       b.flicker = null;
       S.addTrauma(0.12);
@@ -500,6 +547,7 @@
     if (id === 'garden') {
       await tween(b.built, { garden: 0.5 }, 0.9, Ease.linear);
       S.addTrauma(0.15);
+      sfx('place');
       const [x, y] = S.busToWorld(-80, BUS.roof - 40);
       S.burst('dust', x, y, 8, { speed: 50, size: 8, grow: 12, life: 0.7, color: '#8a6a4a', alpha: 0.6, w: 160 });
       await tween(b.built, { garden: 1 }, 1.1, Ease.linear);
@@ -509,6 +557,7 @@
     } else {
       await tween(b.built, { barrel: 0.5 }, 0.55, Ease.linear);
       S.addTrauma(0.22);
+      sfx('place');
       const [x, y] = S.busToWorld(BUS.barrel.x + 24, BUS.roof - 14);
       S.burst('dust', x, y, 8, { speed: 60, size: 8, grow: 12, life: 0.6, color: '#c9bca2', alpha: 0.6, w: 40 });
       await tween(b.built, { barrel: 1 }, 0.9, Ease.linear);
@@ -530,11 +579,13 @@
     // cough, cough, start
     for (let i = 0; i < 2; i++) {
       b.shake = 1;
+      sfx('cough');
       const [ex, ey] = S.busToWorld(-276, 38);
       S.burst('smoke', ex, ey, 6, { speed: 60, angle: Math.PI, spread: 1, size: 10, grow: 26, life: 1.4, color: '#34312e', alpha: 0.75, drag: 1.4 });
       await wait(0.55);
     }
     b.engine = 1; b.running = true; b.shake = 1.2;
+    sfx('engineStart');
     S.addTrauma(0.45);
     const [ex, ey] = S.busToWorld(-276, 38);
     S.burst('puff', ex, ey, 10, { speed: 90, angle: Math.PI, spread: 1.2, size: 12, grow: 30, life: 1.2, color: '#e9e4da', alpha: 0.8, drag: 1.6 });
@@ -589,6 +640,7 @@
     h.pack = false; h.state = 'drive'; h.x = BUS.slots.driver - 8; h.dir = 1;
     S.bus.head = 1;
     S.bus.shake = 1.4; S.addTrauma(0.35);
+    sfx('engineStart'); later(0.9, () => sfx('horn'));
     const [ex, ey] = S.busToWorld(-276, 38);
     S.burst('smoke', ex, ey, 10, { speed: 80, angle: Math.PI, spread: 1, size: 10, grow: 30, life: 1.4, color: '#5a5650', alpha: 0.7 });
     UI.caption('出发。', '带上这个小小的家，离开这座城。', 3.2);
@@ -602,6 +654,7 @@
     st.road.t = 0;
     tween(S.bus, { speed: 255 }, 3.4, Ease.inQuad);
     UI.show(['chase', 'vstat', 'pauseBtn'], true);
+    persist();
     UI.show(['radio'], false);
     UI.setVstat(st.inv.fuel, st.warmth);
     if (st.built.garden) {
@@ -638,6 +691,8 @@
     const gap = b.x - S.horde.x;
     const margin = clamp((gap - 280) / 1500, 0, 1);
     const stt = UI.setChase(margin);
+    if (stt === 'danger' && r.lastChase !== 'danger' && t > 1) sfx('alert');
+    r.lastChase = stt;
     if (stt === 'safe' && !st.said.safe && t > 3) { st.said.safe = true; UI.caption('甩开了。', '但它们还在后面。', 2.6); }
     if (gap > 2400) S.horde.goalShow = 0;
     // rain barrel
@@ -666,6 +721,7 @@
 
   function lightning(k) {
     S.look.flash = k || 1;
+    later(0.25 + Math.random() * 0.4, () => sfx('thunder'));
     S.addTrauma(0.15 * (k || 1));
     S.horde.goalShow = Math.max(S.horde.goalShow, 0);
   }
@@ -688,6 +744,7 @@
     UI.bumpChip(k, st.inv[k]);
     r.watered = true; r.wateredBy = k;
     S.bus.plants.thirsty = false;
+    sfx('water');
     // droplets over the planters
     for (let i = 0; i < 6; i++) {
       wait(i * 0.12).then(() => {
@@ -706,6 +763,7 @@
     if (st.phase !== 'road' && st.phase !== 'end') return;
     if (!st.built.garden || r.harvested || p.growth < 1) return;
     r.harvested = true;
+    sfx('harvest');
     const [x, y] = S.busToWorld(-80, BUS.roof - 50);
     S.burst('leaf', x, y, 16, { speed: 120, size: 4, life: 1.2, grav: 160, color: ['#8fcf6a', '#a4d27a', '#4f8c45'], w: 160, extra: { follow: 1 } });
     UI.fly(x, y, 'food', D.RULES.harvestFood, 0).then(() => {
@@ -755,6 +813,8 @@
 
   function showEnd() {
     st.phase = 'end';
+    YW.Save.clear();
+    sfx('finish');
     UI.show(['chase', 'vstat', 'pauseBtn', 'plant'], false);
     const I = D.ICON;
     const built = D.RECIPES.map((R) => `<div class="${st.built[R.id] ? '' : 'no'}">${I[R.id]}${R.name.replace('一张', '').replace('一盏', '')}</div>`).join('');
@@ -814,10 +874,17 @@
   G.key = function (e) {
     if (!st) return;
     const modal = document.querySelector('#modals .veil');
+    if (e.key === 'm' || e.key === 'M') {
+      YW.Audio.unlock();
+      const m = YW.Audio.toggle();
+      UI.toast(m ? '声音已关闭' : '声音已打开', 'speaker', 1.6);
+      return;
+    }
     if (e.key === 'Escape') {
+      if (UI._menu) { UI._menu.close('go'); return; }
       if (UI.locCardOpen()) { UI.closeLocCard(); sync(); return; }
       if (st.sheet) { G.closeBuild(); return; }
-      if (st.phase === 'road') { G.pause(); return; }
+      if (!modal && (st.phase === 'road' || st.phase === 'prep')) { G.pause(); return; }
     }
     if (modal || st.phase !== 'prep') return;
     if (e.key >= '1' && e.key <= '4') G.goLocation(D.LOCS[+e.key - 1].id);
@@ -825,17 +892,27 @@
     else if ((e.key === 'Enter' || e.key === ' ') && UI.locCardOpen() && document.activeElement === document.body) G.search(UI._loc.id);
   };
   G.pause = async function () {
-    if (st.phase !== 'road' || YW.Clock.paused) return;
+    if (!st || YW.Clock.paused || UI._menu) return;
+    if (!(st.phase === 'road' || (st.phase === 'prep' && !st.busy))) return;
+    if (document.querySelector('#modals .veil')) return;
+    if (st.phase === 'prep') { UI.closeLocCard(); if (st.sheet) G.closeBuild(); }
     YW.Clock.paused = true;
-    const choice = await UI.ask('已暂停', '<p>追赶、天气和作物生长都停下来了。</p>', [{ label: '重新开始', value: 'restart' }, { label: '继续', value: 'go', cls: 'primary' }]);
+    const choice = await UI.menu(st.phase === 'road');
     YW.Clock.paused = false;
     if (choice === 'restart') G.restart();
+    else if (st.phase === 'prep') sync();
+  };
+  /* app hidden / closed: keep progress and stop the chase (doc §22.4 切后台后安全暂停) */
+  G.onHide = function () {
+    if (!st) return;
+    persist();
+    if (st.phase === 'road') G.pause();
   };
 
   /* ---------------- debug hooks (used by automated checks) ---------------- */
   G.debug = {
     give(o) { for (const k in o) st.inv[k] = (st.inv[k] || 0) + o[k]; sync(); },
-    skipIntro() { if (st.phase === 'intro' || st.phase === 'title') { document.querySelectorAll('#modals .title').forEach((n) => n.remove()); st.phase = 'prep'; st.busy = false; YW.Clock.clear(); camOverview(); S.snapCam(); UI.show(['timer', 'radio', 'goals', 'dock', 'inv', 'actions'], true); UI.hideCaption(); UI.clearBubble(); danger(); sync(); } },
+    skipIntro() { if (st.phase === 'intro' || st.phase === 'title') { document.querySelectorAll('#modals .title').forEach((n) => n.remove()); st.phase = 'prep'; st.busy = false; YW.Clock.clear(); camOverview(); S.snapCam(); UI.show(['timer', 'radio', 'goals', 'dock', 'inv', 'actions', 'pauseBtn'], true); UI.hideCaption(); UI.clearBubble(); danger(); sync(); } },
     state: () => st,
     async buildAll() { for (const id of ['engine', 'bed', 'lamp', 'garden', 'barrel']) await G.build(id); },
   };
