@@ -327,6 +327,7 @@
     UI.caption('广播说：三小时后封城。', '走路和查看不花时间，搜刮和建造才会消耗准备时间。', 4.6);
     await wait(1.2);
     UI.show(['goals', 'dock', 'inv', 'actions', 'pauseBtn'], true);
+    UI.peekGoals(6);
     st.phase = 'prep';
     st.busy = false;
     sync();
@@ -373,30 +374,22 @@
     await tween(h, { alpha: 0, y: W.WALK - 10, scale: 0.92 }, 0.38);
     h.state = 'idle';
     spendTime(round.t);
-    S.buildingShake[id] = 1;
-    const doorX = B.x + B.door;
-    for (let i = 0; i < 7; i++) {
-      S.burst('dust', doorX + (Math.random() - 0.5) * 50, W.BASE - 20 - Math.random() * 40, 2, { speed: 40, size: 8, grow: 14, life: 0.8, color: '#cbbfa6', alpha: 0.55 });
-      sfx(i % 2 ? 'hammer' : 'step');
-      if (i % 2) S.burst('plank', doorX, W.BASE - 40, 2, { speed: 140, angle: -Math.PI / 2, spread: 1.6, grav: 420, life: 0.7, size: 5, color: ['#b88452', '#9aa3a8', '#e0603c'] });
-      await wait(0.2);
-    }
-    S.buildingShake[id] = 0;
+    UI.clearBubble();
+    const entries = Object.entries(round.loot);
+    // 搜刮现场: open containers one by one; every icon that lands adds its share to the inventory
+    await YW.Scav.run(L, used, round.loot, (k, n) => {
+      st.inv[k] += n;
+      UI.bumpChip(k, st.inv[k]);
+      S.bus.fuelGauge = clamp(st.inv.fuel / 34, 0, 1);
+      UI.setGoals(st);
+    });
     st.locs[id].used++;
     S.buildingState[id] = st.locs[id].used;
+    S.buildingShake[id] = 1; later(0.3, () => (S.buildingShake[id] = 0));
     // come out with a full bag
     h.bag = 1;
     await tween(h, { alpha: 1, y: W.WALK, scale: 1 }, 0.32, Ease.outBack);
     h.smile = true; later(1.2, () => (h.smile = false));
-    // loot flies into the inventory
-    const entries = Object.entries(round.loot);
-    later(0.55, () => sfx('loot'));
-    const lands = entries.map(([k, n], i) => UI.fly(doorX, W.BASE - 46, k, n, i * 0.17).then(() => {
-      st.inv[k] += n;
-      UI.bumpChip(k, st.inv[k]);
-      S.bus.fuelGauge = clamp(st.inv.fuel / 34, 0, 1);
-    }));
-    await Promise.all(lands);
     h.bag = 0.35;
     UI.toast(entries.map(([k, n]) => `${D.MAT[k].name} <b>+${n}</b>`).join('　'), L.id, 2.6);
     // first time seeing a material: show what it is for
@@ -1200,6 +1193,7 @@
       else if (e.key === 'Enter' || e.key === 'e' || e.key === 'E') G.stopLeave();
       return;
     }
+    if (YW.Scav.open) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); YW.Scav.next && YW.Scav.next(); } return; }
     if (modal || st.phase !== 'prep') return;
     if (e.key >= '1' && e.key <= '4') G.goLocation(D.LOCS[+e.key - 1].id);
     else if (e.key === 'b' || e.key === 'B') G.openBuild();

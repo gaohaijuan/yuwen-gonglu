@@ -28,6 +28,27 @@
       rounds: [ { loot: { seed: 3, wood: 4, water: 2 }, t: 15 }, { loot: { wood: 4, seed: 2, cloth: 1 }, t: 20 } ] },
   ];
 
+  /* 搜刮现场：每个地点每一轮有几处可以翻的容器。容器只决定“哪种物资藏在哪”，数量取自上面 rounds 的 loot，
+     所以调数值仍只改 LOCS。art: cabinet 柜子 / crate 木箱 / box 纸箱 / drawer 抽屉 / fridge 冰柜 / drum 油桶 */
+  const SCAV = {
+    garage: { theme: 'garage', rounds: [
+      [{ name: '工具柜', art: 'cabinet', keys: ['wire'], tint: '#c9463a' }, { name: '零件箱', art: 'crate', keys: ['scrap'] }, { name: '木料堆', art: 'lumber', keys: ['wood'] }],
+      [{ name: '后院木堆', art: 'lumber', keys: ['wood'] }, { name: '废料桶', art: 'drum', keys: ['scrap'], tint: '#5c7a8a' }, { name: '工作台抽屉', art: 'drawer', keys: ['wire'] }],
+    ] },
+    store: { theme: 'store', rounds: [
+      [{ name: '罐头货架', art: 'box', keys: ['food'] }, { name: '饮料冰柜', art: 'fridge', keys: ['water'] }, { name: '杂货篮', art: 'crate', keys: ['cloth'], tint: '#c98d6b' }],
+      [{ name: '仓库纸箱', art: 'box', keys: ['food'] }, { name: '布料柜', art: 'cabinet', keys: ['cloth'], tint: '#4f7f79' }, { name: '木托盘', art: 'lumber', keys: ['wood'] }],
+    ] },
+    gas: { theme: 'gas', rounds: [
+      [{ name: '油桶', art: 'drum', keys: ['fuel'], tint: '#c9463a' }, { name: '维修柜', art: 'cabinet', keys: ['scrap', 'wire'], tint: '#5c7a8a' }],
+      [{ name: '备用油桶', art: 'drum', keys: ['fuel'], tint: '#3f6f9a' }, { name: '值班室抽屉', art: 'drawer', keys: ['food', 'water'] }],
+    ] },
+    nursery: { theme: 'nursery', rounds: [
+      [{ name: '种子柜', art: 'drawer', keys: ['seed'] }, { name: '育苗木箱', art: 'crate', keys: ['wood'] }, { name: '水壶架', art: 'box', keys: ['water'] }],
+      [{ name: '旧花架', art: 'lumber', keys: ['wood'] }, { name: '种子罐', art: 'cabinet', keys: ['seed'], tint: '#6e9a5c' }, { name: '遮阳布', art: 'crate', keys: ['cloth'] }],
+    ] },
+  };
+
   const RECIPES = [
     { id: 'engine', name: '修好发动机', cost: { scrap: 4, wire: 2 }, t: 20, warmth: 0, required: true,
       eff: '出发的必要条件。', line: '发动机响了。我们能走了。' },
@@ -130,5 +151,5 @@
     lettuce: svg(`<path d="M16 27c-7 0-11-4-11-9 0-3 2-5 4-6-1-4 3-7 7-6 4-1 8 2 7 6 2 1 4 3 4 6 0 5-4 9-11 9z" fill="#8fcf6a" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 26V14m0 4-4-3m4 6 4-3" stroke="#4f8c45" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
   };
 
-  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON, SITES };
+  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON, SITES, SCAV };
 })();

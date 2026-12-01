@@ -30,7 +30,7 @@
         <div class="ticker"><span id="radioText"></span></div>
         <span class="wave"><i></i><i></i><i></i><i></i><i></i></span>
       </div>
-      <div class="goals paper fx gone" id="goals">
+      <div class="goals paper fx gone mini" id="goals" role="button" aria-label="出发条件，点击展开或收起">
         <span class="pill-head">出发条件</span>
         <div class="goal" id="gEngine"><span class="tick">${I.check}</span><span class="t">修好发动机</span><span class="s" id="gEngineS"></span></div>
         <div class="goal" id="gFuel"><span class="tick">${I.check}</span><span class="t">燃油 <span class="num" id="gFuelN">0</span>/12 升</span><span class="s" id="gFuelS"></span></div>
@@ -96,6 +96,10 @@
       el[id] = document.getElementById(id);
     }
     UI.el = el;
+    el.ui = root;
+    // goals panel: collapsed pill by default; tap toggles, completed goals peek it open for a moment
+    el.goals.insertAdjacentHTML('beforeend', '<span class="toggle" id="goalsToggle">展开 ▾</span>');
+    el.goals.addEventListener('click', () => { UI.goalsPinned = el.goals.classList.contains('mini'); setGoalsMini(!UI.goalsPinned); });
     // dock
     el.dock.innerHTML = D.LOCS.map((L, i) => `
       <button class="loc-btn paper" data-loc="${L.id}" aria-label="${L.name}">
@@ -186,7 +190,20 @@
     el.warmBar.style.transform = `scaleX(${st.warmth / 100})`;
     el.homes.querySelectorAll('i').forEach((i) => i.classList.toggle('on', !!st.built[i.dataset.id]));
   };
+  function setGoalsMini(mini) {
+    el.goals.classList.toggle('mini', mini);
+    const t = document.getElementById('goalsToggle');
+    if (t) t.textContent = mini ? '展开 ▾' : '收起 ▴';
+  }
+  UI.setGoalsMini = setGoalsMini;
+  UI.peekGoals = function (sec) {
+    if (UI.goalsPinned) return;
+    clearTimeout(UI._peekT);
+    setGoalsMini(false);
+    UI._peekT = setTimeout(() => { if (!UI.goalsPinned) setGoalsMini(true); }, (sec || 3) * 1000);
+  };
   UI.flashGoal = function (id) {
+    UI.peekGoals(3.2);
     const g = id === 'engine' ? el.gEngine : el.gFuel;
     g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash');
   };

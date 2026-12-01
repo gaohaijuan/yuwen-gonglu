@@ -190,11 +190,23 @@
     door() { tone('sine', 180, 120, 0.12, 0.12); burst('bandpass', 900, 1.5, 0.08, 0.08, 0.04); },
     step() { burst('lowpass', 700, 0.7, 0.05, 0.05); },
     fail() { tone('triangle', 392, 330, 0.4, 0.06); tone('triangle', 311, 262, 0.6, 0.05, 0.18); },
+    thunk() { tone('sine', 170, 90, 0.12, 0.16); burst('lowpass', 600, 0.8, 0.08, 0.1); },
+    open() { burst('bandpass', 700, 2.5, 0.22, 0.08, 0, 0.03); tone('triangle', 260, 380, 0.16, 0.05, 0.02); },
+    pop(r) { const f = 620 * (r || 1); tone('triangle', f, f * 1.5, 0.09, 0.08); tone('sine', f * 2, f * 2, 0.06, 0.03, 0.02); },
+    tick(r) { const f = 1180 * (r || 1); tone('sine', f, f, 0.12, 0.06); tone('triangle', f * 1.5, f * 1.5, 0.08, 0.025, 0.03); },
     finish() { [392, 523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 1.6 - i * 0.15, 0.05, i * 0.14)); },
   };
-  A.sfx = function (name) {
+  const lastAt = {};
+  A.sfx = function (name, rate) {
     if (!ctx || muted || ctx.state !== 'running') return;
     const f = FX[name];
-    if (f) try { f(); } catch (e) { /* audio errors must never break the game */ }
+    if (!f) return;
+    // rate-limit identical sounds so rapid bursts don't smear into noise (≥ 40 ms apart)
+    const now = ctx.currentTime;
+    if (lastAt[name] && now - lastAt[name] < 0.04) return;
+    lastAt[name] = now;
+    // ±5% random pitch on frequent sounds keeps them from sounding mechanical
+    const r = (rate || 1) * (0.95 + Math.random() * 0.1);
+    try { f(r); } catch (e) { /* audio errors must never break the game */ }
   };
 })();

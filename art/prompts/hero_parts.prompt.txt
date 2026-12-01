@@ -1,0 +1,16 @@
+A character sprite sheet for 2D cutout (paper puppet) animation in a cozy post-apocalyptic road-trip game. One young survivor kid, exactly the character in the attached reference image: brown knitted beanie #A8693B with ribbed cuff, dark brown bob hair #4A3226, round peach face #F2CFA6 with one big black dot eye and a soft pink blush, red knitted scarf #C9463A, cream canvas jacket #ECE0C6, dark olive-brown trousers #5D4B3D with cream cuff stripes, dark brown boots #3A2C22, olive-tan canvas backpack #8B6A45 with two buckle pockets.
+
+Everything is drawn in pure side view facing RIGHT, at exactly the same scale, in exactly the rendering of the reference: cozy storybook 2D cartoon illustration, clean rounded chibi shapes, thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted warm colors.
+
+Layout on a wide canvas, every item separated by wide empty gaps, no two items touching:
+Left third: the fully assembled kid standing still, side view facing right, arms relaxed down, as a proportion reference (head about one third of total height).
+Right two thirds, the same kid split into separate loose pieces, each piece complete and closed, laid out in a tidy grid:
+1. the head with beanie and hair, side view facing right, with a short neck stub at the bottom;
+2. the torso only: jacket with the red scarf wrapped at the neck, no head, no arms, no legs, a rounded top and a straight bottom edge at the waist;
+3. the backpack alone, side view;
+4. one arm hanging straight down: cream jacket sleeve with a small peach mitten hand at the bottom and a rounded shoulder cap at the top;
+5. the same arm again but in the darker shade #CDBF9F (the far arm);
+6. one leg hanging straight down: trouser leg with the cream cuff stripe and a boot pointing right at the bottom, rounded hip cap at the top;
+7. the same leg again (identical, for the other side).
+
+Background: one flat pure magenta #FF00FF everywhere, nothing touching the image edges. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.

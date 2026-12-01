@@ -13,8 +13,189 @@
     return [x1, y1];
   }
 
-  /* h: { dir, state, phase, bag, hold:'hammer'|'can'|'mug'|null, blanket } */
+  /* ---------------- hero: illustrated cutout rig ----------------
+     Parts are AI-illustrated pieces (assets/hero, see art/prompts/hero_parts.prompt.txt) hung on the same
+     joint angles the old vector hero used, so every existing pose (walk, run, climb, work, drive, sit) still works.
+     Units: world units, origin at the feet, facing right. */
+  const RIG = {
+    upp: 0.2087,                       // world units per part pixel
+    hipY: -22, hemY: -20, neckY: -41, shoulderY: -36.2,
+    legX: { f: 2.5, b: -1.5 }, armX: { f: 1, b: 3.5 }, pack: [-11, -29],
+    eye: [7.6, -11.4],
+  };
+  Art.HERO_RIG_FALLBACK={"full": {"w": 137, "h": 321, "pivot": [68.6, 317.6]}, "head": {"w": 136, "h": 141, "pivot": [76.2, 132.4]}, "torso": {"w": 89, "h": 114, "pivot": [43.8, 110.0]}, "pack": {"w": 119, "h": 107, "pivot": [59.6, 53.6]}, "armF": {"w": 48, "h": 110, "pivot": [30.0, 8.8], "len": 98.4}, "armB": {"w": 47, "h": 110, "pivot": [29.6, 8.8], "len": 98.4}, "legF": {"w": 63, "h": 125, "pivot": [22.4, 16.0], "len": 106.0}, "legB": {"w": 63, "h": 125, "pivot": [22.6, 16.0], "len": 106.0}, "_unitsPerPx": 0.2087};
+  const PARTS = {};
+  let rigMeta = null, rigReady = false;
+  (function loadRig() {
+    // the rig table is embedded (fetch() is blocked when the game is opened from file://)
+    rigMeta = Art.HERO_RIG_FALLBACK;
+    const names = ['head', 'torso', 'pack', 'armF', 'armB', 'legF', 'legB', 'full'];
+    let left = names.length;
+    for (const n of names) {
+      const img = new Image();
+      img.onload = () => { if (--left === 0) rigReady = true; };
+      img.onerror = () => { left = -999; }; // missing art: keep the vector fallback
+      img.src = `assets/hero/${n}.png`;
+      PARTS[n] = img;
+    }
+  })();
+  Art.heroRigReady = () => rigReady;
+  Art.heroPart = (n) => (rigReady ? { img: PARTS[n], meta: rigMeta[n], upp: RIG.upp } : null);
+
+  function part(g, n, x, y, rot, sx, sy) {
+    const m = rigMeta[n], u = RIG.upp;
+    g.save();
+    g.translate(x, y);
+    if (rot) g.rotate(rot);
+    if ((sx || 1) !== 1 || (sy || 1) !== 1) g.scale(sx || 1, sy || 1);
+    g.drawImage(PARTS[n], -m.pivot[0] * u, -m.pivot[1] * u, m.w * u, m.h * u);
+    g.restore();
+  }
+  function handAt(n, x, y, rot) {
+    const L = rigMeta[n].len * RIG.upp * 0.93;
+    return [x - Math.sin(rot) * L, y + Math.cos(rot) * L];
+  }
+
+  function drawHeroRig(g, h, t) {
+    const st = h.state, ph = h.phase || 0;
+    g.save();
+    g.scale(h.dir < 0 ? -1 : 1, 1);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    const walking = st === 'walk' || st === 'run';
+    const run = st === 'run';
+    const swing = walking ? Math.sin(ph) : 0;
+    const bob = walking ? -Math.abs(Math.cos(ph)) * (run ? 2.6 : 1.6) : st === 'idle' ? Math.sin(t * 2.2) * 0.5 : 0;
+    const sit = st === 'sit' || st === 'drive';
+    const crouch = st === 'search' ? 4 : st === 'work' ? 2 : 0;
+    const by = (sit ? 13 : crouch) + bob;
+    const lean = run ? 0.08 : walking ? 0.03 : st === 'work' ? 0.06 : 0;
+
+    // soft contact shadow
+    if (!sit && !h.noShadow) {
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.beginPath(); g.ellipse(1, 0, 12, 2.8, 0, 0, TAU); g.fill();
+    }
+    // legs (rotation = -angle-from-down; crouching shortens them)
+    const hipY = RIG.hipY + by;
+    const legScale = sit ? 1 : (RIG.hipY + crouch) / RIG.hipY;
+    let lb, lf;
+    if (sit) { lb = -1.25; lf = -1.15; }
+    else if (st === 'climb') { lb = -0.9; lf = 0.3; }
+    else { const la = walking ? swing * (run ? 0.7 : 0.5) : st === 'search' ? 0.35 : 0; lb = la; lf = -la; }
+    // arms
+    // canvas rotation r turns the hanging limb toward (-sin r, cos r): negative = forward (facing right)
+    const armSwing = walking ? swing * (run ? 0.85 : 0.6) : 0;
+    let fa;
+    if (st === 'work') fa = -2.4 + Math.max(0, Math.sin(t * 12)) * 1.9;
+    else if (st === 'search') fa = -1.1 + Math.sin(t * 9) * 0.35;
+    else if (st === 'drive') fa = -1.3;
+    else if (st === 'sit' && h.hold) fa = -1.5;
+    else if (st === 'climb') fa = -2.6;
+    else fa = walking ? armSwing : 0.04;           // opposite to the front leg
+    const ba = walking ? -armSwing * 0.9 : st === 'search' ? -0.6 : st === 'climb' ? -2.1 : sit ? -0.5 : -0.03;
+
+    g.save();
+    g.translate(0, hipY); g.rotate(lean); g.translate(0, -hipY);
+    const shY = RIG.shoulderY + by;
+    part(g, 'armB', RIG.armX.b, shY, ba);
+    part(g, 'legB', RIG.legX.b, hipY, lb, 1, legScale);
+    part(g, 'legF', RIG.legX.f, hipY, lf, 1, legScale);
+    // head bobs a touch behind the body; drawn before the torso so the scarf wraps over the neck
+    const headY = RIG.neckY + by + (walking ? Math.cos(ph * 2) * 0.35 : 0);
+    const nod = st === 'work' ? Math.sin(t * 12) * 0.03 : walking ? Math.sin(ph) * 0.02 : Math.sin(t * 1.3) * 0.015;
+    part(g, 'head', 1, headY, nod);
+    // blink / smile on the illustrated face
+    const blink = Math.sin(t * 0.9 + (h.seed || 0)) > 0.985;
+    if (blink || h.smile) {
+      g.save(); g.translate(1, headY); g.rotate(nod);
+      if (blink) {
+        g.fillStyle = '#f3cfaa'; g.beginPath(); g.ellipse(RIG.eye[0], RIG.eye[1], 2.1, 3, 0, 0, TAU); g.fill();
+        g.strokeStyle = '#3a2620'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(RIG.eye[0] - 1.6, RIG.eye[1] + 0.6); g.quadraticCurveTo(RIG.eye[0], RIG.eye[1] + 1.6, RIG.eye[0] + 1.6, RIG.eye[1] + 0.6); g.stroke();
+      }
+      if (h.smile) { g.strokeStyle = '#7a3a2a'; g.lineWidth = 0.9; g.lineCap = 'round'; g.beginPath(); g.arc(RIG.eye[0] + 2, RIG.eye[1] + 6.2, 1.6, 0.25, 2.5); g.stroke(); }
+      g.restore();
+    }
+    part(g, 'torso', 0, RIG.hemY + by, 0);
+    if (h.pack !== false && !sit) {
+      const full = clamp(h.bag || 0, 0, 1);
+      part(g, 'pack', RIG.pack[0] - full * 1.2, RIG.pack[1] + by + (walking ? Math.sin(ph * 2) * 0.4 : 0), walking ? -swing * 0.04 : 0, 1 + full * 0.14, 1 + full * 0.1);
+    }
+    if (h.blanket) drawBlanket(g, by);           // under the front arm so the hand and mug stay visible
+    part(g, 'armF', RIG.armX.f, shY, fa);
+    const [ax, ay] = handAt('armF', RIG.armX.f, shY, fa);
+    drawHeld(g, h, st, ax, ay, fa, t);
+    g.restore();
+    g.restore();
+  }
+
+  function drawHeld(g, h, st, ax, ay, rot, t) {
+    if (h.hold === 'hammer' && st === 'work') {
+      g.save(); g.translate(ax, ay); g.rotate(rot);
+      g.fillStyle = '#8a5a34'; g.strokeStyle = OUT; g.lineWidth = 0.9;
+      g.beginPath(); Art.rr(g, -1.3, -1, 2.6, 13, 1); g.fill(); g.stroke();
+      g.fillStyle = '#7d878c'; g.beginPath(); Art.rr(g, -5, 10, 10, 4.5, 1.2); g.fill(); g.stroke();
+      g.restore();
+    } else if (h.hold === 'wrench' && st === 'work') {
+      g.save(); g.translate(ax, ay); g.rotate(rot);
+      g.fillStyle = '#9aa3a8'; g.strokeStyle = OUT; g.lineWidth = 0.9;
+      g.beginPath(); Art.rr(g, -1.3, -1, 2.6, 13, 1); g.fill(); g.stroke();
+      g.beginPath(); g.arc(0, 13, 3.4, 0, TAU); g.fill(); g.stroke();
+      g.restore();
+    } else if (h.hold === 'mug') {
+      // enamel mug with a handle: cream body, red rim, warm drink
+      g.strokeStyle = OUT; g.lineWidth = 0.9;
+      g.beginPath(); g.arc(ax - 1.4, ay - 3.2, 2.4, Math.PI * 0.5, Math.PI * 1.5); g.stroke();
+      g.fillStyle = Art.vgrad(g, ay - 8, ay + 1, '#fbf4e4', '#e3d6bc'); g.beginPath(); Art.rr(g, ax - 0.5, ay - 8, 8, 9, 1.8); g.fill(); g.stroke();
+      g.fillStyle = '#c9463a'; g.fillRect(ax - 0.5, ay - 8, 8, 1.6);
+      g.fillStyle = '#7a4a2a'; g.beginPath(); g.ellipse(ax + 3.5, ay - 7.6, 3.4, 0.9, 0, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) { const k = (t * 0.6 + i * 0.5) % 1; g.globalAlpha = 1 - k; g.beginPath(); g.moveTo(ax + 2 + i * 3, ay - 9 - k * 10); g.quadraticCurveTo(ax + 5 + i * 3, ay - 13 - k * 10, ax + 2 + i * 3, ay - 17 - k * 10); g.stroke(); }
+      g.globalAlpha = 1;
+    } else if (h.hold === 'can') {
+      g.fillStyle = '#5fa8d0'; g.beginPath(); Art.rr(g, ax - 3, ay - 8, 12, 9, 3); g.fill(); g.strokeStyle = OUT; g.lineWidth = 1; g.stroke();
+      g.fillRect(ax + 8, ay - 7, 6, 2);
+    }
+  }
+  /* plaid throw draped over the shoulders (matches the bed blanket) */
+  function drawBlanket(g, by) {
+    const y = by;
+    g.save();
+    const shape = new Path2D();
+    const P2 = shape;
+    P2.moveTo(-9, -47 + y);
+    P2.bezierCurveTo(-2, -51 + y, 8, -50 + y, 12, -45 + y);   // over the shoulders
+    P2.bezierCurveTo(17, -36 + y, 19, -20 + y, 18, -7 + y);    // front drape
+    P2.bezierCurveTo(10, -3 + y, 2, -6 + y, -4, -4 + y);       // soft wavy hem
+    P2.bezierCurveTo(-10, -2 + y, -15, -5 + y, -17, -8 + y);
+    P2.bezierCurveTo(-18, -24 + y, -16, -38 + y, -9, -47 + y); // back drape
+    P2.closePath();
+    g.fillStyle = Art.vgrad(g, -51 + y, -3 + y, '#f6e7c8', '#dcc298');
+    g.fill(shape);
+    g.save(); g.clip(shape);
+    g.fillStyle = 'rgba(201,141,107,0.38)';
+    for (let x = -16; x < 20; x += 7) g.fillRect(x, -52 + y, 2.4, 52);
+    g.fillStyle = 'rgba(169,185,138,0.35)';
+    for (let yy = -46; yy < 0; yy += 7) g.fillRect(-18, yy + y, 38, 2);
+    // fold shading on the far side, highlight on the shoulder
+    g.fillStyle = 'rgba(90,60,30,0.16)'; g.beginPath(); g.ellipse(-12, -24 + y, 6, 20, 0.1, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(4, -46 + y, 7, 2, -0.15, 0, TAU); g.fill();
+    g.restore();
+    g.strokeStyle = 'rgba(70,48,30,0.85)'; g.lineWidth = 1.1; g.lineJoin = 'round';
+    g.stroke(shape);
+    // fringe
+    g.strokeStyle = 'rgba(150,110,70,0.8)'; g.lineWidth = 0.8;
+    for (let x = -14; x < 17; x += 3) { const hy = -5 + y + Math.sin(x * 0.5) * 1.2; g.beginPath(); g.moveTo(x, hy); g.lineTo(x + 0.4, hy + 2.6); g.stroke(); }
+    g.restore();
+  }
+
   Art.drawHero = function (g, h, t) {
+    if (rigReady) return drawHeroRig(g, h, t);
+    return drawHeroVector(g, h, t);
+  };
+
+  /* original vector hero: fallback while the illustrated parts load */
+  function drawHeroVector(g, h, t) {
     const st = h.state;
     const ph = h.phase || 0;
     g.save();
@@ -129,7 +310,7 @@
       g.save(); g.clip(); g.fillStyle = 'rgba(201,141,107,0.55)'; for (let x = -14; x < 18; x += 8) g.fillRect(x, -50 + by, 3, 46); g.restore();
     }
     g.restore();
-  };
+  }
 
   /* ---------------- zombies ---------------- */
   Art.drawZombie = function (g, z, t, glow) {
