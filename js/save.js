@@ -5,7 +5,7 @@
   'use strict';
   const YW = window.YW;
   const KEY = 'yuwen.opening.v1';
-  const FIELDS = ['remaining', 'spent', 'inv', 'locs', 'built', 'warmth', 'seen', 'said'];
+  const FIELDS = ['remaining', 'spent', 'inv', 'locs', 'built', 'warmth', 'seen', 'said', 'hero'];
 
   function storage() {
     try { const s = window.localStorage; s.setItem(KEY + '.t', '1'); s.removeItem(KEY + '.t'); return s; } catch (e) { return null; }

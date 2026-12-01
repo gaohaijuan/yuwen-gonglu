@@ -1,0 +1,18 @@
+A character sprite sheet for 2D cutout (paper puppet) animation in a cozy post-apocalyptic road-trip game. One adult woman survivor in her early thirties: dark brown hair #3B2A22 tied in a low messy bun with a few loose strands framing the face, warm light skin #EBC4A0, calm determined look; mustard yellow knitted scarf #D9A441; olive green waxed-canvas field jacket #6E7A4E with a cream corduroy collar, two chest pockets and rolled cuffs; dark indigo denim trousers #3F4A5C slightly rolled at the ankle; brown leather lace-up boots #5A3A26; olive-tan canvas backpack #8B6A45 with two buckle pockets (same backpack as the reference).
+
+Everything is drawn in pure side view facing RIGHT, at exactly the same scale, in the same rendering as the reference image: cozy storybook 2D cartoon illustration, thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted warm colors. Adult proportions: about 5.5 heads tall, slim and grounded, believable adult face with a small nose and calm expression, one simple dark eye, no chibi proportions.
+
+Layout on a wide canvas, every item separated by wide empty gaps, no two items touching:
+Left third: the fully assembled adult standing still, side view facing right, arms relaxed down, wearing the backpack, as a proportion reference.
+Right two thirds, the same adult split into separate loose pieces, each piece complete and closed, laid out in a tidy grid:
+1. the head with hair, side view facing right, with a short neck stub at the bottom;
+2. the torso only: jacket with the scarf at the neck, no head, no arms, no legs, a rounded top at the shoulders and a straight bottom edge at the hips;
+3. the backpack alone, side view;
+4. one arm hanging perfectly straight down: jacket sleeve with a bare hand at the bottom and a rounded shoulder cap at the top;
+5. the same arm again but in a slightly darker shade (the far arm);
+6. one leg hanging perfectly straight down: trouser leg with a boot pointing right at the bottom, rounded hip cap at the top;
+7. the same leg again (identical, for the other side).
+
+Background: one flat pure magenta #FF00FF everywhere, nothing touching the image edges. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.
+
+The attached reference image shows the exact rendering style and sheet layout to match (it shows a child; draw the adult described above instead).

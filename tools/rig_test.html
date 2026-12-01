@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><base href="../"><title>hero rig test</title>
+<style>body{margin:0;background:#c9b896}canvas{display:block}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script src="js/core.js"></script>
+<script src="js/data.js"></script>
+<script src="js/art-base.js"></script>
+<script src="js/hero-meta.js"></script>
+<script src="js/art-actors.js"></script>
+<script>
+/* Rig check: for each hero, the reference full-body art next to the assembled puppet in several poses.
+   Open via a local server: http://127.0.0.1:8080/tools/rig_test.html?t=1.2 */
+const c = document.getElementById('c'), g = c.getContext('2d');
+const P = new URLSearchParams(location.search);
+const T = +(P.get('t') || 0.6), Z = +(P.get('z') || 2.2);
+const poses = (P.get('poses') || 'idle,walk,run,work,search,sit,drive,climb').split(',');
+function draw() {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#d8c8a6'; g.fillRect(0, 0, c.width, c.height);
+  const ids = YW.Art.heroes().filter((id) => !P.get('only') || P.get('only').split(',').includes(id));
+  ids.forEach((id, row) => {
+    YW.Art.setHero(id);
+    const base = 20 + (row + 1) * 82 * Z;
+    g.setTransform(Z, 0, 0, Z, 0, 0);
+    g.fillStyle = '#b8a47e'; g.fillRect(0, base / Z, c.width, 1 / Z);
+    const m = YW.HERO_META[id], im = new Image(); im.src = m._dir + '/full.png';
+    if (im.complete && im.naturalWidth) { const u = m._unitsPerPx; g.drawImage(im, 30 - m.full.pivot[0] * u, base / Z - m.full.pivot[1] * u, m.full.w * u, m.full.h * u); }
+    poses.forEach((st, i) => {
+      g.save(); g.translate(75 + i * 34, base / Z);
+      YW.Art.drawHero(g, { dir: 1, state: st, phase: T * 3, alpha: 1, bag: 0.5, seed: 1, hold: st === 'work' ? 'hammer' : st === 'sit' ? 'mug' : null, blanket: st === 'sit' && P.get('blanket') === '1', smile: P.get('smile') === '1' }, T);
+      g.restore();
+    });
+  });
+  window.__ok = YW.Art.heroes().map((id) => (YW.Art.setHero(id), YW.Art.heroRigReady()));
+}
+setTimeout(draw, 600); setTimeout(draw, 1500);
+</script></body></html>

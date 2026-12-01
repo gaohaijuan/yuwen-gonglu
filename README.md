@@ -1,6 +1,6 @@
 # 余温公路 · 网页版序章
 
-一辆旧车，一点余温。2D 横版末日逃亡与车厢养成的网页试玩版，纯 HTML/CSS/JavaScript，没有外部依赖，美术与声音都由代码生成。
+一辆旧车，一点余温。2D 横版末日逃亡与车厢养成的网页试玩版，纯 HTML/CSS/JavaScript，没有外部依赖。场景与声音由代码生成，角色是 AI 插画部件拼成的纸偶骨骼。
 
 完整玩法见 [docs/玩法设计文档.md](docs/玩法设计文档.md)，画面参考见 `docs/效果图/`。
 
@@ -30,6 +30,7 @@ python -m http.server 8080
 
 ## 一局流程
 
+0. **选择身份**：林岚（护士）、周野（汽修师傅）、小满（孩子），序章里只影响外形；上次的选择会记住。
 1. **最后三小时**：四个地点各可搜两次，搜刮和建造扣准备时间，走路和阅读不扣。
 2. **修车与布置**：修发动机、取到 12 升燃油即可出发；床、暖灯、车顶菜园、雨水桶是可选的「家的温度」。
 3. **出城**：尸群在后面追，车顶的菜可以浇水、收获。
@@ -53,6 +54,8 @@ python -m http.server 8080
 | `js/audio.js` | WebAudio 合成环境声、音效与收音机音乐 |
 | `js/save.js` | 本地存档与设置 |
 | `js/main.js` | 启动、主循环、缩放与输入 |
+
+角色美术：`art/prompts/hero_*.prompt.txt` 是出图提示词（Windows 上的 Codex 出图），`tools/build_hero.py <图> <id> <身高>` 把整张部件图切成 `assets/hero_<id>/` 并重新生成 `js/hero-meta.js`；`tools/rig_test.html` 用来并排检查各个动作。
 
 调试：浏览器控制台里可用 `YW.Game.debug`（`skipIntro()`、`give({fuel: 10})`、`buildAll()`、`state()`、`road()`）。
 

@@ -151,5 +151,12 @@
     lettuce: svg(`<path d="M16 27c-7 0-11-4-11-9 0-3 2-5 4-6-1-4 3-7 7-6 4-1 8 2 7 6 2 1 4 3 4 6 0 5-4 9-11 9z" fill="#8fcf6a" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 26V14m0 4-4-3m4 6 4-3" stroke="#4f8c45" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
   };
 
-  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON, SITES, SCAV };
+  /* playable survivors (art: assets/hero*, tools/build_hero.py). Cosmetic in the prologue. */
+  const HEROES = [
+    { id: 'woman', name: '林岚', age: 32, tag: '社区医院护士', bio: '值完最后一个夜班，<br>手很稳，话不多。', line: '先把能用的都带上。' },
+    { id: 'man', name: '周野', age: 38, tag: '汽修厂师傅', bio: '街口的老周修理铺是他的，<br>这辆大巴的毛病他最清楚。', line: '车能响，人就能走。' },
+    { id: 'kid', name: '小满', age: 12, tag: '跟着收音机长大的孩子', bio: '一个人守着车库，<br>等广播里说回家的路。', line: '我、我可以的。' },
+  ];
+
+  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES };
 })();

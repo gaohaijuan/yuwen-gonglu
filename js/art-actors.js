@@ -17,30 +17,61 @@
      Parts are AI-illustrated pieces (assets/hero, see art/prompts/hero_parts.prompt.txt) hung on the same
      joint angles the old vector hero used, so every existing pose (walk, run, climb, work, drive, sit) still works.
      Units: world units, origin at the feet, facing right. */
-  const RIG = {
-    upp: 0.2087,                       // world units per part pixel
+  /* Several heroes share one rig: tables come from js/hero-meta.js (tools/build_hero.py).
+     The original kid keeps its hand-tuned joints; adults derive theirs from the measured pieces. */
+  const KID_RIG = {
+    upp: 0.2087, k: 1,
     hipY: -22, hemY: -20, neckY: -41, shoulderY: -36.2,
     legX: { f: 2.5, b: -1.5 }, armX: { f: 1, b: 3.5 }, pack: [-11, -29],
-    eye: [7.6, -11.4],
+    eye: [7.6, -11.4], eyeR: [2.1, 3], skin: '#f3cfaa', smile: true,
   };
-  Art.HERO_RIG_FALLBACK={"full": {"w": 137, "h": 321, "pivot": [68.6, 317.6]}, "head": {"w": 136, "h": 141, "pivot": [76.2, 132.4]}, "torso": {"w": 89, "h": 114, "pivot": [43.8, 110.0]}, "pack": {"w": 119, "h": 107, "pivot": [59.6, 53.6]}, "armF": {"w": 48, "h": 110, "pivot": [30.0, 8.8], "len": 98.4}, "armB": {"w": 47, "h": 110, "pivot": [29.6, 8.8], "len": 98.4}, "legF": {"w": 63, "h": 125, "pivot": [22.4, 16.0], "len": 106.0}, "legB": {"w": 63, "h": 125, "pivot": [22.6, 16.0], "len": 106.0}, "_unitsPerPx": 0.2087};
-  const PARTS = {};
-  let rigMeta = null, rigReady = false;
-  (function loadRig() {
-    // the rig table is embedded (fetch() is blocked when the game is opened from file://)
-    rigMeta = Art.HERO_RIG_FALLBACK;
-    const names = ['head', 'torso', 'pack', 'armF', 'armB', 'legF', 'legB', 'full'];
-    let left = names.length;
-    for (const n of names) {
-      const img = new Image();
-      img.onload = () => { if (--left === 0) rigReady = true; };
-      img.onerror = () => { left = -999; }; // missing art: keep the vector fallback
-      img.src = `assets/hero/${n}.png`;
-      PARTS[n] = img;
+  function deriveRig(m) {
+    const u = m._unitsPerPx, H = m._height || 74, k = H / 67;
+    const legL = m.legF.len * u;
+    const hipY = -legL;
+    const hemY = hipY + 0.03 * H;
+    const torsoH = (m.torso.pivot[1] - (m.torso.top || 0)) * u;
+    const top = hemY - torsoH;
+    const back = -m.torso.pivot[0] * u;
+    const packW = m.pack.w * u;
+    const r = {
+      upp: u, k,
+      hipY, hemY, neckY: top + 0.035 * H, shoulderY: top + 0.27 * torsoH,
+      legX: { f: 2.5 * k, b: -1.5 * k }, armX: { f: 1 * k, b: 3.5 * k },
+      pack: [back - 0.12 * packW, hemY - 0.45 * torsoH],
+      eye: null, eyeR: [2.1, 3], skin: m._skin || '#f0c8a4', smile: false,   // adult faces already carry an expression
+    };
+    if (m.head.eye) {
+      r.eye = [(m.head.eye[0] - m.head.pivot[0]) * u, (m.head.eye[1] - m.head.pivot[1]) * u];
+      r.eyeR = [m.head.eyeSize[0] * u * 0.75 + 0.4, m.head.eyeSize[1] * u * 0.75 + 0.4];
     }
-  })();
-  Art.heroRigReady = () => rigReady;
-  Art.heroPart = (n) => (rigReady ? { img: PARTS[n], meta: rigMeta[n], upp: RIG.upp } : null);
+    return Object.assign(r, m._rig || {});
+  }
+  const NAMES = ['head', 'torso', 'pack', 'armF', 'armB', 'legF', 'legB', 'full'];
+  const HEROES = {};
+  const META = (window.YW && YW.HERO_META) || {};
+  for (const id in META) {
+    const m = META[id];
+    const H = HEROES[id] = { id, meta: m, rig: id === 'kid' ? KID_RIG : deriveRig(m), parts: {}, ready: false, failed: false };
+    let left = NAMES.length;
+    for (const n of NAMES) {
+      const img = new Image();
+      img.onload = () => { if (--left === 0) H.ready = true; };
+      img.onerror = () => { H.failed = true; };
+      img.src = `${m._dir}/${n}.png`;
+      H.parts[n] = img;
+    }
+  }
+  let cur = HEROES.kid || null;
+  Art.heroes = () => Object.keys(HEROES).filter((id) => !HEROES[id].failed);
+  Art.setHero = (id) => { if (HEROES[id]) cur = HEROES[id]; return cur && cur.id; };
+  Art.heroId = () => (cur ? cur.id : 'kid');
+  Art.heroRigReady = () => !!(cur && cur.ready);
+  /* height relative to the tallest hero, so portraits keep true proportions */
+  Art.heroScale = (id) => { const hs = Object.values(HEROES).map((x) => x.meta._height || 67); return HEROES[id] ? (HEROES[id].meta._height || 67) / Math.max(...hs) : 1; };
+  Art.heroPortrait = (id) => (HEROES[id] ? `${HEROES[id].meta._dir}/full.png` : '');
+  Art.heroPart = (n) => (cur && cur.ready ? { img: cur.parts[n], meta: cur.meta[n], upp: cur.rig.upp } : null);
+  let RIG = KID_RIG, rigMeta = null, PARTS = null;
 
   function part(g, n, x, y, rot, sx, sy) {
     const m = rigMeta[n], u = RIG.upp;
@@ -57,6 +88,8 @@
   }
 
   function drawHeroRig(g, h, t) {
+    RIG = cur.rig; rigMeta = cur.meta; PARTS = cur.parts;
+    const K = RIG.k;
     const st = h.state, ph = h.phase || 0;
     g.save();
     g.scale(h.dir < 0 ? -1 : 1, 1);
@@ -67,14 +100,15 @@
     const swing = walking ? Math.sin(ph) : 0;
     const bob = walking ? -Math.abs(Math.cos(ph)) * (run ? 2.6 : 1.6) : st === 'idle' ? Math.sin(t * 2.2) * 0.5 : 0;
     const sit = st === 'sit' || st === 'drive';
-    const crouch = st === 'search' ? 4 : st === 'work' ? 2 : 0;
-    const by = (sit ? 13 : crouch) + bob;
+    const crouch = (st === 'search' ? 4 : st === 'work' ? 2 : 0) * K;
+    // seated hip sits at the same seat height for everyone (bus seats were built for the kid)
+    const by = (sit ? RIG.hipY * -1 - 9 * K : crouch) + bob;
     const lean = run ? 0.08 : walking ? 0.03 : st === 'work' ? 0.06 : 0;
 
     // soft contact shadow
     if (!sit && !h.noShadow) {
       g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.beginPath(); g.ellipse(1, 0, 12, 2.8, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(1, 0, 12 * K, 2.8, 0, 0, TAU); g.fill();
     }
     // legs (rotation = -angle-from-down; crouching shortens them)
     const hipY = RIG.hipY + by;
@@ -107,13 +141,15 @@
     part(g, 'head', 1, headY, nod);
     // blink / smile on the illustrated face
     const blink = Math.sin(t * 0.9 + (h.seed || 0)) > 0.985;
-    if (blink || h.smile) {
+    const smile = h.smile && RIG.smile;
+    if (RIG.eye && (blink || smile)) {
+      const E = RIG.eye, R = RIG.eyeR;
       g.save(); g.translate(1, headY); g.rotate(nod);
       if (blink) {
-        g.fillStyle = '#f3cfaa'; g.beginPath(); g.ellipse(RIG.eye[0], RIG.eye[1], 2.1, 3, 0, 0, TAU); g.fill();
-        g.strokeStyle = '#3a2620'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(RIG.eye[0] - 1.6, RIG.eye[1] + 0.6); g.quadraticCurveTo(RIG.eye[0], RIG.eye[1] + 1.6, RIG.eye[0] + 1.6, RIG.eye[1] + 0.6); g.stroke();
+        g.fillStyle = RIG.skin; g.beginPath(); g.ellipse(E[0], E[1], R[0], R[1], 0, 0, TAU); g.fill();
+        g.strokeStyle = '#3a2620'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(E[0] - R[0] * 0.8, E[1] + 0.6); g.quadraticCurveTo(E[0], E[1] + 1.6, E[0] + R[0] * 0.8, E[1] + 0.6); g.stroke();
       }
-      if (h.smile) { g.strokeStyle = '#7a3a2a'; g.lineWidth = 0.9; g.lineCap = 'round'; g.beginPath(); g.arc(RIG.eye[0] + 2, RIG.eye[1] + 6.2, 1.6, 0.25, 2.5); g.stroke(); }
+      if (smile) { g.strokeStyle = '#7a3a2a'; g.lineWidth = 0.9; g.lineCap = 'round'; g.beginPath(); g.arc(E[0] + 2 * K, E[1] + 6.2 * K, 1.6, 0.25, 2.5); g.stroke(); }
       g.restore();
     }
     part(g, 'torso', 0, RIG.hemY + by, 0);
@@ -121,7 +157,14 @@
       const full = clamp(h.bag || 0, 0, 1);
       part(g, 'pack', RIG.pack[0] - full * 1.2, RIG.pack[1] + by + (walking ? Math.sin(ph * 2) * 0.4 : 0), walking ? -swing * 0.04 : 0, 1 + full * 0.14, 1 + full * 0.1);
     }
-    if (h.blanket) drawBlanket(g, by);           // under the front arm so the hand and mug stay visible
+    if (h.blanket) {
+      if (RIG === KID_RIG) drawBlanket(g, by);
+      else {
+        // the throw was drawn for the seated kid (top -34, hem +10): stretch it from this hero's neck to the seat
+        const top = RIG.neckY + by + 1.5 * K, bot = 10 * K;
+        g.save(); g.translate(0, top); g.scale(K, (bot - top) / 44); g.translate(0, 34); drawBlanket(g, 13); g.restore();
+      }
+    }
     part(g, 'armF', RIG.armX.f, shY, fa);
     const [ax, ay] = handAt('armF', RIG.armX.f, shY, fa);
     drawHeld(g, h, st, ax, ay, fa, t);
@@ -190,7 +233,7 @@
   }
 
   Art.drawHero = function (g, h, t) {
-    if (rigReady) return drawHeroRig(g, h, t);
+    if (cur && cur.ready) return drawHeroRig(g, h, t);
     return drawHeroVector(g, h, t);
   };
 

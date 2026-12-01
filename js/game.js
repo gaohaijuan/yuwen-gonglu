@@ -19,7 +19,7 @@
       inv: { wood: 0, scrap: 0, wire: 0, cloth: 0, seed: 0, water: 0, food: 0, fuel: 0, rain: 0 },
       locs: { garage: { used: 0 }, store: { used: 0 }, gas: { used: 0 }, nursery: { used: 0 } },
       built: { engine: false, bed: false, lamp: false, garden: false, barrel: false },
-      warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {},
+      warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {}, hero: Art.heroId(),
       road: { t: 0, watered: false, harvested: false, rainGot: false, ending: false, hordeV: 0, slow: 0, flashes: 0, wateredBy: null, camShift: 0, camZ: 1, camLift: 0, stop: null, burn: 0, fuelUsed: 0 },
     };
   }
@@ -261,12 +261,24 @@
     const save = YW.Save.load();
     UI.title(save).then((choice) => {
       if (choice === 'continue' && save) resume(save);
-      else { YW.Save.clear(); intro(); }
+      else { YW.Save.clear(); pickHero().then(intro); }
     });
   };
 
+  /* choose who drives the bus; remembered as the default for the next run */
+  async function pickHero() {
+    const list = D.HEROES.filter((x) => Art.heroes().includes(x.id));
+    if (list.length > 1) {
+      const id = await UI.pickHero(list, YW.Save.pref('hero') || list[0].id);
+      YW.Save.pref('hero', id);
+      Art.setHero(id);
+    }
+    st.hero = Art.heroId();
+  }
+
   /* continue from a saved preparation phase */
   function resume(save) {
+    Art.setHero(save.hero || 'kid'); st.hero = Art.heroId();
     st.remaining = save.remaining; st.spent = save.spent; st.warmth = save.warmth;
     Object.assign(st.inv, save.inv);
     for (const id in st.locs) st.locs[id].used = (save.locs[id] && save.locs[id].used) || 0;
@@ -301,7 +313,7 @@
     UI.chips.rain.hidden = true;
     UI.setTime(st.remaining);
     sync();
-    intro();
+    pickHero().then(intro);
   };
 
   function introCam() {

@@ -553,6 +553,60 @@
     });
   };
 
+  /* character select: cards with the illustrated full-body figure */
+  UI.pickHero = function (list, current) {
+    return new Promise((resolve) => {
+      let sel = Math.max(0, list.findIndex((x) => x.id === current));
+      const v = h(`
+        <div class="pick">
+          <div class="eyebrow">选择你的身份</div>
+          <h2>谁坐上这辆大巴？</h2>
+          <div class="cards">${list.map((x, i) => `
+            <button class="pc" data-i="${i}" style="--d:${i * 0.08}s">
+              <div class="ph"><img style="--s:${YW.Art.heroScale(x.id)}" src="${YW.Art.heroPortrait(x.id)}" alt="" draggable="false"></div>
+              <div class="nm">${x.name}<span>${x.age} 岁</span></div>
+              <div class="tg">${x.tag}</div>
+              <div class="bio">${x.bio}</div>
+              <div class="key">${i + 1}</div>
+            </button>`).join('')}
+          </div>
+          <div class="go"><button class="btn primary" id="pickGo">就是${list[sel].name}</button><span class="hint">←/→ 或 1–${list.length} 选择 · Enter 确认</span></div>
+        </div>`);
+      el.modals.appendChild(v);
+      const cards = [...v.querySelectorAll('.pc')];
+      const goBtn = v.querySelector('#pickGo');
+      const mark = (i, sound) => {
+        sel = i;
+        cards.forEach((c, j) => c.classList.toggle('on', j === i));
+        goBtn.textContent = `就是${list[i].name}`;
+        if (sound) YW.Audio.sfx && YW.Audio.sfx('tick', 1 + i * 0.12);
+      };
+      mark(sel);
+      const done = () => {
+        window.removeEventListener('keydown', onKey, true);
+        YW.Audio.sfx && YW.Audio.sfx('pop', 1.1);
+        cards[sel].classList.add('chosen');
+        v.classList.add('out');
+        setTimeout(() => v.remove(), 650);
+        resolve(list[sel].id);
+      };
+      const onKey = (e) => {
+        if (e.key === 'ArrowLeft') mark((sel + list.length - 1) % list.length, true);
+        else if (e.key === 'ArrowRight') mark((sel + 1) % list.length, true);
+        else if (e.key >= '1' && e.key <= String(list.length)) mark(+e.key - 1, true);
+        else if (e.key === 'Enter' || e.key === ' ') done();
+        else return;
+        e.preventDefault(); e.stopPropagation();
+      };
+      window.addEventListener('keydown', onKey, true);
+      cards.forEach((c, i) => {
+        c.addEventListener('click', () => { if (sel === i) done(); else mark(i, true); });
+        c.addEventListener('dblclick', () => { mark(i); done(); });
+      });
+      goBtn.addEventListener('click', done);
+    });
+  };
+
   UI.title = function (save) {
     return new Promise((resolve) => {
       const v = h(`
