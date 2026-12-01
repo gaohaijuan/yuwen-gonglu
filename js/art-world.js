@@ -524,8 +524,9 @@
     else { g.save(); g.translate(-50, -8); g.rotate(0.5); g.beginPath(); g.rect(-12, -10, 24, 20); g.fillStyle = '#b88452'; g.fill(); outline(g, 1.2); g.restore(); }
   }
 
-  function drawGas(g, st) {
-    const rnd = U.rng(303);
+  function drawGas(g, st, o) {
+    o = o || {};
+    const rnd = U.rng(o.seed || 303);
     // kiosk behind
     g.beginPath(); g.rect(-30, -150, 156, 150); g.fillStyle = Art.vgrad(g, -150, 0, '#ddd2bd', '#c7b9a0'); g.fill();
     g.save(); g.clip(); Art.grime(g, -30, -150, 156, 150, rnd, { n: 160 }); g.restore();
@@ -547,7 +548,7 @@
       g.fillStyle = '#c9463a'; g.fillRect(px - 6, -150, 13, 8); g.fillRect(px - 6, -40, 13, 8);
     }
     // canopy
-    g.beginPath(); Art.rr(g, -136, -216, 272, 34, 3); g.fillStyle = Art.vgrad(g, -216, -182, '#d4503f', '#b63d2e'); g.fill(); outline(g, 2);
+    g.beginPath(); Art.rr(g, -136, -216, 272, 34, 3); g.fillStyle = Art.vgrad(g, -216, -182, o.canopy ? o.canopy[0] : '#d4503f', o.canopy ? o.canopy[1] : '#b63d2e'); g.fill(); outline(g, 2);
     g.fillStyle = '#efe6d1'; g.fillRect(-136, -186, 272, 4);
     g.fillStyle = '#5a4b44'; g.fillRect(-130, -182, 260, 5);
     // canopy lights
@@ -556,7 +557,7 @@
     g.beginPath(); Art.rr(g, -88, -211, 24, 24, 4); g.fillStyle = '#f6eedb'; g.fill();
     g.fillStyle = '#c9463a'; g.fillRect(-82, -206, 9, 14); g.fillRect(-73, -204, 4, 2); g.fillRect(-71, -204, 2, 9);
     g.fillStyle = '#f6eedb'; g.fillRect(-80, -204, 5, 4);
-    Art.text(g, '远山加油站', 12, -199, 19, '#fbf3e3', { spacing: 2 });
+    Art.text(g, o.name || '远山加油站', 12, -199, o.nameSize || 19, '#fbf3e3', { spacing: 2 });
     // pump
     g.beginPath(); Art.rr(g, -52, -86, 34, 86, [5, 5, 0, 0]); g.fillStyle = Art.vgrad(g, -86, 0, '#e2604a', '#c4473a'); g.fill(); outline(g, 1.6);
     g.beginPath(); Art.rr(g, -47, -78, 24, 16, 2); g.fillStyle = '#f7efdc'; g.fill();
@@ -667,6 +668,48 @@
   };
   Art.FILLERS = [{ x: -600, seed: 7 }, { x: 618, seed: 9 }];
 
+  /* roadside stop (M1 第一次停车): an abandoned highway station.
+     state bits: 1 = pump drained, 2 = duty room searched */
+  function drawRoadGas(g, st) {
+    drawGas(g, st & 1 ? 1 : 0, { name: '国道服务站', nameSize: 18, canopy: ['#a95a4b', '#8a4236'], seed: 911 });
+    // the duty-room door: boarded up, or kicked open once searched
+    if (st & 2) {
+      g.beginPath(); g.rect(86, -92, 28, 92); g.fillStyle = '#20262a'; g.fill(); outline(g, 1.4);
+      g.beginPath(); g.moveTo(114, -92); g.lineTo(130, -86); g.lineTo(130, 4); g.lineTo(114, 0); g.closePath(); g.fillStyle = '#5a6c72'; g.fill(); outline(g, 1.2);
+      g.fillStyle = 'rgba(255,214,140,0.25)'; g.fillRect(88, -40, 24, 40);
+    } else {
+      g.save(); g.translate(100, -50);
+      for (const [y, r] of [[-22, -0.18], [6, 0.14]]) {
+        g.save(); g.translate(0, y); g.rotate(r);
+        g.beginPath(); g.rect(-20, -5, 40, 10); g.fillStyle = '#b88452'; g.fill(); outline(g, 1);
+        g.restore();
+      }
+      g.restore();
+    }
+    // window sign
+    g.save(); g.translate(44, -92); g.rotate(-0.06);
+    g.beginPath(); g.rect(-24, -9, 48, 18); g.fillStyle = '#f3ead6'; g.fill(); outline(g, 1);
+    Art.text(g, '暂停营业', 0, 0, 10, '#9a3b2e', {});
+    g.restore();
+    // weeds & a toppled cone: nobody has been here for days
+    g.fillStyle = '#5e7a4a';
+    for (const x of [-150, -128, 60, 134]) { g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + 3, -16, x + 8, -22); g.quadraticCurveTo(x + 6, -10, x + 10, 0); g.fill(); }
+    g.save(); g.translate(-100, -4); g.rotate(1.35);
+    g.beginPath(); g.moveTo(-7, 6); g.lineTo(0, -12); g.lineTo(7, 6); g.closePath(); g.fillStyle = '#e8803a'; g.fill(); outline(g, 1);
+    g.restore();
+  }
+  Art.SITES = {
+    roadGas: { w: 276, h: 222, draw: drawRoadGas,
+      lights: [{ x: -50, y: -170, r: 60, c: '#fff0c4', i: 0.55, flicker: true }],
+      spots: { pump: -36, office: 100 } },
+  };
+  const sCache = {};
+  Art.site = function (id, st) {
+    const key = id + st + '@' + Art.res;
+    if (!sCache[key]) sCache[key] = Art.sprite(320, 270, 160, 250, (g) => Art.SITES[id].draw(g, st));
+    return sCache[key];
+  };
+
   const bCache = {};
   Art.building = function (id, st) {
     const key = id + st + '@' + Art.res;
@@ -687,6 +730,7 @@
     for (const k in bCache) delete bCache[k];
     for (const k in hCache) delete hCache[k];
     for (const k in propCache) delete propCache[k];
+    for (const k in sCache) delete sCache[k];
   };
 
   /* ---------------- road ---------------- */

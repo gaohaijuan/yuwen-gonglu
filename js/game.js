@@ -20,7 +20,7 @@
       locs: { garage: { used: 0 }, store: { used: 0 }, gas: { used: 0 }, nursery: { used: 0 } },
       built: { engine: false, bed: false, lamp: false, garden: false, barrel: false },
       warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {},
-      road: { t: 0, watered: false, harvested: false, rainGot: false, ending: false, hordeV: 0, slow: 0, flashes: 0, wateredBy: null },
+      road: { t: 0, watered: false, harvested: false, rainGot: false, ending: false, hordeV: 0, slow: 0, flashes: 0, wateredBy: null, camShift: 0, camZ: 1, camLift: 0, stop: null, burn: 0, fuelUsed: 0 },
     };
   }
 
@@ -30,7 +30,9 @@
     Object.assign(b, { x: 0, speed: 0, shake: 0, engine: 0, running: false, hatch: 0, head: 0, board: 0, nameP: 0, lampOn: 0, flicker: null, ghost: null, barrelLevel: 0, fuelGauge: 0, steer: 0 });
     b.built = { bed: 0, lamp: 0, garden: 0, barrel: 0 };
     b.plants = { growth: 0, wet: 0, thirsty: false };
+    b.decor = { radio: 0 };
     b.cargo = st.inv;
+    S.site = null;
     Object.assign(S.hero, { space: 'bus', x: BUS.slots.idle, y: 0, dir: 1, state: 'idle', phase: 0, bag: 0, alpha: 1, hold: null, pack: true, blanket: false, smile: false, scale: 1 });
     Object.assign(S.look, { tod: 0.06, rain: 0, flash: 0, powerCut: 0, cityness: 1, smoke: 0, farHorde: 0, sirens: 0 });
     S.horde.x = -1600; S.horde.show = 0; S.horde.goalShow = 0;
@@ -295,7 +297,7 @@
     resetScene();
     S.overview(); S.snapCam();
     UI.show(['timer', 'radio', 'goals', 'dock', 'inv', 'actions'], false);
-    UI.show(['vstat', 'chase', 'pauseBtn', 'plant'], false);
+    UI.show(['vstat', 'chase', 'pauseBtn', 'plant', 'stopx'], false);
     UI.chips.rain.hidden = true;
     UI.setTime(st.remaining);
     sync();
@@ -669,7 +671,10 @@
   /* ---------------- road phase ---------------- */
   function roadUpdate(dt) {
     const r = st.road, b = S.bus;
-    r.t += dt;
+    const stop = r.stop;
+    // the scripted road timeline (rain, lightning, ending) waits while the bus is stopped at the station
+    const holding = !!stop && ['offer', 'braking', 'parked', 'leaving'].includes(stop.phase);
+    if (!holding) r.t += dt;
     const t = r.t;
     // world mood
     S.look.tod = Math.min(0.95, Math.max(S.look.tod, todFor(st.spent) + t * 0.0075));
@@ -681,20 +686,34 @@
     if (t > 15) S.look.rain = clamp((t - 15) / 6, 0, 1) * (r.ending && t > 49 ? clamp(1 - (t - 49) / 8, 0.55, 1) : 1);
     if (t > 26.5 && r.flashes === 0) { r.flashes = 1; lightning(); }
     if (t > 33 && r.flashes === 1) { r.flashes = 2; lightning(0.6); }
-    // slippery road slowdown
-    if (t > 28 && t < 32.5) b.speed = U.damp(b.speed, 150, 1.5, dt);
+    // speed: the stop controls the bus while it is braking / parked
+    if (holding) stopDrive(dt);
+    else if (t > 28 && t < 32.5) b.speed = U.damp(b.speed, 150, 1.5, dt);
     else if (!r.ending && t > 4) b.speed = U.damp(b.speed, 255, 0.8, dt);
     if (t > 28 && !st.said.slow) { st.said.slow = true; UI.toast('路面积水，车速变慢了', 'rain', 2.6); }
+    // fuel burns while the wheels turn (doc §8.2); parked costs nothing
+    if (b.speed > 5 && st.inv.fuel > 0) {
+      r.burn = (r.burn || 0) + dt * D.RULES.fuelBurn * Math.min(1.2, b.speed / 255);
+      if (r.burn >= 1) { r.burn -= 1; st.inv.fuel = Math.max(0, st.inv.fuel - 1); r.fuelUsed = (r.fuelUsed || 0) + 1; UI.setInv(st.inv); }
+    }
+    // roadside station appears a little after leaving town
+    if (!stop && t > 9) spawnSite();
+    if (stop && stop.phase === 'approach' && S.site.x - b.x < 780) offerStop();
     // horde
-    if (t > 34) r.hordeV = U.damp(r.hordeV, 60, 0.5, dt);
+    if (t > 34 && !holding) r.hordeV = U.damp(r.hordeV, 60, 0.5, dt);
     S.horde.x += r.hordeV * dt;
     const gap = b.x - S.horde.x;
-    const margin = clamp((gap - 280) / 1500, 0, 1);
-    const stt = UI.setChase(margin);
-    if (stt === 'danger' && r.lastChase !== 'danger' && t > 1) sfx('alert');
+    let stt;
+    if (holding && stop.phase !== 'offer' && stop.phase !== 'braking') {
+      stt = stopChase(gap);
+    } else {
+      const margin = clamp((gap - 280) / 1500, 0, 1);
+      stt = UI.setChase(margin);
+      if (stt === 'safe' && !st.said.safe && t > 3) { st.said.safe = true; UI.caption('甩开了。', '但它们还在后面。', 2.6); }
+      if (gap > 2400) S.horde.goalShow = 0;
+    }
+    if (stt === 'danger' && r.lastChase !== 'danger' && (t > 1 || holding)) sfx('alert');
     r.lastChase = stt;
-    if (stt === 'safe' && !st.said.safe && t > 3) { st.said.safe = true; UI.caption('甩开了。', '但它们还在后面。', 2.6); }
-    if (gap > 2400) S.horde.goalShow = 0;
     // rain barrel
     if (st.built.barrel && t > 23 && !r.rainGot) {
       r.rainGot = true;
@@ -717,6 +736,280 @@
     // ending
     if (t > 40 && !r.ending) { r.ending = true; ending(); }
     UI.setVstat(st.inv.fuel, st.warmth);
+  }
+
+  /* ================= M1 第一次停车: the roadside station ================= */
+  const SITE = D.SITES.roadGas;
+  const SITE_ART = () => Art.SITES.roadGas;
+  const PARK_OFFSET = -330;          // bus centre relative to the station: the station stays visible
+  const WALK_SPEED = 200;            // matches walkTo() outside
+
+  function spawnSite() {
+    const b = S.bus;
+    S.site = { id: 'roadGas', x: b.x + 1500, state: 0 };
+    st.road.stop = {
+      phase: 'approach', spots: {}, bag: {}, active: null, abort: false, leaving: false,
+      caught: false, banked: {}, lost: {}, warned: false, stopped: false,
+    };
+    for (const sp of SITE.spots) st.road.stop.spots[sp.id] = { done: false, progress: 0 };
+    UI.toast(`前方：<b>${SITE.name}</b><small>路边有一座加油站，看起来没人。</small>`, 'gas', 3);
+  }
+
+  function spotX(id) { return S.site.x + SITE_ART().spots[id]; }
+  function busDoorWorld() { return S.bus.x + BUS.door + 34; }
+  const secs = (d) => Math.max(1, Math.round(d / WALK_SPEED + 0.5));
+
+  async function offerStop() {
+    const stop = st.road.stop;
+    stop.phase = 'offer';
+    YW.Clock.paused = true; // reading the offer never costs safety (doc §19.6)
+    UI.clearBubble();
+    const doorAt = S.site.x + PARK_OFFSET + BUS.door + 34;
+    const spots = SITE.spots.map((sp) => `
+      <div><span class="k">${sp.kind}</span><b>${sp.name}</b><span class="loot">${UI.lootText(sp.loot)}</span>
+      <span class="t">${sp.dur} 秒 + 往返约 ${secs(Math.abs(spotX(sp.id) - doorAt)) * 2} 秒</span></div>`).join('');
+    const fuelLeft = st.inv.fuel;
+    const body = `
+      <p>${SITE.desc}</p>
+      <div class="site-spots">${spots}</div>
+      <div class="risk">
+        <div>停稳后尸群追到车边<b>约 ${SITE.safeSeconds} 秒</b></div>
+        <div>车上燃油<b>${fuelLeft} 升</b>开车时会慢慢消耗</div>
+      </div>
+      <p style="font-size:13px">停车时尸群会一直逼近。东西要<b>带回车上</b>才算到手，来不及就放弃，马上出发。</p>`;
+    const go = await UI.ask(`前方：${SITE.name}`, body, [{ label: '经过', value: false }, { label: '停车搜刮', value: true, cls: 'primary' }], 'offer');
+    YW.Clock.paused = false;
+    if (!go) {
+      stop.phase = 'passed';
+      UI.caption('没有停车。', `燃油还剩 ${st.inv.fuel} 升。`, 2.6);
+      return;
+    }
+    stop.phase = 'braking';
+    stop.stopped = true;
+    stop.target = S.site.x + PARK_OFFSET;
+    // frame bus + station, and lift the street above the stop strip so the hero stays visible outside
+    tween(st.road, { camShift: 220, camLift: -64 }, 2.4, Ease.inOutSine);
+    UI.bubble('停一下，就一下。', heroHead, 2.2);
+  }
+
+  function stopDrive(dt) {
+    const stop = st.road.stop, b = S.bus;
+    if (stop.phase === 'offer') return;
+    if (stop.phase === 'braking') {
+      const d = stop.target - b.x;
+      b.speed = Math.min(Math.max(b.speed, 40), Math.sqrt(2 * 75 * Math.max(0, d)));
+      if (d < 1.5) { b.speed = 0; parkArrive(); }
+      return;
+    }
+    b.speed = 0;
+  }
+
+  function parkArrive() {
+    const stop = st.road.stop, b = S.bus;
+    stop.phase = 'parked';
+    b.shake = 0.5;
+    // the horde is now a readable countdown: safeSeconds at hordeSpeed until it reaches the bus
+    S.horde.x = b.x - (SITE.catchGap + SITE.safeSeconds * SITE.hordeSpeed);
+    st.road.hordeV = SITE.hordeSpeed;
+    S.horde.goalShow = 1;
+    UI.show(['plant', 'inv'], false);
+    UI.show('stopx', true);
+    renderStop();
+    UI.caption('停稳了。', `尸群还在后面，大约 ${SITE.safeSeconds} 秒后追到车边。`, 3.2);
+  }
+
+  function heroOut() { return hero().space === 'world'; }
+  function walkBackSecs() {
+    if (!heroOut()) return 0;
+    return secs(Math.abs(hero().x - busDoorWorld())) + 1;
+  }
+
+  function renderStop() {
+    const stop = st.road.stop;
+    const v = {
+      site: SITE,
+      spots: SITE.spots.map((sp) => Object.assign({}, sp, stop.spots[sp.id], { active: stop.active === sp.id })),
+      bag: stop.bag, busy: !!stop.active, leaving: stop.leaving || stop.phase === 'leaving',
+      heroOut: heroOut(), walkBack: walkBackSecs(),
+    };
+    UI.renderStop(v, { go: (id) => G.stopGo(id), abort: () => G.stopAbort(), leave: () => G.stopLeave() });
+  }
+
+  function stopChase(gap) {
+    const stop = st.road.stop;
+    const left = (gap - SITE.catchGap) / SITE.hordeSpeed;
+    const forced = left <= SITE.dangerSeconds ? 'danger' : left <= SITE.warnSeconds ? 'warn' : 'safe';
+    const label = left > 0 ? `还能停约 ${Math.ceil(left)} 秒` : '追上来了！';
+    const stt = UI.setChase(clamp(left / SITE.safeSeconds, 0, 1), label, forced);
+    if (forced === 'warn' && !stop.warnedWarn) { stop.warnedWarn = true; UI.toast('尸群越来越近了<small>还在外面的话，想想要不要收手。</small>', 'zombie', 2.6); }
+    if (forced === 'danger' && !stop.warned) {
+      stop.warned = true;
+      UI.bubble(heroOut() ? '它们来了！得回车上了！' : '它们来了，该走了。', heroHead, 2.6);
+    }
+    if (stop.phase === 'parked' && left <= 0) caught();
+    // keep the "walk back" estimate fresh while the hero moves
+    if (stop.phase === 'parked' && heroOut()) {
+      const wb = walkBackSecs();
+      if (wb !== stop.lastWb) { stop.lastWb = wb; renderStop(); }
+    }
+    return stt;
+  }
+
+  /* search one spot; loot goes into the backpack, not the bus */
+  G.stopGo = async function (id) {
+    const stop = st.road && st.road.stop;
+    if (!stop || stop.phase !== 'parked' || stop.active || stop.leaving) return;
+    const spot = SITE.spots.find((s2) => s2.id === id);
+    const ss = stop.spots[id];
+    if (!spot || ss.done) return;
+    stop.active = id; stop.abort = false;
+    renderStop();
+    const h = hero();
+    if (h.space === 'bus') { h.state = 'idle'; h.pack = true; h.dir = -1; }
+    await toWorld(spotX(id));
+    let done = false;
+    if (!stop.abort) {
+      h.dir = id === 'pump' ? 1 : 1;
+      h.state = 'work'; h.hold = id === 'pump' ? null : 'hammer';
+      if (id === 'office') sfx('hammer');
+      let prog = ss.progress * spot.dur;
+      while (!stop.abort && prog < spot.dur) {
+        await wait(0.12);
+        prog += 0.12;
+        ss.progress = prog / spot.dur;
+        UI.setStopProgress(id, ss.progress);
+        const [wx, wy] = [spotX(id) + (id === 'pump' ? -6 : 0), W.BASE - 40];
+        if (id === 'office') {
+          if (Math.random() < 0.5) S.burst('dust', wx, wy, 2, { speed: 40, size: 8, grow: 14, life: 0.8, color: '#cbbfa6', alpha: 0.5 });
+          if (Math.random() < 0.35) { S.burst('plank', wx, wy - 10, 1, { speed: 120, angle: -Math.PI / 2, spread: 1.6, grav: 420, life: 0.7, size: 5, color: ['#b88452', '#9aa3a8'] }); sfx(Math.random() < 0.5 ? 'hammer' : 'step'); }
+        } else if (Math.random() < 0.3) {
+          S.burst('drop', wx + 20, W.BASE - 8, 2, { speed: 30, angle: Math.PI / 2, spread: 0.6, grav: 300, life: 0.4, size: 2.5, color: '#c9a35a' });
+          if (Math.random() < 0.4) sfx('step');
+        }
+      }
+      done = prog >= spot.dur && !stop.abort;
+      h.state = 'idle'; h.hold = null;
+    }
+    if (done) {
+      ss.done = true; ss.progress = 1;
+      for (const k in spot.loot) stop.bag[k] = (stop.bag[k] || 0) + spot.loot[k];
+      S.site.state |= id === 'pump' ? 1 : 2;
+      const items = Object.values(stop.bag).reduce((a, n) => a + n, 0);
+      h.bag = Math.min(1, 0.35 + items / 18);
+      sfx('loot');
+      const [hx, hy] = S.heroWorld();
+      UI.floatText(hx, hy - 90, `${UI.lootText(spot.loot)}<br><small>放进背包</small>`, '', 1.8);
+      if (!stop.saidBag) { stop.saidBag = true; later(0.6, () => UI.toast('东西在背包里<small>回到车上才算真正到手。</small>', 'stack', 3)); }
+    } else if (!stop.caught) {
+      ss.progress = 0;
+      UI.toast(`放弃了${spot.name}`, 'clock', 1.8);
+    }
+    stop.active = null; stop.abort = false;
+    if (stop.phase === 'parked') renderStop();
+  };
+  G.stopAbort = function () {
+    const stop = st.road && st.road.stop;
+    if (stop && stop.active) stop.abort = true;
+  };
+  async function settleHero() {
+    const stop = st.road.stop;
+    if (stop.active) { stop.abort = true; while (stop.active) await wait(0.05); }
+  }
+
+  /* walk back, put the backpack in the bus, drive away */
+  G.stopLeave = async function () {
+    const stop = st.road && st.road.stop;
+    if (!stop || stop.phase !== 'parked' || stop.leaving) return;
+    stop.leaving = true;
+    renderStop();
+    await settleHero();
+    if (stop.caught) return;
+    await boardAndBank();
+    if (stop.caught) return;
+    driveOff(false);
+  };
+
+  async function boardAndBank() {
+    const stop = st.road.stop, h = hero();
+    if (h.space === 'world') await toBus(BUS.slots.driver - 22);
+    else await walkTo(BUS.slots.driver - 22, 'bus');
+    // back on board: swap the stop strip for the inventory so the loot can be seen landing
+    UI.show('stopx', false);
+    UI.show('inv', true);
+    await wait(0.35);
+    const entries = Object.entries(stop.bag);
+    if (entries.length) {
+      const [dx, dy] = S.busToWorld(BUS.door - 10, -40);
+      const lands = entries.map(([k, n], i) => {
+        if (k === 'radio') return wait(0.3 + i * 0.15).then(installRadio);
+        return UI.fly(dx, dy, k, n, i * 0.15).then(() => { st.inv[k] += n; UI.bumpChip(k, st.inv[k]); });
+      });
+      sfx('loot');
+      await Promise.all(lands);
+      for (const [k, n] of entries) stop.banked[k] = (stop.banked[k] || 0) + n;
+      stop.bag = {};
+    }
+    h.bag = 0; h.pack = false;
+  }
+
+  function installRadio() {
+    const b = S.bus;
+    tween(b.decor, { radio: 1 }, 1.1, Ease.outCubic);
+    const gain = Math.min(SITE.radioWarmth, 100 - st.warmth);
+    st.warmth += gain;
+    const [x, y] = S.busToWorld(62, -110);
+    UI.floatText(x, y, gain > 0 ? `家的温度 +${gain}` : '车里有歌听了', 'warmth', 1.8);
+    sfx('warmth');
+    UI.toast('旧收音机放上了架子<small>沙沙声里，传出一首老歌。</small>', 'radio', 3.2);
+  }
+
+  /* the horde reached the bus */
+  async function caught() {
+    const stop = st.road.stop;
+    if (stop.caught) return;
+    stop.caught = true;
+    stop.phase = 'leaving';
+    renderStop();
+    S.addTrauma(0.35);
+    const outside = heroOut() || stop.active;
+    if (stop.active) { stop.abort = true; while (stop.active) await wait(0.05); }
+    if (outside && Object.keys(stop.bag).length) {
+      stop.lost = stop.bag; stop.bag = {};
+      hero().bag = 0;
+      UI.toast(`背包掉在了路上<small>丢了：${UI.lootText(stop.lost)}</small>`, 'zombie', 3.6, 'warn');
+    }
+    UI.caption(outside ? '尸群追上来了！' : '尸群扑到了车门边！', outside ? '扔下背包，跑！' : '一脚油门，冲出去。', 2.6);
+    if (heroOut()) { await toBus(BUS.slots.driver - 22); }
+    else await walkTo(BUS.slots.driver - 22, 'bus');
+    hero().pack = false;
+    driveOff(true);
+  }
+
+  function driveOff(fled) {
+    const stop = st.road.stop, b = S.bus, h = hero();
+    stop.phase = 'done';
+    h.state = 'drive'; h.x = BUS.slots.driver - 8; h.dir = 1; h.pack = false;
+    b.shake = 1.2; S.addTrauma(0.25);
+    sfx('engineStart');
+    const [ex, ey] = S.busToWorld(-276, 38);
+    S.burst('smoke', ex, ey, 8, { speed: 80, angle: Math.PI, spread: 1, size: 10, grow: 30, life: 1.3, color: '#5a5650', alpha: 0.7 });
+    b.speed = Math.max(b.speed, 60);
+    st.road.hordeV = 150; // they keep chasing for a while, then fall behind (t > 34 slows them)
+    tween(st.road, { camShift: 0, camLift: 0 }, 2.6, Ease.inOutSine);
+    UI.show('stopx', false);
+    UI.show('inv', true);
+    if (st.built.garden) UI.show('plant', true);
+    // what did this stop change? (doc §9.6 重新启程后能看见这次冒险改善了什么)
+    const got = stop.banked;
+    const lines = [];
+    if (got.fuel) lines.push(`油箱多了 ${got.fuel} 升，明天能多走一段路`);
+    if (got.radio) lines.push('车里有了一台会唱歌的收音机');
+    if (got.food) lines.push(`多了 ${got.food} 个罐头`);
+    if (got.scrap || got.wire) lines.push('零件够再修点东西了');
+    later(1.2, () => {
+      if (lines.length) UI.caption(fled ? '惊险，但带回来了。' : '带着东西，继续上路。', lines.slice(0, 2).join('；') + '。', 4);
+      else UI.caption(fled ? '什么也没带回来。' : '空手离开。', fled ? '下次早点收手。' : '至少，车还在。', 3.2);
+    });
   }
 
   function lightning(k) {
@@ -811,15 +1104,26 @@
     showEnd();
   }
 
+  function stopSummary() {
+    const stop = st.road.stop;
+    const used = st.road.fuelUsed || 0;
+    const tail = `路上烧掉 <b>${used} 升</b>油，还剩 <b>${st.inv.fuel} 升</b>${st.inv.fuel < D.RULES.nextDayFuel ? '，明天不太够' : ''}。`;
+    if (!stop || !stop.stopped) return `${D.SITES.roadGas.name}：没有停车。${tail}`;
+    const got = Object.keys(stop.banked).length ? `带回 <b>${UI.lootText(stop.banked)}</b>` : '什么也没带回来';
+    const lost = Object.keys(stop.lost).length ? `，被追上时丢了 ${UI.lootText(stop.lost)}` : '';
+    return `${D.SITES.roadGas.name}：${got}${lost}。${tail}`;
+  }
+
   function showEnd() {
     st.phase = 'end';
     YW.Save.clear();
     sfx('finish');
-    UI.show(['chase', 'vstat', 'pauseBtn', 'plant'], false);
+    UI.show(['chase', 'vstat', 'pauseBtn', 'plant', 'stopx'], false);
     const I = D.ICON;
     const built = D.RECIPES.map((R) => `<div class="${st.built[R.id] ? '' : 'no'}">${I[R.id]}${R.name.replace('一张', '').replace('一盏', '')}</div>`).join('');
     const chips = D.MAT_ORDER.concat(['rain']).filter((k) => st.inv[k] > 0).map((k) => `<span>${I[k]}${D.MAT[k].name}<b>${st.inv[k]}</b></span>`).join('') || '<span>空空的背包</span>';
     const wishes = [];
+    if (st.inv.fuel < D.RULES.nextDayFuel) wishes.push('找到更多燃油');
     if (!st.built.lamp) wishes.push('给车里装一盏灯');
     if (!st.built.bed) wishes.push('造一张能睡的床');
     wishes.push('在车顶装太阳能板', '救一个会修车的人', '把车顶都种上菜');
@@ -836,6 +1140,7 @@
         <div class="built">${built}</div>
         <div class="lbl2">带上路的物资</div>
         <div class="chips">${chips}</div>
+        <p class="stopline">${stopSummary()}</p>
         <p class="wish">下一段路想做的事：${wishes.slice(0, 3).map((w) => `<b>${w}</b>`).join(' · ')}</p>
         <div class="row"><button class="btn primary" id="againBtn">再玩一次</button></div>
       </div>`, 'end');
@@ -886,6 +1191,12 @@
       if (st.sheet) { G.closeBuild(); return; }
       if (!modal && (st.phase === 'road' || st.phase === 'prep')) { G.pause(); return; }
     }
+    const stop = st.road && st.road.stop;
+    if (!modal && st.phase === 'road' && stop && stop.phase === 'parked') {
+      if (e.key === '1' || e.key === '2') { const sp = D.SITES.roadGas.spots[+e.key - 1]; if (stop.active === sp.id) G.stopAbort(); else G.stopGo(sp.id); }
+      else if (e.key === 'Enter' || e.key === 'e' || e.key === 'E') G.stopLeave();
+      return;
+    }
     if (modal || st.phase !== 'prep') return;
     if (e.key >= '1' && e.key <= '4') G.goLocation(D.LOCS[+e.key - 1].id);
     else if (e.key === 'b' || e.key === 'B') G.openBuild();
@@ -914,6 +1225,7 @@
     give(o) { for (const k in o) st.inv[k] = (st.inv[k] || 0) + o[k]; sync(); },
     skipIntro() { if (st.phase === 'intro' || st.phase === 'title') { document.querySelectorAll('#modals .title').forEach((n) => n.remove()); st.phase = 'prep'; st.busy = false; YW.Clock.clear(); camOverview(); S.snapCam(); UI.show(['timer', 'radio', 'goals', 'dock', 'inv', 'actions', 'pauseBtn'], true); UI.hideCaption(); UI.clearBubble(); danger(); sync(); } },
     state: () => st,
+    road: () => st.road,
     async buildAll() { for (const id of ['engine', 'bed', 'lamp', 'garden', 'barrel']) await G.build(id); },
   };
 })();

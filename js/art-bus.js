@@ -323,6 +323,47 @@
     g.fillStyle = '#3a3a36'; g.fillRect(-8, 5, 16, 3); g.fillRect(-8, 25, 16, 3);
   }
 
+  /* old radio from the roadside station: a small shelf under the third window, notes drift up while it plays */
+  function drawRadio(g, bus, t) {
+    const k = Ease.outBack(clamp(bus.decor.radio, 0, 1));
+    if (k <= 0) return;
+    g.save();
+    g.translate(62, -58);
+    g.scale(k, k);
+    // shelf + brackets
+    g.beginPath(); g.rect(-34, 0, 68, 5); g.fillStyle = P.woodHi; g.fill(); stroke(g, 1.2);
+    g.fillStyle = P.woodDk; g.fillRect(-28, 5, 3, 8); g.fillRect(25, 5, 3, 8);
+    // radio body
+    g.beginPath(); Art.rr(g, -22, -20, 36, 20, 4); g.fillStyle = '#c98d55'; g.fill(); stroke(g, 1.3);
+    g.beginPath(); Art.rr(g, -18, -16, 16, 12, 2); g.fillStyle = '#6e5038'; g.fill();
+    g.strokeStyle = 'rgba(40,28,18,0.6)'; g.lineWidth = 0.8;
+    for (let y = -13; y <= -7; y += 3) { g.beginPath(); g.moveTo(-17, y); g.lineTo(-3, y); g.stroke(); }
+    g.fillStyle = '#f3e3c4'; g.beginPath(); g.arc(6, -13, 3, 0, TAU); g.fill(); g.beginPath(); g.arc(6, -5, 2, 0, TAU); g.fill();
+    // dial glow
+    const on = bus.decor.radio > 0.95;
+    g.fillStyle = on ? 'rgba(255,214,120,0.95)' : '#8a7a62'; g.fillRect(-2, -18, 14, 2);
+    // antenna
+    g.strokeStyle = '#3a3a36'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(10, -20); g.lineTo(22, -40); g.stroke();
+    g.fillStyle = '#3a3a36'; g.beginPath(); g.arc(22, -40, 1.6, 0, TAU); g.fill();
+    // a little framed photo leaning beside it
+    g.save(); g.translate(24, 0); g.rotate(0.12);
+    g.beginPath(); g.rect(-6, -16, 12, 16); g.fillStyle = '#f6efe0'; g.fill(); stroke(g, 1);
+    g.fillStyle = '#7fa9c0'; g.fillRect(-4, -14, 8, 7); g.fillStyle = '#7cc06a'; g.fillRect(-4, -8, 8, 3);
+    g.restore();
+    // music notes
+    if (on) {
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 0.35 + i / 3) % 1;
+        const a = Math.sin(p * Math.PI);
+        g.fillStyle = `rgba(255,226,160,${(0.85 * a).toFixed(3)})`;
+        const nx = -6 + Math.sin(p * 6 + i) * 6 - p * 10, ny = -26 - p * 46;
+        g.beginPath(); g.ellipse(nx, ny, 2.6, 2, -0.4, 0, TAU); g.fill();
+        g.fillRect(nx + 1.6, ny - 9, 1.2, 9);
+      }
+    }
+    g.restore();
+  }
+
   /* ---------------- live drawing ---------------- */
   function catenary(x0, x1, y, sag, t) {
     const x = lerp(x0, x1, t);
@@ -483,6 +524,7 @@
     if (b.bed > 0.15) drawBed(g, s, b.bed);
     // cargo
     drawCargo(g, bus.cargo);
+    if (bus.decor && bus.decor.radio > 0) drawRadio(g, bus, t);
     // driver seat + controls
     Art.blit(g, s.driverSeat, 0, 0);
     drawDash(g, bus, t);

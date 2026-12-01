@@ -82,6 +82,8 @@
     amb.eng1.connect(amb.engF); chain(amb.eng2, e2g, amb.engF);
     chain(amb.engF, amb.engG, master);
     amb.eng1.start(); amb.eng2.start();
+    musicG = gain(0);
+    chain(musicG, filt('lowpass', 2600, 0.5), master);
     // cabin hum when the warm lamp is on (very soft)
     amb.humG = gain(0);
     const hum = ctx.createOscillator(); hum.type = 'sine'; hum.frequency.value = 110;
@@ -124,7 +126,22 @@
     set(amb.eng2.frequency, rpm * 2.01, 0.2);
     set(amb.engF.frequency, 160 + b.speed * 1.2, 0.3);
     set(amb.humG.gain, inside ? b.lampOn * 0.006 : 0, 0.6);
+    // the old radio plays a slow little tune once it is on the shelf
+    const radioOn = b.decor && b.decor.radio > 0.95 && !paused;
+    set(musicG.gain, radioOn ? (inside ? 0.9 : 0.35) : 0, 0.5);
+    if (radioOn && ctx.currentTime >= nextNote) {
+      const n = TUNE[noteI % TUNE.length];
+      noteI++;
+      if (n) {
+        tone('triangle', n, n, 0.9, 0.035, 0, musicG);
+        tone('sine', n / 2, n / 2, 1.1, 0.02, 0, musicG);
+      }
+      nextNote = Math.max(ctx.currentTime, nextNote) + 0.42;
+    }
   };
+  // a gentle pentatonic loop (0 = rest)
+  const TUNE = [523, 659, 784, 659, 587, 0, 523, 440, 392, 440, 523, 0, 659, 784, 880, 784, 659, 587, 523, 0];
+  let noteI = 0, nextNote = 0, musicG = null;
 
   /* ---------- one-shot effects ---------- */
   function tone(type, f0, f1, dur, vol, when, dest) {

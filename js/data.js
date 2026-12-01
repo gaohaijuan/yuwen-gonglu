@@ -13,6 +13,7 @@
     food:  { name: '食物', use: '路上的口粮' },
     fuel:  { name: '燃油', unit: '升', use: '出发至少要 12 升' },
     rain:  { name: '雨水', use: '只用于浇灌，不能直接喝' },
+    radio: { name: '旧收音机', use: '放进车里，路上有歌听' },
   };
   const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel'];
 
@@ -48,6 +49,28 @@
     rainGain: 2,
     roadSeconds: 52,     // 路段时长
     lockdownClock: 20 * 60, // 20:00 封城
+    fuelBurn: 0.11,      // 全速行驶每秒耗油（升）；停车不耗油
+    nextDayFuel: 12,     // 结尾提示：明天上路需要的燃油
+  };
+
+  /* M1 第一次停车 (doc §9.6): one roadside station with a quick and a deep search.
+     Time here is real seconds on the shared road clock; pausing stops everything. */
+  const SITES = {
+    roadGas: {
+      id: 'roadGas', name: '国道服务站', short: '服务站',
+      desc: '路边废弃的加油站。油泵里也许还剩一点油，值班室被木板封着。',
+      safeSeconds: 30,   // 停稳那一刻，尸群离车还有多少秒
+      hordeSpeed: 58,    // 停车时尸群逼近的速度（世界单位/秒）
+      catchGap: 300,     // 尸群到这个距离就算追上车
+      warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'pump', name: '油泵', kind: '快速', dur: 6, loot: { fuel: 10 },
+          desc: '就在车边，把油泵里剩下的油抽出来。' },
+        { id: 'office', name: '值班室', kind: '深入', dur: 12, loot: { scrap: 3, wire: 2, food: 2, radio: 1 },
+          desc: '撬开木板翻柜子和后仓：零件、罐头，还有一台旧收音机。' },
+      ],
+      radioWarmth: 10,
+    },
   };
 
   const BROADCAST = [
@@ -107,5 +130,5 @@
     lettuce: svg(`<path d="M16 27c-7 0-11-4-11-9 0-3 2-5 4-6-1-4 3-7 7-6 4-1 8 2 7 6 2 1 4 3 4 6 0 5-4 9-11 9z" fill="#8fcf6a" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 26V14m0 4-4-3m4 6 4-3" stroke="#4f8c45" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
   };
 
-  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON };
+  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON, SITES };
 })();

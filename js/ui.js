@@ -52,7 +52,7 @@
       </div>
       <div class="chase paper fx gone" id="chase">
         <span class="zico">${I.zombie}</span>
-        <span class="lbl">尸群距离</span>
+        <span class="lbl" id="chaseLbl">尸群距离</span>
         <span class="state safe" id="chaseState">安全</span>
         <div class="track"><span class="mark" id="chaseMark" style="left:70%"></span></div>
         <span class="bico">${I.bus}</span>
@@ -75,6 +75,7 @@
           <button class="btn green" id="plantBtn">浇水</button>
           <div class="s" id="plantSub">优先用雨水，没有就用 1 份净水</div>
         </div>
+        <div class="stopx paper fx gone" id="stopx"></div>
       </div>
       <div class="sheet paper" id="sheet">
         <div class="head">
@@ -90,7 +91,7 @@
       <div class="rotate" id="rotate"><div>${I.rotate}<p>横过手机，体验会更好。</p><button class="btn ghost" id="rotateGo">继续竖屏</button></div></div>
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
-      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'pauseBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
+      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'pauseBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
       'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
@@ -432,9 +433,11 @@
   UI.openSheet = function (on) { el.sheet.classList.toggle('open', on); };
 
   /* ---------- road widgets ---------- */
-  UI.setChase = function (margin) {
+  UI.setChase = function (margin, label, forced) {
     // margin 0 (caught) .. 1 (far)
-    const st = margin < 0.26 ? 'danger' : margin < 0.52 ? 'warn' : 'safe';
+    const st = forced || (margin < 0.26 ? 'danger' : margin < 0.52 ? 'warn' : 'safe');
+    const lbl = label || '尸群距离';
+    if (el.chaseLbl.textContent !== lbl) el.chaseLbl.textContent = lbl;
     el.chaseState.className = 'state ' + st;
     el.chaseState.textContent = st === 'danger' ? '危急' : st === 'warn' ? '警戒' : '安全';
     el.chaseMark.style.left = `${clamp(margin, 0.02, 0.98) * 100}%`;
@@ -453,6 +456,37 @@
     el.plantBtn.disabled = !o.enabled;
     el.plantSub.textContent = o.sub;
     el.plantIco.innerHTML = o.growth >= 1 ? I.lettuce : I.sprout;
+  };
+
+  /* ---------- roadside stop panel (M1) ---------- */
+  const lootIcons = (loot) => Object.entries(loot).map(([k, n]) => `<span title="${D.MAT[k].name}">${I[k]}${k === 'radio' ? '' : `<b>${n}</b>`}</span>`).join('');
+  UI.lootText = (loot) => Object.entries(loot).map(([k, n]) => (k === 'radio' ? D.MAT[k].name : `${D.MAT[k].name} ${n}`)).join('、');
+  UI.renderStop = function (v, handlers) {
+    const spots = v.spots.map((p) => {
+      const btn = p.done ? '<button class="btn sm" disabled>已搜完</button>'
+        : p.active ? '<button class="btn ghost sm" data-a="abort">放弃</button>'
+        : `<button class="btn primary sm" data-a="go" data-id="${p.id}" ${v.busy || v.leaving ? 'disabled' : ''}>搜刮</button>`;
+      return `
+        <div class="spot ${p.done ? 'done' : ''} ${p.active ? 'active' : ''}" data-id="${p.id}">
+          <div class="l"><span class="k">${p.kind}</span><b>${p.name}</b><span class="loot">${lootIcons(p.loot)}</span></div>
+          <div class="r"><span class="t">${I.timer}${p.dur} 秒</span>${btn}</div>
+          <div class="prog"><i style="transform:scaleX(${p.progress || 0})"></i></div>
+        </div>`;
+    }).join('');
+    const bag = Object.keys(v.bag).length ? lootIcons(v.bag) : '<em>空的</em>';
+    el.stopx.innerHTML = `
+      <div class="hd">${I.gas}<b>${v.site.name}</b><span class="tag">停车中</span></div>
+      <div class="spots">${spots}</div>
+      <div class="bag"><span class="lb">背包<small>还没带回车上</small></span><span class="items">${bag}</span></div>
+      <button class="btn green" data-a="leave" ${v.leaving ? 'disabled' : ''}>${v.leaving ? '正在出发…' : v.heroOut ? `回车出发 · 约 ${v.walkBack} 秒` : '出发'}</button>`;
+    el.stopx.querySelectorAll('[data-a="go"]').forEach((b) => (b.onclick = () => handlers.go(b.dataset.id)));
+    const ab = el.stopx.querySelector('[data-a="abort"]');
+    if (ab) ab.onclick = handlers.abort;
+    el.stopx.querySelector('[data-a="leave"]').onclick = handlers.leave;
+  };
+  UI.setStopProgress = function (id, p) {
+    const i = el.stopx.querySelector(`.spot[data-id="${id}"] .prog i`);
+    if (i) i.style.transform = `scaleX(${clamp(p, 0, 1)})`;
   };
 
   /* ---------- modals ---------- */

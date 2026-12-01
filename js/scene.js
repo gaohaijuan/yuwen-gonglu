@@ -24,6 +24,7 @@
     lampOn: 0, flicker: null, ghost: null,
     plants: { growth: 0, wet: 0, thirsty: false },
     barrelLevel: 0, fuelGauge: 0, steer: 0,
+    decor: { radio: 0 },
     cargo: { wood: 0, scrap: 0, wire: 0, cloth: 0, seed: 0, water: 0, food: 0, fuel: 0 },
   };
   S.floorY = () => W.GROUND - BUS.ground;
@@ -32,6 +33,7 @@
   S.buildingState = { garage: 0, store: 0, gas: 0, nursery: 0 };
   S.buildingShake = { garage: 0, store: 0, gas: 0, nursery: 0 };
   S.streetLamps = [{ x: -250 }, { x: 288 }];
+  S.site = null; // roadside stop { id, x, state }
 
   /* ---------- canvas ---------- */
   S.init = function (canvas) {
@@ -193,6 +195,7 @@
     const poles = [];
     for (let k = Math.max(0, k0); k <= k1; k++) {
       for (const it of chunk(k)) {
+        if (S.site && it.kind !== 'pole' && Math.abs(it.x - S.site.x) < 240) continue;
         if (it.x < 780 || it.x < x0 - 200 || it.x > x1 + 200) { if (it.kind === 'pole' && it.x > 780) poles.push(it); continue; }
         if (it.kind === 'pole') { poles.push(it); Art.blit(g, Art.prop('pole', 0), it.x, W.BASE + 6, 1, 1, it.lean); }
         else if (it.kind === 'tree') Art.blit(g, Art.prop('tree', it.seed), it.x, W.BASE + 2, it.s, it.s);
@@ -328,6 +331,13 @@
       }
     }
     if (S.phase === 'road' || S.phase === 'depart') barricadeLights(L, S.t);
+    if (S.site) {
+      for (const l of Art.SITES[S.site.id].lights) {
+        let i = l.i * clamp(nightK + 0.25, 0, 1);
+        if (l.flicker) i *= Math.sin(S.t * 19) > -0.2 ? 1 : 0.15;
+        L.push({ x: S.site.x + l.x, y: W.BASE + l.y, r: l.r, c: l.c, i });
+      }
+    }
     return L;
   }
 
@@ -349,6 +359,7 @@
     setWorld();
     Art.drawRoad(g, wx0, wx1, env, S.t);
     drawProps(g, wx0, wx1, S.t);
+    if (S.site && S.site.x > wx0 - 200 && S.site.x < wx1 + 200) Art.blit(g, Art.site(S.site.id, S.site.state), S.site.x, W.BASE);
     if (wx0 < 760 && wx1 > -760) drawTown(g, env);
     drawHorde(g, env);
     drawBus(g, env);
