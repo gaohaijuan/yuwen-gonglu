@@ -702,6 +702,8 @@
     // horde
     if (t > 34 && !holding) r.hordeV = U.damp(r.hordeV, 60, 0.5, dt);
     S.horde.x += r.hordeV * dt;
+    // while parked the horde piles up behind the bus instead of walking through it
+    if (holding && stop.phase !== 'offer') S.horde.x = Math.min(S.horde.x, b.x - 250);
     const gap = b.x - S.horde.x;
     let stt;
     if (holding && stop.phase !== 'offer' && stop.phase !== 'braking') {
@@ -846,7 +848,8 @@
       stop.warned = true;
       UI.bubble(heroOut() ? '它们来了！得回车上了！' : '它们来了，该走了。', heroHead, 2.6);
     }
-    if (stop.phase === 'parked' && left <= 0) caught();
+    if (stop.phase === 'parked' && left <= 0 && !stop.leaving) caught();
+    else if (stop.leaving && left <= 0) stop.closeCall = true;
     // keep the "walk back" estimate fresh while the hero moves
     if (stop.phase === 'parked' && heroOut()) {
       const wb = walkBackSecs();
@@ -926,7 +929,7 @@
     if (stop.caught) return;
     await boardAndBank();
     if (stop.caught) return;
-    driveOff(false);
+    driveOff(!!stop.closeCall);
   };
 
   async function boardAndBank() {
