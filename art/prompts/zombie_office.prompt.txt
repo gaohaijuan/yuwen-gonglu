@@ -1,0 +1,16 @@
+A character sprite sheet for 2D cutout (paper puppet) animation in a cozy post-apocalyptic road-trip game. One shambling zombie, formerly an office worker: greyish-green skin #8E9C86, thinning messy dark hair #3A3530, untucked dirty white shirt #D6D2C4 with rolled sleeves and a loose crooked navy tie #34405A, charcoal suit trousers #4A4C52, scuffed black office shoes #2A2826.
+Everything is drawn in pure side view facing RIGHT (walking toward the right), at exactly the same scale, in the same rendering as the attached reference image: cozy storybook 2D cartoon illustration, thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted colors. Adult proportions about 5.5 heads tall. The zombie should read as eerie and sad rather than gory: no blood, no wounds, no exposed bones, no gore; just greyish-green skin, sunken tired eyes with tiny pale pupils, slack open mouth, messy hair, dirty torn clothes. Suitable for a cozy game rated for teens.
+
+Layout on a wide canvas, every item separated by wide empty gaps, no two items touching:
+Left third: the fully assembled zombie standing upright in side view facing right, arms hanging down, as a proportion reference.
+Right two thirds, the same zombie split into separate loose pieces, each piece complete and closed, laid out in a tidy grid:
+1. the head with hair, side view facing right, with a short neck stub at the bottom;
+2. the torso only: clothes from shoulders to hips, no head, no arms, no legs, a rounded top at the shoulders and a straight bottom edge at the hips;
+3. one arm hanging perfectly straight down: sleeve with a limp greyish hand at the bottom and a rounded shoulder cap at the top;
+4. the same arm again but in a slightly darker shade (the far arm);
+5. one leg hanging perfectly straight down: trouser leg with a shoe pointing right at the bottom, rounded hip cap at the top;
+6. the same leg again (identical, for the other side).
+
+Background: one flat pure magenta #FF00FF everywhere, nothing touching the image edges. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.
+
+The attached reference image shows the exact rendering style and sheet layout to match (it shows a living survivor with a backpack; draw the zombie described above instead, without a backpack).

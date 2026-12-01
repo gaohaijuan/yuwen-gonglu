@@ -531,11 +531,13 @@
   UI.menu = function (road) {
     return new Promise((resolve) => {
       const label = () => `${I.speaker}声音：${YW.Audio.muted ? '关' : '开'}`;
+      const mlabel = () => `♪ 音乐：${YW.Audio.musicOn ? '开' : '关'}`;
       const v = UI.modal(`<div class="mh"><h2>${road ? '已暂停' : '菜单'}</h2></div><div class="mb">
         <p>${road ? '追赶、天气和作物生长都停下来了。' : '准备时间只在搜刮和建造时消耗，打开菜单时不会流逝。进度会自动保存在这台设备上。'}</p>
         <div class="menu-list">
           <button class="btn primary" data-a="go">继续</button>
           <button class="btn ghost" data-a="sound">${label()}</button>
+          <button class="btn ghost" data-a="music">${mlabel()}</button>
           <button class="btn ghost" data-a="restart">重新开始</button>
         </div></div>`, 'menu');
       const close = (c) => { if (UI._menu !== api) return; UI._menu = null; UI.closeModal(v); resolve(c); };
@@ -544,6 +546,8 @@
       v.querySelector('[data-a="go"]').onclick = () => close('go');
       const snd = v.querySelector('[data-a="sound"]');
       snd.onclick = () => { YW.Audio.unlock(); YW.Audio.toggle(); snd.innerHTML = label(); };
+      const mus = v.querySelector('[data-a="music"]');
+      mus.onclick = () => { YW.Audio.unlock(); YW.Audio.toggleMusic(); mus.innerHTML = mlabel(); };
       const rs = v.querySelector('[data-a="restart"]');
       rs.onclick = () => {
         if (rs.dataset.armed) close('restart');

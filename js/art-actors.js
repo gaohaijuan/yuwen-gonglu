@@ -355,8 +355,91 @@
     g.restore();
   }
 
-  /* ---------------- zombies ---------------- */
+  /* ---------------- zombies: illustrated cutout rig ----------------
+     Three walkers drawn by Codex (art/prompts/zombie_*.prompt.txt, tools/build_hero.py --kind zombie).
+     Parts are pre-baked in three shades so the back rows sink into the dusk without per-frame filters. */
+  const ZMETA = (window.YW && YW.ZOMBIE_META) || {};
+  const ZOMBIES = {};
+  const ZSHADES = [[0.92, 0.95], [0.66, 0.8], [0.45, 0.65]];   // [brightness, saturation] per depth row
+  function bake(img, b, sat) {
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d');
+    x.filter = `brightness(${b}) saturate(${sat})`;
+    x.drawImage(img, 0, 0);
+    // cool dusk tint
+    x.filter = 'none'; x.globalCompositeOperation = 'source-atop';
+    x.fillStyle = `rgba(40,52,70,${(1 - b) * 0.45})`; x.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+  for (const id in ZMETA) {
+    const m = ZMETA[id];
+    const Z = ZOMBIES[id] = { id, meta: m, rig: deriveRig(Object.assign({ pack: { w: 0 } }, m)), shades: [[], [], []], ready: false };
+    let left = NAMES.length - 1;
+    const parts = {};
+    for (const n of NAMES) {
+      if (n === 'pack') continue;
+      const img = new Image();
+      img.onload = () => {
+        if (--left > 0) return;
+        for (let k = 0; k < ZSHADES.length; k++) { Z.shades[k] = {}; for (const nn in parts) Z.shades[k][nn] = bake(parts[nn], ZSHADES[k][0], ZSHADES[k][1]); }
+        Z.ready = true;
+      };
+      img.src = `${m._dir}/${n}.png`;
+      parts[n] = img;
+    }
+  }
+  const ZIDS = Object.keys(ZOMBIES);
+  Art.zombieKinds = () => ZIDS.slice();
+
+  function zpart(g, Z, P, n, x, y, rot) {
+    const m = Z.meta[n], u = Z.rig.upp;
+    g.save(); g.translate(x, y); if (rot) g.rotate(rot);
+    g.drawImage(P[n], -m.pivot[0] * u, -m.pivot[1] * u, m.w * u, m.h * u);
+    g.restore();
+  }
+  function drawZombieRig(g, Z, z, t, glow) {
+    const R = Z.rig, K = R.k, P = Z.shades[z.shade || 0];
+    const ph = t * z.speed * 0.5 + z.phase;
+    g.save();
+    g.scale(z.scale, z.scale);
+    // shamble: one leg drags, the body rolls over it
+    const step = Math.sin(ph), drag = Math.max(0, Math.sin(ph + 0.6));
+    const bob = Math.abs(Math.cos(ph)) * 1.8 * K;
+    const lean = 0.2 + Math.sin(ph * 0.5) * 0.05 + (z.lean || 0);
+    g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(2, 0, 13 * K, 2.6, 0, 0, TAU); g.fill();
+    const hipY = R.hipY + bob * 0.4;
+    const lf = -step * 0.5, lb = step * 0.35 + drag * 0.1;
+    // arms reach forward (negative = toward facing), swaying out of phase
+    const fa = -1.42 + Math.sin(ph * 0.9) * 0.14 + (z.reach || 0);
+    const ba = -1.2 + Math.sin(ph * 0.9 + 1.3) * 0.16;
+    g.save();
+    g.translate(0, hipY); g.rotate(lean); g.translate(0, -hipY);
+    const shY = R.shoulderY + bob * 0.4;
+    zpart(g, Z, P, 'armB', R.armX.b, shY, ba);
+    zpart(g, Z, P, 'legB', R.legX.b, hipY, lb);
+    zpart(g, Z, P, 'legF', R.legX.f, hipY, lf);
+    const headY = R.neckY + bob * 0.4;
+    const droop = 0.22 + Math.sin(ph * 0.5 + 0.8) * 0.08 + (z.tilt || 0);
+    zpart(g, Z, P, 'head', 1, headY, droop);
+    if (glow > 0.05 && z.eye && Z.rig.eye) {
+      g.save(); g.translate(1, headY); g.rotate(droop);
+      g.fillStyle = `rgba(220,240,140,${glow * 0.9})`;
+      g.shadowColor = 'rgba(220,240,140,0.9)'; g.shadowBlur = 4;
+      g.beginPath(); g.arc(Z.rig.eye[0], Z.rig.eye[1], 0.9, 0, TAU); g.fill();
+      g.restore();
+    }
+    zpart(g, Z, P, 'torso', 0, R.hemY + bob * 0.4, 0);
+    zpart(g, Z, P, 'armF', R.armX.f, shY, fa);
+    g.restore();
+    g.restore();
+  }
+
   Art.drawZombie = function (g, z, t, glow) {
+    const Z = ZOMBIES[z.kind];
+    if (Z && Z.ready) return drawZombieRig(g, Z, z, t, glow);
+    return drawZombieVector(g, z, t, glow);
+  };
+  function drawZombieVector(g, z, t, glow) {
     const ph = t * z.speed + z.phase;
     const s = z.scale;
     g.save();
@@ -390,7 +473,7 @@
     }
     g.restore();
     g.restore();
-  };
+  }
 
   Art.makeHorde = function (n, seed) {
     const r = U.rng(seed || 3);
@@ -403,7 +486,13 @@
       phase: r() * TAU,
       col: cols[i % cols.length],
       eye: r() < 0.6 ? 1 : 0,
-    })).sort((a, b) => a.dy - b.dy);
+      kind: ZIDS.length ? ZIDS[(i + Math.floor(r() * 3)) % ZIDS.length] : null,
+      lean: (r() - 0.5) * 0.12, reach: (r() - 0.5) * 0.3, tilt: (r() - 0.5) * 0.2,
+    })).sort((a, b) => a.dy - b.dy).map((z, i, arr) => {
+      // rows further back (drawn first) are darker
+      z.shade = i < arr.length * 0.35 ? 2 : i < arr.length * 0.7 ? 1 : 0;
+      return z;
+    });
   };
 
   /* tiny far-away horde on the skyline (prep late phase) */

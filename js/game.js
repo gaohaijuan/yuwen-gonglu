@@ -251,6 +251,18 @@
     else camOverview();
   };
 
+  /* background score follows the story (audio.js MOODS) */
+  G.audioMood = function () {
+    if (!st) return 'prep';
+    if (st.phase === 'end' || st.phase === 'fail' || (st.road && st.road.ending)) return 'warm';
+    if (st.phase === 'road' || st.phase === 'depart') {
+      const stop = st.road && st.road.stop;
+      return stop && stop.phase === 'parked' ? 'tense' : 'road';
+    }
+    return 'prep';
+  };
+  G.audioHeat = function () { return st && st.phase === 'prep' ? U.clamp((90 - st.remaining) / 60, 0, 1) : 0; };
+
   /* ---------------- flow: title & intro ---------------- */
   G.boot = function () {
     st = fresh();

@@ -84,6 +84,7 @@
     amb.eng1.start(); amb.eng2.start();
     musicG = gain(0);
     chain(musicG, filt('lowpass', 2600, 0.5), master);
+    buildScore();
     // cabin hum when the warm lamp is on (very soft)
     amb.humG = gain(0);
     const hum = ctx.createOscillator(); hum.type = 'sine'; hum.frequency.value = 110;
@@ -104,6 +105,15 @@
     return muted;
   };
   A.toggle = function () { return A.setMuted(!muted); };
+  A.setMusic = function (on) {
+    musicOn = !!on;
+    YW.Save && YW.Save.pref('music', musicOn);
+    return musicOn;
+  };
+  A.toggleMusic = function () { return A.setMusic(!musicOn); };
+  Object.defineProperty(A, 'musicOn', { get: () => musicOn });
+  let musicOn = true;
+  if (YW.Save) { const m = YW.Save.pref('music'); if (m === false) musicOn = false; }
   if (YW.Save) muted = !!YW.Save.pref('muted');
 
   /* ambient mix follows the scene every frame */
@@ -113,12 +123,12 @@
     const paused = YW.Clock.paused;
     const inside = S.hero.space === 'bus';
     set(muffle.frequency, inside ? 850 : 11000, 0.35);
-    set(amb.windG.gain, paused ? 0.02 : 0.05 + 0.04 * Math.sin(S.t * 0.27) ** 2 + b.speed * 0.00025);
-    set(amb.rainG.gain, look.rain * 0.22);
-    set(amb.sirenG.gain, paused ? 0 : look.sirens * 0.012);
+    set(amb.windG.gain, paused ? 0.04 : 0.14 + 0.08 * Math.sin(S.t * 0.27) ** 2 + b.speed * 0.0005);
+    set(amb.rainG.gain, look.rain * 0.3);
+    set(amb.sirenG.gain, paused ? 0 : look.sirens * 0.03);
     const H = S.horde;
     const near = H.show > 0.02 ? U.clamp(1 - (b.x - H.x - 250) / 1400, 0, 1) : 0;
-    set(amb.hordeG.gain, paused ? 0 : H.show * near * 0.16 + look.farHorde * 0.01);
+    set(amb.hordeG.gain, paused ? 0 : H.show * near * 0.26 + look.farHorde * 0.03);
     const run = b.running ? 1 : 0;
     set(amb.engG.gain, paused ? run * 0.02 : run * (0.05 + b.speed * 0.00018) + b.shake * 0.03, 0.15);
     const rpm = 38 + b.speed * 0.09 + b.shake * 8;
@@ -129,6 +139,7 @@
     // the old radio plays a slow little tune once it is on the shelf
     const radioOn = b.decor && b.decor.radio > 0.95 && !paused;
     set(musicG.gain, radioOn ? (inside ? 0.9 : 0.35) : 0, 0.5);
+    score(paused, radioOn && inside);
     if (radioOn && ctx.currentTime >= nextNote) {
       const n = TUNE[noteI % TUNE.length];
       noteI++;
@@ -139,6 +150,115 @@
       nextNote = Math.max(ctx.currentTime, nextNote) + 0.42;
     }
   };
+  /* ---------- background score ----------
+     A small generative band, synthesized: warm pad, soft bass, a music-box melody that improvises
+     over chord tones, and an optional pulse. The mood follows the game (YW.Game.audioMood):
+       prep  — slow, a little lonely; gets a heartbeat as the lockdown nears
+       road  — faster, with a driving pulse
+       tense — parked while the horde closes in: low ostinato and ticking
+       warm  — the rainy night in the bus: major chords, slow
+     Notes are scheduled ~0.25 s ahead from the frame loop, so tempo stays steady at any frame rate. */
+  const MOODS = {
+    prep:  { bpm: 66, chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], mel: 0.42, pulse: 0, pad: 0.9, bass: 0.7, cut: 1100 },
+    road:  { bpm: 84, chords: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 56, 59]], mel: 0.5, pulse: 1, pad: 0.75, bass: 0.9, cut: 1500 },
+    tense: { bpm: 100, chords: [[57, 60, 64], [57, 60, 63], [53, 57, 60], [52, 56, 59]], mel: 0.18, pulse: 1, pad: 0.6, bass: 1, cut: 900, tick: 1 },
+    warm:  { bpm: 60, chords: [[48, 52, 55, 59], [45, 48, 52, 55], [53, 57, 60, 64], [55, 59, 62, 65]], mel: 0.55, pulse: 0, pad: 1, bass: 0.6, cut: 1700 },
+  };
+  const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  let scoreG = null, padBus = null, padF = null, melBus = null, pulseBus = null, verb = null;
+  let mood = 'prep', want = 'prep', beat = 0, nextBeat = 0, heat = 0;
+  function buildScore() {
+    scoreG = gain(0);
+    scoreG.connect(master);
+    // generated hall reverb
+    verb = ctx.createConvolver();
+    const len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    verb.buffer = ir;
+    const wet = gain(0.32); chain(verb, wet, scoreG);
+    padF = filt('lowpass', 1100, 0.6);
+    padBus = gain(0.9); chain(padBus, padF, scoreG); padF.connect(verb);
+    melBus = gain(1); melBus.connect(scoreG); melBus.connect(verb);
+    pulseBus = gain(0); pulseBus.connect(scoreG);
+  }
+  function padChord(notes, t, dur, vol) {
+    for (const m of notes) for (const det of [-7, 6]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = det;
+      const g = gain(0);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + Math.min(1.4, dur * 0.35));
+      g.gain.setValueAtTime(vol, t + dur * 0.8);
+      g.gain.linearRampToValueAtTime(0, t + dur + 1.2);
+      chain(o, g, padBus); o.start(t); o.stop(t + dur + 1.3);
+    }
+  }
+  function pluck(m, t, vol, len) {
+    const f = mtof(m);
+    tone('triangle', f, f, len || 1.2, vol, t - ctx.currentTime, melBus);
+    tone('sine', f * 2, f * 2, (len || 1.2) * 0.5, vol * 0.25, t - ctx.currentTime, melBus);
+  }
+  function bassNote(m, t, len, vol) {
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = mtof(m - 12);
+    const g = gain(0);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    chain(o, g, scoreG); o.start(t); o.stop(t + len + 0.05);
+  }
+  function kick(t, vol) {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+    const g = gain(0); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    chain(o, g, pulseBus); o.start(t); o.stop(t + 0.3);
+  }
+  function shaker(t, vol) {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const g = gain(0); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    chain(s, filt('highpass', 6500), g, pulseBus); s.start(t, Math.random()); s.stop(t + 0.08);
+  }
+  A._nodes = () => ({ scoreG, amb, master, outside, mood: () => mood });   // debugging / level checks
+  let lastMel = 69;
+  function score(paused, duck) {
+    if (!scoreG) return;
+    want = (YW.Game && YW.Game.audioMood && YW.Game.audioMood()) || 'prep';
+    const M = MOODS[mood];
+    const vol = !musicOn ? 0 : paused ? 0.3 : duck ? 0.3 : 1;
+    set(scoreG.gain, vol, 0.8);
+    set(pulseBus.gain, M.pulse ? 0.9 : 0, 1.2);
+    set(padF.frequency, M.cut, 1.5);
+    heat = (YW.Game && YW.Game.audioHeat && YW.Game.audioHeat()) || 0;
+    const now = ctx.currentTime;
+    if (nextBeat < now) nextBeat = now + 0.05;
+    while (nextBeat < now + 0.25) {
+      const M = MOODS[mood], t = nextBeat, spb = 60 / M.bpm;
+      const bar = Math.floor(beat / 4), inBar = beat % 4;
+      // moods change on bar lines so nothing cuts off mid-phrase
+      if (inBar === 0 && want !== mood) { mood = want; beat = 0; continue; }
+      const ch = M.chords[bar % M.chords.length];
+      if (inBar === 0) {
+        padChord(ch, t, spb * 4, 0.04 * M.pad);
+        bassNote(ch[0], t, spb * (M.pulse ? 1.6 : 3.6), 0.32 * M.bass);
+      }
+      if (M.pulse) {
+        if (inBar === 0 || inBar === 2) kick(t, 0.28);
+        if (inBar === 2 || mood === 'tense') bassNote(ch[0], t, spb * 0.9, 0.14 * M.bass);
+        shaker(t + spb * 0.5, 0.05); shaker(t, 0.03);
+      }
+      if (M.tick) { for (let k = 0; k < 2; k++) tone('square', 1760, 1760, 0.03, 0.012, t + k * spb * 0.5 - now, scoreG); }
+      // heartbeat when the lockdown is close (prep only)
+      if (mood === 'prep' && heat > 0.3 && (inBar === 0 || inBar === 2)) { kick(t, 0.12 * heat); kick(t + 0.22, 0.08 * heat); set(pulseBus.gain, 0.9, 0.5); }
+      // melody: chord tones and passing notes an octave up, gently random but stepwise
+      for (let half = 0; half < 2; half++) {
+        if (Math.random() < M.mel * (half ? 0.55 : 1)) {
+          const pool = ch.map((m) => m + 12).concat(ch.map((m) => m + 24)).concat([ch[0] + 14, ch[0] + 19]);
+          pool.sort((a, b) => Math.abs(a - lastMel) - Math.abs(b - lastMel));
+          const m = pool[Math.floor(Math.random() * Math.min(3, pool.length))];
+          lastMel = m;
+          pluck(m, t + half * spb * 0.5, mood === 'warm' ? 0.11 : 0.09, mood === 'tense' ? 0.5 : 1.4);
+        }
+      }
+      beat++; nextBeat += spb;
+    }
+  }
+
   // a gentle pentatonic loop (0 = rest)
   const TUNE = [523, 659, 784, 659, 587, 0, 523, 440, 392, 440, 523, 0, 659, 784, 880, 784, 659, 587, 523, 0];
   let noteI = 0, nextNote = 0, musicG = null;

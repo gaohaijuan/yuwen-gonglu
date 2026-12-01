@@ -27,6 +27,7 @@ python -m http.server 8080
 | 回车出发 | Enter / E | 停车面板 |
 | 菜单 / 暂停 | Esc | 右上角按钮 |
 | 静音 | M | 菜单里的「声音」 |
+| 背景音乐开关 | — | 菜单里的「音乐」 |
 
 ## 一局流程
 
@@ -55,7 +56,9 @@ python -m http.server 8080
 | `js/save.js` | 本地存档与设置 |
 | `js/main.js` | 启动、主循环、缩放与输入 |
 
-角色美术：`art/prompts/hero_*.prompt.txt` 是出图提示词（Windows 上的 Codex 出图），`tools/build_hero.py <图> <id> <身高>` 把整张部件图切成 `assets/hero_<id>/` 并重新生成 `js/hero-meta.js`；`tools/rig_test.html` 用来并排检查各个动作。
+声音：全部由 WebAudio 合成。背景音乐是一支生成式小乐队（铺底和弦、低音、八音盒旋律、节拍），按「准备 / 上路 / 停车被追 / 雨夜」换情绪，见 `js/audio.js` 的 `MOODS`。浏览器要求先点一下页面或按一个键才会出声。
+
+角色美术：`art/prompts/hero_*.prompt.txt`、`zombie_*.prompt.txt` 是出图提示词（Windows 上的 Codex 出图），`tools/build_hero.py <图> <id> <身高>` 把整张部件图切成 `assets/hero_<id>/`（加 `--kind zombie` 切僵尸到 `assets/zombie_<id>/`） 并重新生成 `js/hero-meta.js`；`tools/rig_test.html` 用来并排检查各个动作。
 
 调试：浏览器控制台里可用 `YW.Game.debug`（`skipIntro()`、`give({fuel: 10})`、`buildAll()`、`state()`、`road()`）。
 
