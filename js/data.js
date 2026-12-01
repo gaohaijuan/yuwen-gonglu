@@ -1,0 +1,111 @@
+/* 余温公路 demo — game data (doc §25 当前开局原型与数值) + SVG icon set. */
+(function () {
+  'use strict';
+  const YW = window.YW;
+
+  const MAT = {
+    wood:  { name: '木板', use: '床架、种植箱' },
+    scrap: { name: '废铁', use: '修发动机、暖灯、水桶' },
+    wire:  { name: '电线', use: '修发动机、暖灯' },
+    cloth: { name: '布料', use: '床品、雨水桶漏斗' },
+    seed:  { name: '种子', use: '车顶小菜园' },
+    water: { name: '净水', use: '饮用、浇灌' },
+    food:  { name: '食物', use: '路上的口粮' },
+    fuel:  { name: '燃油', unit: '升', use: '出发至少要 12 升' },
+    rain:  { name: '雨水', use: '只用于浇灌，不能直接喝' },
+  };
+  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel'];
+
+  const LOCS = [
+    { id: 'garage', name: '老周修理铺', short: '修理铺', desc: '工具、废铁、电线、木板，修车靠它。',
+      rounds: [ { loot: { wood: 7, scrap: 6, wire: 4 }, t: 20 }, { loot: { wood: 5, scrap: 4, wire: 1 }, t: 25 } ] },
+    { id: 'store', name: '街角便利店', short: '便利店', desc: '罐头、瓶装水和布料，眼前的生活。',
+      rounds: [ { loot: { food: 4, water: 4, cloth: 3 }, t: 20 }, { loot: { food: 2, cloth: 3, wood: 2 }, t: 25 } ] },
+    { id: 'gas', name: '远山加油站', short: '加油站', desc: '燃油。没有油，哪儿也去不了。',
+      rounds: [ { loot: { fuel: 24, scrap: 2, wire: 1 }, t: 25 }, { loot: { fuel: 10, food: 1, water: 2 }, t: 20 } ] },
+    { id: 'nursery', name: '路边小花圃', short: '花圃', desc: '种子、木箱和一点水，未来的菜园。',
+      rounds: [ { loot: { seed: 3, wood: 4, water: 2 }, t: 15 }, { loot: { wood: 4, seed: 2, cloth: 1 }, t: 20 } ] },
+  ];
+
+  const RECIPES = [
+    { id: 'engine', name: '修好发动机', cost: { scrap: 4, wire: 2 }, t: 20, warmth: 0, required: true,
+      eff: '出发的必要条件。', line: '发动机响了。我们能走了。' },
+    { id: 'bed', name: '一张柔软的床', cost: { wood: 3, cloth: 2 }, t: 10, warmth: 25,
+      eff: '车厢里有了床铺、被褥和枕头。', line: '终于有个能躺下的地方了。' },
+    { id: 'lamp', name: '一盏暖灯', cost: { wire: 2, scrap: 1 }, t: 10, warmth: 25,
+      eff: '灯串点亮，车内更温暖。', line: '灯亮起来的那一刻，好像没那么怕了。' },
+    { id: 'garden', name: '车顶小菜园', cost: { wood: 4, seed: 2, water: 1 }, t: 15, warmth: 30,
+      eff: '车顶出现种植箱和幼苗。', line: '等它们长大，路上就有新鲜的菜了。' },
+    { id: 'barrel', name: '雨水收集桶', cost: { scrap: 3, cloth: 1 }, t: 10, warmth: 20,
+      eff: '下雨时收集雨水，只用于浇灌。', line: '下雨天，也不全是坏事。' },
+  ];
+
+  const RULES = {
+    budget: 180,         // 准备时间（分钟）
+    fuelNeed: 12,        // 出发燃油
+    growSeconds: 25,     // 浇水后成熟（试玩加速）
+    harvestFood: 2,
+    rainGain: 2,
+    roadSeconds: 52,     // 路段时长
+    lockdownClock: 20 * 60, // 20:00 封城
+  };
+
+  const BROADCAST = [
+    { min: 120, tag: '应急广播', alert: false,
+      text: '局部地区出现感染病例。交通部门预计三小时后实施全面封锁，请居民携带必需品尽快撤离……' },
+    { min: 60, tag: '应急广播', alert: false,
+      text: '城区多处供电中断，请勿靠近人群聚集区域。撤离车辆请沿国道向西行驶……滋……' },
+    { min: 0, tag: '紧急通知', alert: true,
+      text: '封锁即将开始！所有车辆立即驶离城区——重复，立即驶离城区——' },
+  ];
+
+  /* ---------------- icons ---------------- */
+  const O = 'stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"';
+  const svg = (inner, vb = '0 0 32 32') => `<svg viewBox="${vb}" aria-hidden="true" focusable="false">${inner}</svg>`;
+
+  const ICON = {
+    wood: svg(`<g ${O}><rect x="3.5" y="8" width="25" height="7.5" rx="1.6" fill="#dcaa6c" transform="rotate(-9 16 11.75)"/><rect x="3.5" y="16.5" width="25" height="7.5" rx="1.6" fill="#c38a4c" transform="rotate(6 16 20.25)"/></g><g stroke="#8a5a2e" stroke-width="1" stroke-linecap="round" fill="none" opacity=".7"><path d="M8 11.6c3-.6 6-1.1 9-1.4"/><path d="M9 20.4c4 .3 7 .6 11 1.1"/><circle cx="22.5" cy="9.6" r="1"/></g>`),
+    scrap: svg(`<g ${O}><path d="M5 21.5 9.5 9l14-2.5 3.5 11.5-12 7z" fill="#a7b2b8"/><path d="M9.5 9l3 9.5 14.5-.5" fill="none"/><path d="M12.5 18.5 15 25" fill="none"/></g><g fill="#3d2c1f"><circle cx="12" cy="12" r="1.1"/><circle cx="21.5" cy="10.5" r="1.1"/><circle cx="20" cy="21" r="1.1"/></g><path d="M18 13.5l3 1.5" stroke="#c46a3a" stroke-width="2" stroke-linecap="round" opacity=".8"/>`),
+    wire: svg(`<g fill="none" stroke-linecap="round"><ellipse cx="14" cy="16" rx="9" ry="10" stroke="#3d2c1f" stroke-width="5.5"/><ellipse cx="14" cy="16" rx="9" ry="10" stroke="#e0603c" stroke-width="3"/><ellipse cx="14" cy="16" rx="5" ry="6" stroke="#3d2c1f" stroke-width="4.5"/><ellipse cx="14" cy="16" rx="5" ry="6" stroke="#f08150" stroke-width="2.2"/><path d="M22.5 19.5c2.5 1 4 3 4.5 6" stroke="#3d2c1f" stroke-width="4"/><path d="M22.5 19.5c2.5 1 4 3 4.5 6" stroke="#e0603c" stroke-width="2"/></g><circle cx="27" cy="26" r="1.6" fill="#e7b04a" stroke="#3d2c1f" stroke-width="1.2"/>`),
+    cloth: svg(`<g ${O}><path d="M4.5 20.5h21a2.5 2.5 0 0 1 0 5h-21z" fill="#e59a80"/><path d="M5.5 14.5h20a2.5 2.5 0 0 1 0 5h-20z" fill="#f3e3c4"/><path d="M6.5 8.5h18a2.5 2.5 0 0 1 0 5h-18z" fill="#7fa9c0"/></g><g stroke="#3d2c1f" stroke-width="1" stroke-dasharray="1.6 1.6" opacity=".55"><path d="M8 11h14"/><path d="M8 23h15"/></g>`),
+    seed: svg(`<g ${O}><path d="M7 5.5h18l-1 21H8z" fill="#f2e2bd"/><path d="M7 5.5h18v4H7z" fill="#d9b071"/></g><path d="M16 23v-7" stroke="#3d7a3e" stroke-width="1.8" stroke-linecap="round"/><path d="M16 17.5c-3.5 0-5-2-5-4.5 3 0 5 1.5 5 4.5zM16 16c0-3 2-4.8 5-4.8 0 2.8-2 4.8-5 4.8z" fill="#7cc06a" stroke="#3d2c1f" stroke-width="1.2" stroke-linejoin="round"/>`),
+    water: svg(`<g ${O}><rect x="12" y="3.5" width="8" height="4" rx="1" fill="#3f7fb0"/><path d="M11 7.5h10l2 4v15a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 9 26.5v-15z" fill="#bfe3f4"/><path d="M9.5 16h13v7h-13z" fill="#63b0dc"/></g><path d="M12.5 12v12" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`),
+    food: svg(`<g ${O}><path d="M7 9.5v14c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-14" fill="#b9c3c8"/><ellipse cx="16" cy="9.5" rx="9" ry="3.5" fill="#dde4e7"/><path d="M7 13.5c0 2 4 3.5 9 3.5s9-1.5 9-3.5v6c0 2-4 3.5-9 3.5s-9-1.5-9-3.5z" fill="#e2683f"/></g><path d="M12.5 19.5c1.2-1.7 3.5-1.9 5-.2" stroke="#fff3d6" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
+    fuel: svg(`<g ${O}><path d="M8 9.5 13 5h10.5A2.5 2.5 0 0 1 26 7.5v18a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 8 25.5z" fill="#e0533d"/><path d="M13 5h5v4h-5z" fill="#3d2c1f"/><path d="M12 14.5l10 8M22 14.5l-10 8" fill="none" stroke="#a5321f" stroke-width="2"/></g><path d="M5 9.5l3-3" stroke="#3d2c1f" stroke-width="2.4" stroke-linecap="round"/>`),
+    rain: svg(`<path d="M16 4c4.5 6 8 10 8 14.5a8 8 0 0 1-16 0C8 14 11.5 10 16 4z" fill="#8fcbed" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M12.5 19c0 2.2 1.4 3.7 3.4 4" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>`),
+
+    engine: svg(`<g ${O}><rect x="5" y="11" width="18" height="13" rx="2" fill="#8d9aa1"/><rect x="8" y="7" width="5" height="4" fill="#6b777d"/><rect x="15" y="7" width="5" height="4" fill="#6b777d"/><path d="M23 14h3v7h-3" fill="#6b777d"/></g><circle cx="14" cy="17.5" r="3.2" fill="#5a656b" stroke="#3d2c1f" stroke-width="1.3"/><path d="M19 27.5l7-7m-1.5-2.5a3 3 0 1 0 4 4" stroke="#e8893a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+    bed: svg(`<g ${O}><path d="M3.5 12v14M28.5 17v9" fill="none" stroke-width="2.4"/><rect x="4" y="17" width="24" height="6" rx="1.2" fill="#c38a4c"/><rect x="5" y="13" width="22" height="5" rx="2.5" fill="#f5e6cc"/><path d="M11 12.5h16a2 2 0 0 1 2 2v3H11z" fill="#e4a33f"/><rect x="5.5" y="10" width="7" height="4.5" rx="2.2" fill="#fffaf0"/></g>`),
+    lamp: svg(`<path d="M2 7c5 6 9 8 14 8s9-2 14-8" fill="none" stroke="#3d2c1f" stroke-width="1.6"/><g ${O}><path d="M7 11.5c-1.5 2.5-1.5 5 .5 6.5 2-1.5 2-4 .5-6.5z" fill="#ffd36e"/><path d="M16 15c-1.6 2.6-1.6 5.3.5 7 2.1-1.7 2.1-4.4.5-7z" fill="#ffc451"/><path d="M25 11.5c-1.5 2.5-1.5 5 .5 6.5 2-1.5 2-4 .5-6.5z" fill="#ffd36e"/></g><circle cx="16.4" cy="19.5" r="7" fill="#ffc451" opacity=".25"/>`),
+    garden: svg(`<path d="M16 15v-6" stroke="#3d7a3e" stroke-width="1.8" stroke-linecap="round"/><path d="M16 11c-3.6 0-5.2-2-5.2-4.6 3.1 0 5.2 1.6 5.2 4.6zM16 9.5c0-3.1 2.1-4.9 5.2-4.9 0 2.9-2.1 4.9-5.2 4.9z" fill="#7cc06a" stroke="#3d2c1f" stroke-width="1.2" stroke-linejoin="round"/><g ${O}><path d="M4 15h24l-2 11H6z" fill="#c38a4c"/><path d="M5 15h22v3H5z" fill="#6b4a2f"/></g><path d="M8 21h16" stroke="#8a5a2e" stroke-width="1" opacity=".6"/>`),
+    barrel: svg(`<g ${O}><path d="M3 8h26l-6 5H9z" fill="#e8dcc2"/><path d="M9 13h14l-1 14H10z" fill="#5c93b6"/></g><path d="M9.5 17h13M9.8 23h12.4" stroke="#33495a" stroke-width="1.8"/><path d="M16 15.5c1.5 2 2.3 3.3 2.3 4.4a2.3 2.3 0 0 1-4.6 0c0-1.1.8-2.4 2.3-4.4z" fill="#bfe3f4"/>`),
+
+    garage: svg(`<g ${O}><path d="M3 13 16 5l13 8v14H3z" fill="#8fa0a6"/><rect x="8" y="15" width="16" height="12" fill="#5d6c72"/></g><g stroke="#3d2c1f" stroke-width="1" opacity=".6"><path d="M8 18.5h16M8 22h16"/></g><path d="M19 9.5l4 4m-1-5.5a2.3 2.3 0 1 0 3 3" stroke="#f2973a" stroke-width="2" fill="none" stroke-linecap="round"/>`),
+    store: svg(`<g ${O}><rect x="4" y="12" width="24" height="15" fill="#e9dcc0"/><path d="M3 7h26l-1.5 6H4.5z" fill="#3f9b8a"/><rect x="8" y="17" width="9" height="10" fill="#9fd0dd"/><rect x="19" y="17" width="6" height="6" fill="#9fd0dd"/></g><path d="M8.5 7l-1 6m6-6-.5 6m5.5-6 .5 6m5.5-6 1 6" stroke="#f6f0e2" stroke-width="1.6"/>`),
+    gas: svg(`<g ${O}><rect x="7" y="7" width="13" height="20" rx="2" fill="#e0533d"/><rect x="9.5" y="10" width="8" height="6" rx="1" fill="#fff2dc"/><path d="M20 12h3a2 2 0 0 1 2 2v8a2 2 0 0 0 4 0v-9l-3-3" fill="none"/></g><path d="M11 13h5" stroke="#3d2c1f" stroke-width="1.2"/><rect x="5" y="26" width="17" height="2.5" rx="1" fill="#3d2c1f"/>`),
+    nursery: svg(`<g ${O}><path d="M4 26V15a12 9 0 0 1 24 0v11z" fill="#cfe9e4" fill-opacity=".9"/><path d="M16 6v20M4 17h24" fill="none" opacity=".7"/></g><path d="M9 26c0-4 1.5-6 4-7m10 7c0-4-1.5-6-4-7" stroke="#4f9a57" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="10" cy="20" r="2.2" fill="#f28fa0" stroke="#3d2c1f" stroke-width="1"/><circle cx="22" cy="20" r="2.2" fill="#ffd36e" stroke="#3d2c1f" stroke-width="1"/>`),
+
+    hammer: svg(`<path d="M17.5 12.5 6 24a2.1 2.1 0 0 0 3 3L20.5 15.5" fill="#c38a4c" stroke="#3d2c1f" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 9.5l6-5 4 1.5 5 5-2 2-3-2-3.5 3.5L15 10.5z" fill="#8d9aa1" stroke="#3d2c1f" stroke-width="1.6" stroke-linejoin="round"/>`),
+    wheel: svg(`<circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="3.2"/><circle cx="16" cy="16" r="3.4" fill="currentColor"/><path d="M16 4.5v8M16 19.5v8M5 16h7.5M19.5 16H27" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`),
+    pause: svg(`<rect x="8" y="6" width="5" height="20" rx="1.5" fill="currentColor"/><rect x="19" y="6" width="5" height="20" rx="1.5" fill="currentColor"/>`),
+    close: svg(`<path d="M8 8l16 16M24 8 8 24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`),
+    check: svg(`<path d="M6 16.5l6.5 6.5L26 9" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>`),
+    clock: svg(`<path d="M16 6.5V16l6 3.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2.8"/>`),
+    heart: svg(`<path d="M16 27S4 19.6 4 11.8A6.3 6.3 0 0 1 16 9a6.3 6.3 0 0 1 12 2.8C28 19.6 16 27 16 27z" fill="currentColor"/>`),
+    speaker: svg(`<path d="M4 12h5l7-6v20l-7-6H4z" fill="currentColor"/><path class="w1" d="M20 11.5a6 6 0 0 1 0 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path class="w2" d="M23.5 8a11 11 0 0 1 0 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>`),
+    zombie: svg(`<circle cx="16" cy="16" r="13" fill="#2a1e22" stroke="#e9604b" stroke-width="2"/><path d="M10 13.5l4 1.5M22 13.5 18 15" stroke="#d8f07a" stroke-width="2.4" stroke-linecap="round"/><path d="M11 21.5c2-1.5 8-1.5 10 0" stroke="#d8f07a" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".7"/>`),
+    bus: svg(`<rect x="2.5" y="8" width="27" height="14" rx="4" fill="#4f8f95" stroke="#fff4e0" stroke-width="1.6"/><rect x="5" y="10.5" width="16" height="5" rx="1" fill="#ffd58c"/><rect x="23" y="10.5" width="4.5" height="6" rx="1" fill="#cfe9f2"/><circle cx="9" cy="23" r="3" fill="#1d2329" stroke="#fff4e0" stroke-width="1.4"/><circle cx="23" cy="23" r="3" fill="#1d2329" stroke="#fff4e0" stroke-width="1.4"/>`),
+    sprout: svg(`<path d="M16 28V16" stroke="#3d7a3e" stroke-width="2.2" stroke-linecap="round"/><path d="M16 18c-5 0-7.5-3-7.5-6.8 4.4 0 7.5 2.4 7.5 6.8zM16 16c0-4.4 3-7 7.5-7 0 4.1-3 7-7.5 7z" fill="#7cc06a" stroke="#3d2c1f" stroke-width="1.3" stroke-linejoin="round"/>`),
+    rotate: svg(`<rect x="9" y="3" width="14" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="25" r="1.4" fill="currentColor"/>`),
+    pin: svg(`<path d="M16 39C16 39 3 24 3 14.5a13 13 0 0 1 26 0C29 24 16 39 16 39z" fill="#ea7c2f" stroke="#2f4b49" stroke-width="2"/><circle cx="16" cy="14.5" r="5.5" fill="#fff4e0"/>`, '0 0 32 40'),
+    radio: svg(`<g ${O}><rect x="3" y="9" width="34" height="21" rx="4" fill="#d9a466"/><rect x="6.5" y="12.5" width="15" height="14" rx="2" fill="#7a5a3a"/><circle cx="29" cy="16" r="3.2" fill="#f3e3c4"/><circle cx="29" cy="24.5" r="2.2" fill="#f3e3c4"/></g><path d="M9 9 14 3.5" stroke="#3d2c1f" stroke-width="1.6" stroke-linecap="round"/><g stroke="#5b3f25" stroke-width="1.2" opacity=".8"><path d="M8.5 16h11M8.5 19.5h11M8.5 23h11"/></g>`, '0 0 40 32'),
+    mega: svg(`<path d="M4 13h5l13-7v20L9 19H4z" fill="currentColor"/><path d="M8 19.5l2 6.5h4l-1.5-6" fill="currentColor"/><path d="M25.5 12a5 5 0 0 1 0 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`),
+    house: svg(`<path d="M4 15 16 5l12 10v12H4z" fill="#e0603c" stroke="#3d2c1f" stroke-width="1.6" stroke-linejoin="round"/><rect x="13" y="18" width="6" height="9" fill="#fff3dc" stroke="#3d2c1f" stroke-width="1.3"/>`),
+    wrench: svg(`<path d="M6 26 18.5 13.5" stroke="#36605c" stroke-width="4.2" stroke-linecap="round"/><path d="M17 15a6.5 6.5 0 0 1 8.2-9.4l-4.2 4.2 1.4 3.6 3.6 1.4 4.2-4.2A6.5 6.5 0 0 1 21 19" fill="#36605c"/>`),
+    timer: svg(`<circle cx="16" cy="17" r="11" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M16 11v6.5l4 2.5M13 3.5h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`),
+    stack: svg(`<path d="M16 5 4 11l12 6 12-6zM4 16l12 6 12-6M4 21l12 6 12-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>`),
+    lettuce: svg(`<path d="M16 27c-7 0-11-4-11-9 0-3 2-5 4-6-1-4 3-7 7-6 4-1 8 2 7 6 2 1 4 3 4 6 0 5-4 9-11 9z" fill="#8fcf6a" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 26V14m0 4-4-3m4 6 4-3" stroke="#4f8c45" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
+  };
+
+  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON };
+})();
