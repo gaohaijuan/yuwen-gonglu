@@ -211,11 +211,22 @@
         }, Ease.inOutSine);
         if (id === sequence) actor.state = 'idle';
       },
-      stepBack() {
-        const back = -actor.dir * 6, x = clamp(actor.x + back, 6, 94);
-        const done = this.walk(x, Math.min(actor.y + 5, 88)), id = sequence;
-        // then face into the room, where the unsearched spots are, unless the player already sent the hero on
-        return done.then(() => { if (id === sequence) actor.dir = actor.x > 50 ? -1 : 1; });
+      // after emptying a spot: take a short step towards the nearest spot still to search (never back
+      // towards the doorway) and face it, so the emptied fixture and its label stay visible
+      stepBack(targets = []) {
+        const scale = actorScale();
+        let best = null;
+        for (const b of targets) {
+          const [tx, ty] = stance(b, scale), d = Math.abs(tx - actor.x);
+          if (!best || d < best.d) best = { tx, ty, d };
+        }
+        if (!best) return Promise.resolve();
+        const dir = best.tx >= actor.x ? 1 : -1;
+        const step = Math.min(8, best.d * 0.4);
+        if (step < 2) { actor.dir = dir; return Promise.resolve(); }
+        const x = clamp(actor.x + dir * step, HOME.x + 6, 94), y = lerp(actor.y, best.ty, 0.4);
+        const done = this.walk(x, y), id = sequence;
+        return done.then(() => { if (id === sequence) actor.dir = dir; });
       },
       stop() { ++sequence; cancelAnimationFrame(frameId); },
     };
@@ -535,9 +546,9 @@
           room.status.textContent = `还有 ${remaining} 处可搜刮`;
           searching = false;
           buttons.forEach((b, index) => { b.disabled = containers[index].searched; });
-          // step back from the emptied fixture (towards the camera and the open floor) so it and its label
-          // stay visible; not awaited, so picking the next spot mid-step simply re-routes the hero
-          room.actor.stepBack();
+          // a short step towards the next unsearched spot (never towards the door); not awaited, so
+          // picking the next spot mid-step simply re-routes the hero
+          room.actor.stepBack(buttons.filter((b, index) => !containers[index].searched));
           return;
         }
 
