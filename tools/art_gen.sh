@@ -4,6 +4,7 @@
 #   提示词：art/prompts/<Name>.prompt.txt（英文）
 #   结果：art/raw/<Name>.png（原图，不进仓库）和 art/raw/<Name>.log
 #   FORCE=1 已有也重画；CODEX_HOME 不设时用 Orca 当前管理的 Codex 账号
+#   作图模型固定为 GPT-6.2-Astra、推理强度 high、标准速度（不开 Fast 档）；ART_MODEL / ART_EFFORT 可临时覆盖
 # 一次只画一张；要几张就并行跑几条（同时最多 2 条）。
 set -u
 name="$1"; shift
@@ -17,7 +18,8 @@ if [ -z "${CODEX_HOME:-}" ]; then
   acct=$(ls -td /home/dev/.orca-9fc4f2ad/codex-accounts/*/home 2>/dev/null | head -1)
   [ -n "$acct" ] && export CODEX_HOME="$acct"
 fi
-args=(exec --skip-git-repo-check --sandbox workspace-write -o "$last")
+# GPT-6.2-Astra, high reasoning, standard speed (no service_tier override = no Fast tier)
+args=(exec --skip-git-repo-check --sandbox workspace-write -m "${ART_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=\"${ART_EFFORT:-high}\"" -o "$last")
 for r in "$@"; do
   f="$r"; [ "${f:0:1}" = / ] || f="$root/$r"
   [ -f "$f" ] || { echo "ART_GEN FAIL no reference image: $f"; exit 2; }
