@@ -840,23 +840,25 @@
     campTown: { draw: (g, searched) => drawCampShed(g, searched, true),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
   };
-  for (const id in Art.SITES) {
-    const S = Art.SITES[id];
-    if (!S.img) continue;
+  // a Codex-painted exterior (assets/sites/<img>.webp), fitted into the site box with its feet on the
+  // ground line; a code-drawn site keeps its own drawing as the fallback until the picture loads
+  Art.useSiteImage = function (S) {
+    if (!S.img || S.image) return;
+    const fallback = S.draw;
     const img = new Image(); img.src = `assets/sites/${S.img}.webp`; S.image = img;
-    // fit the picture into the site box, feet on the ground line
-    S.draw = (g) => {
-      if (!img.naturalWidth) return;
+    S.draw = (g, st) => {
+      if (!img.naturalWidth) return fallback?.(g, st);
       const k = Math.min(S.w / img.naturalWidth, S.h / img.naturalHeight);
       const w = img.naturalWidth * k, h = img.naturalHeight * k;
       g.drawImage(img, -w / 2, -h, w, h);
     };
-  }
+  };
+  for (const id in Art.SITES) Art.useSiteImage(Art.SITES[id]);
   const sCache = {};
   Art.site = function (id, st) {
     const key = id + st + '@' + Art.res + (Art.SITES[id].image?.naturalWidth ? 'i' : '');
-    const S = Art.SITES[id], w = Math.max(320, (S.w || 0) + 40);
-    if (!sCache[key]) sCache[key] = Art.sprite(w, 270, w / 2, 250, (g) => S.draw(g, st));
+    const S = Art.SITES[id], w = Math.max(320, (S.w || 0) + 40), h = Math.max(270, (S.h || 0) + 40);   // tall sites (the lighthouse) get a taller sprite
+    if (!sCache[key]) sCache[key] = Art.sprite(w, h, w / 2, h - 20, (g) => S.draw(g, st));
     return sCache[key];
   };
 

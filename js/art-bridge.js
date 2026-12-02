@@ -166,17 +166,20 @@
   }
 
   Object.assign(Art.SITES, {
-    roadCheckpoint: { w: 670, h: 200, park: -629, draw: drawCheckpoint,
-      spots: { bridgeRelief: -234, bridgeParts: -101, bridgeReserve: 109 },
-      lights: [{ x: 200, y: -179, r: 131, c: '#efd6a2', i: 0.52 }, { x: 103, y: -65, r: 64, c: '#e2c191', i: 0.48 }] },
-    roadBridge: { w: 795, h: 240, park: -671, draw: drawBrokenBridge,
-      spots: { bridgeCache: -242, bridgeLocker: -144, bridgeDiesel: 100 },
-      lights: [{ x: -69, y: -66, r: 81, c: '#e1bb84', i: 0.34 }] },
+    // Codex-painted exteriors (art/prompts/site_*_ext); the code drawings stay as the fallback
+    roadCheckpoint: { w: 760, h: 193, img: 'checkpoint', park: -700, draw: drawCheckpoint,
+      spots: { bridgeRelief: -213, bridgeParts: -76, bridgeReserve: 268 },
+      lights: [{ x: 230, y: -175, r: 90, c: '#efd6a2', i: 0.5, flicker: true }, { x: 190, y: -106, r: 64, c: '#ffd59a', i: 0.48 }] },
+    roadBridge: { w: 795, h: 173, img: 'bridge', park: -720, draw: drawBrokenBridge,
+      spots: { bridgeCache: -310, bridgeLocker: -207, bridgeDiesel: 151 },
+      lights: [{ x: 354, y: -85, r: 70, c: '#e1bb84', i: 0.42 }, { x: 196, y: -76, r: 56, c: '#ffe0a8', i: 0.36 }] },
     campBridgeHead: { draw: drawBridgeHead,
       lights: [{ x: 80, y: -171, r: 120, c: '#efd6a2', i: 0.56 }, { x: -25, y: -66, r: 80, c: '#ffce8c', i: 0.49 }] },
     campFloodgate: { draw: drawFloodgate,
       lights: [{ x: -77, y: -66, r: 82, c: '#eac58a', i: 0.52 }, { x: 77, y: -190, r: 77, c: '#b1d5ce', i: 0.39 }] },
   });
+  Art.useSiteImage(Art.SITES.roadCheckpoint);
+  Art.useSiteImage(Art.SITES.roadBridge);
 
   Art.drawBridgeWorker = function (g, x, y, step, boarding) {
     g.save(); g.translate(x, y);

@@ -150,9 +150,11 @@
   }
 
   Object.assign(Art.SITES, {
-    roadLighthouse: { w: 576, h: 249, park: -587, draw: lighthouse, spots: { lightRations: -224, lightParts: -122, lightDiesel: 101 }, lights: [] },
-    roadSeawall: { w: 600, h: 145, park: -592, draw: seawall, spots: { tideRations: -225, tideSeeds: -104, tideDiesel: 147 },
-      lights: [{ x: 69, y: -67, r: 82, c: '#e9c28e', i: 0.41 }] },
+    // Codex-painted exteriors (art/prompts/site_*_ext); the code drawings stay as the fallback
+    roadLighthouse: { w: 556, h: 330, img: 'lighthouse', park: -620, draw: lighthouse, spots: { lightRations: -211, lightParts: -106, lightDiesel: 150 },
+      lights: [{ x: 74, y: -256, r: 80, c: '#fff0c4', i: 0.55, flicker: true }, { x: -168, y: -75, r: 50, c: '#ffd59a', i: 0.4 }] },
+    roadSeawall: { w: 640, h: 143, img: 'seawall', park: -680, draw: seawall, spots: { tideRations: -264, tideSeeds: -192, tideDiesel: 270 },
+      lights: [{ x: -67, y: -83, r: 52, c: '#e9c28e', i: 0.42 }, { x: 48, y: -68, r: 46, c: '#ffe0a8', i: 0.36 }] },
     campBeacon: { w: 277, draw: beacon, lights: [
       { x: -45, y: -68, r: 92, c: '#ffc58c', i: 0.49 },
       { x: 102, y: -188, r: 150, c: '#fce0a3', i: 0.76, state: 2 },
@@ -162,6 +164,8 @@
       ...[-199, 23, 222].map((x) => ({ x, y: -135, r: 116, c: '#ffcf82', i: 0.58, state: 2 })),
     ] },
   });
+  Art.useSiteImage(Art.SITES.roadLighthouse);
+  Art.useSiteImage(Art.SITES.roadSeawall);
 
   const ripples = Array.from({ length: 56 }, (_, i) => {
     const r = U.rng(i * 57 + 3);
