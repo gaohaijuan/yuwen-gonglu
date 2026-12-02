@@ -30,17 +30,17 @@
     util: ['fuel', 'rain', 'radio'],
   };
 
-  /* 准备阶段的物资只够修好发动机、再布置两三样；其余设备靠路上的停靠点和营地慢慢攒齐
-     （想一次建齐可以买 ¥0.1 新手大礼包，见 monet.js）。 */
+  /* 节奏：不买礼包时，第一天出发前只够修发动机再布置两样，第一晚到 4 样左右，第二晚到 7～8 样（共 13 样）；
+     想一次建齐要买 ¥0.1 新手大礼包（monet.js）。改这里的数量时用 tools/autoplay.js 跑一局核对。 */
   const LOCS = [
     { id: 'garage', name: '老周修理铺', short: '修理铺', desc: '工具柜里有合页和螺丝，旁边还有木板和修车零件。',
-      rounds: [ { loot: { wood: 4, scrap: 5, wire: 3, hardware: 1 }, t: 20 }, { loot: { wood: 3, scrap: 2, wire: 1, hardware: 1 }, t: 25 } ] },
+      rounds: [ { loot: { wood: 3, scrap: 5, wire: 3, hardware: 1 }, t: 20 }, { loot: { wood: 2, scrap: 1, wire: 1, hardware: 1 }, t: 25 } ] },
     { id: 'store', name: '街角超市', short: '超市', desc: '货架上还有罐头、瓶装水和布料，饮料冰柜里能找到制冷组件。',
-      rounds: [ { loot: { food: 4, water: 4, cloth: 3, cooler: 1 }, t: 20 }, { loot: { food: 2, cloth: 1, wood: 1, cooler: 1 }, t: 25 } ] },
+      rounds: [ { loot: { food: 4, water: 4, cloth: 2, cooler: 1 }, t: 20 }, { loot: { food: 2, cloth: 1, wood: 1 }, t: 25 } ] },
     { id: 'gas', name: '远山加油站', short: '加油站', desc: '油桶里还有燃油，值班室留着软管和喷头。',
       rounds: [ { loot: { fuel: 24, scrap: 1, wire: 1 }, t: 25 }, { loot: { fuel: 10, food: 1, water: 2, plumbing: 1 }, t: 20 } ] },
     { id: 'nursery', name: '路边小花圃', short: '花圃', desc: '种子、育苗木箱，还有能接进车里做淋浴的浇灌备件。',
-      rounds: [ { loot: { seed: 3, wood: 2, water: 2, plumbing: 1 }, t: 15 }, { loot: { wood: 2, seed: 2, cloth: 1, hardware: 1 }, t: 20 } ] },
+      rounds: [ { loot: { seed: 3, wood: 1, water: 2, plumbing: 1 }, t: 15 }, { loot: { wood: 1, seed: 2, cloth: 1 }, t: 20 } ] },
   ];
 
   /* 容器和货架决定物资藏在哪，数量取自上面 rounds 的 loot。
@@ -67,29 +67,29 @@
   const RECIPES = [
     { id: 'engine', name: '修好发动机', cost: { scrap: 4, wire: 2 }, t: 20, warmth: 0, required: true,
       eff: '出发的必要条件。', line: '发动机响了。我们能走了。' },
-    { id: 'bed', name: '一张柔软的床', cost: { wood: 3, cloth: 2 }, t: 10, warmth: 25,
+    { id: 'bed', name: '一张柔软的床', cost: { wood: 4, cloth: 3 }, t: 10, warmth: 25,
       eff: '车厢里有了床铺、被褥和枕头。', line: '终于有个能躺下的地方了。' },
-    { id: 'lamp', name: '一盏暖灯', cost: { wire: 2, scrap: 1 }, t: 10, warmth: 25,
+    { id: 'lamp', name: '一盏暖灯', cost: { wire: 3, scrap: 1 }, t: 10, warmth: 25,
       eff: '灯串点亮，车内更温暖。', line: '灯亮起来的那一刻，好像没那么怕了。' },
-    { id: 'garden', name: '车顶小菜园', cost: { wood: 4 }, t: 12, warmth: 30,
+    { id: 'garden', name: '车顶小菜园', cost: { wood: 5 }, t: 12, warmth: 30,
       eff: '用种子播种，浇水后能反复收获生菜。', line: '箱子做好了。先撒一把种子。' },
-    { id: 'barrel', name: '雨水收集桶', cost: { scrap: 3, cloth: 1 }, t: 10, warmth: 20,
+    { id: 'barrel', name: '雨水收集桶', cost: { scrap: 3, cloth: 2 }, t: 10, warmth: 20,
       eff: '下雨时收集原水，留给菜园或净水器。', line: '下雨天，也不全是坏事。' },
-    { id: 'table', name: '折叠餐桌', cost: { wood: 2, hardware: 1 }, t: 3, warmth: 8, category: 'cabin',
+    { id: 'table', name: '折叠餐桌', cost: { wood: 3, hardware: 2 }, t: 3, warmth: 8, category: 'cabin',
       eff: '在车里坐下来吃饭、读书。', line: '总算有个地方能安静读几页。' },
-    { id: 'cabinet', name: '储物柜', cost: { wood: 1, hardware: 1 }, t: 3, warmth: 5, category: 'cabin',
+    { id: 'cabinet', name: '储物柜', cost: { wood: 3, hardware: 1 }, t: 3, warmth: 5, category: 'cabin',
       eff: '存放罐头、种子和建造材料。', line: '每件东西都有自己的位置了。' },
-    { id: 'fridge', name: '车载冰箱', cost: { scrap: 2, wire: 1, cooler: 1 }, t: 4, warmth: 5, category: 'cabin',
+    { id: 'fridge', name: '车载冰箱', cost: { scrap: 3, wire: 2, cooler: 1 }, t: 4, warmth: 5, category: 'cabin',
       eff: '集中摆放瓶装水、生菜和做好的热餐。', line: '水和吃的都收在一处，伸手就拿得到。' },
-    { id: 'wardrobe', name: '衣柜', cost: { wood: 2, cloth: 1, hardware: 1 }, t: 4, warmth: 5, category: 'cabin',
+    { id: 'wardrobe', name: '衣柜', cost: { wood: 3, cloth: 2, hardware: 2 }, t: 4, warmth: 5, category: 'cabin',
       eff: '把布料和换洗衣物收进床边的吊柜。', line: '叠好的衣服终于有地方收了。' },
-    { id: 'stove', name: '简易灶台', cost: { scrap: 1, wire: 1 }, t: 3, warmth: 8, category: 'cabin',
+    { id: 'stove', name: '简易灶台', cost: { scrap: 2, wire: 2 }, t: 3, warmth: 8, category: 'cabin',
       eff: '停车后用存粮或生菜做热餐。', line: '等会儿应该能吃上热的了。' },
-    { id: 'purifier', name: '简易净水器', cost: { wood: 1, wire: 1, cloth: 1 }, t: 7, warmth: 5, category: 'cabin',
+    { id: 'purifier', name: '简易净水器', cost: { wood: 2, wire: 1, cloth: 2 }, t: 7, warmth: 5, category: 'cabin',
       eff: '每批用 2 份雨水和 1 份布料处理出 2 份净水。', line: '下次下雨，咱们就能存点喝的水。' },
-    { id: 'shower', name: '淋浴隔间', cost: { scrap: 1, cloth: 1, plumbing: 1 }, t: 4, warmth: 8, category: 'cabin',
+    { id: 'shower', name: '淋浴隔间', cost: { scrap: 2, cloth: 2, plumbing: 1 }, t: 4, warmth: 8, category: 'cabin',
       eff: '用一份净水冲去一路的尘土。', line: '拉上帘子，外面就安静了一点。' },
-    { id: 'crossbow', name: '车窗弩', cost: { wood: 1, scrap: 1 }, t: 3, warmth: 0, category: 'cabin',
+    { id: 'crossbow', name: '车窗弩', cost: { wood: 2, scrap: 2 }, t: 3, warmth: 0, category: 'cabin',
       eff: '从车窗瞄准逼近的僵尸。', line: '如果有东西追上来，可以在窗边守住。' },
   ];
 
@@ -101,9 +101,9 @@
   const NIGHT = { food: 1, water: 1, warmMeal: 8, shortfall: 6 };
   const CAMP_SUPPLIES = [
     { id: 'campRepair', name: '营地检修棚', short: '检修棚', when: '第一晚至次日清晨',
-      loot: { wire: 2, scrap: 2, wood: 3, cloth: 2 } },
+      loot: { wire: 1, scrap: 1, wood: 2, cloth: 2 } },
     { id: 'campMaintenance', name: '公路养护棚', short: '养护棚', when: '第二晚',
-      loot: { wood: 7, scrap: 5, wire: 3, cloth: 6, hardware: 3, cooler: 1, plumbing: 1 } },
+      loot: { wood: 3, scrap: 2, wire: 1, cloth: 2, hardware: 1, plumbing: 1 } },
   ];
 
   const RULES = {
@@ -132,8 +132,8 @@
       spots: [
         { id: 'pump', name: '油泵', kind: '快速', dur: 6, loot: { fuel: 10 },
           desc: '就在车边，把油泵里剩下的油抽出来。' },
-        { id: 'office', name: '值班室', kind: '深入', dur: 12, loot: { scrap: 3, wire: 2, food: 2, radio: 1, hardware: 1, plumbing: 1 },
-          desc: '工具柜里有电线、废铁、五金和淋浴配件，值班桌上还有罐头和旧收音机。' },
+        { id: 'office', name: '值班室', kind: '深入', dur: 12, loot: { scrap: 2, wire: 1, food: 2, radio: 1, plumbing: 1 },
+          desc: '工具柜里有电线、废铁和淋浴配件，值班桌上还有罐头和旧收音机。' },
       ],
       radioWarmth: 10,
     },
@@ -144,10 +144,10 @@
       spots: [
         { id: 'shelves', name: '入口补给架', kind: '快速', dur: 5, loot: { water: 3, food: 2 },
           desc: '门边还剩瓶装水和罐头。' },
-        { id: 'supply', name: '后仓备品架', kind: '深入', dur: 10, loot: { seed: 2, cloth: 4, wood: 4, cooler: 1, plumbing: 1 },
-          desc: '后仓留有干燥的木板和布料，架上还有种子、冰柜备件和软管喷头。' },
-        { id: 'loading', name: '装卸区油桶', kind: '绕行', dur: 8, loot: { fuel: 8, scrap: 3, wire: 3, hardware: 1 },
-          desc: '在装卸口抽油，再从工具箱带走电线、废铁和五金。' },
+        { id: 'supply', name: '后仓备品架', kind: '深入', dur: 10, loot: { seed: 2, cloth: 2, wood: 2, cooler: 1 },
+          desc: '后仓留有几块干燥的木板和布料，架上还有种子和冰柜备件。' },
+        { id: 'loading', name: '装卸区油桶', kind: '绕行', dur: 8, loot: { fuel: 8, scrap: 1, wire: 1 },
+          desc: '在装卸口抽油，再从工具箱带走一点电线和废铁。' },
       ],
     },
   };

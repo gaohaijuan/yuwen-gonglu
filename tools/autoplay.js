@@ -96,8 +96,9 @@
 
   // at camp: pick up the camp supply once, then install whatever the stock allows
   function campBuild(st) {
-    if (!st.campSupplied?.[st.day] && YW.Game.searchCampSupply) {
-      st.campSupplied = st.campSupplied || {}; st.campSupplied[st.day] = true;
+    const key = st.phase + st.day;
+    if (!st.campSupplied?.[key] && YW.Game.searchCampSupply) {
+      st.campSupplied = st.campSupplied || {}; st.campSupplied[key] = true;
       note('camp supply'); YW.Game.searchCampSupply(); return true;
     }
     const R = D.RECIPES.find((r) => !r.required && !st.built[r.id] && Object.entries(r.cost).every(([k, n]) => (st.inv[k] || 0) >= n));
