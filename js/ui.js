@@ -9,7 +9,7 @@
   let root, frame;
   const el = {};
   const anchored = new Set();
-  const compactStock = new Set(['veg', 'meal', ...D.FURNISHING_PARTS, 'gunpart']);
+  const compactStock = new Set(['veg', 'meal', ...D.FURNISHING_PARTS, 'gunpart', 'bowpart', 'smgpart']);
   const campStations = [
     { id: 'barrel', name: '雨水桶' },
     { id: 'purifier', name: '净水器' },
@@ -66,7 +66,7 @@
         <div class="track"><span class="mark" id="chaseMark" style="left:70%"></span></div>
         <span class="bico">${I.bus}</span>
       </div>
-      <button class="night-btn paper fx gone" id="nightBtn" aria-label="熄灯过夜">
+      <button class="night-btn paper fx gone" id="nightBtn" aria-label="熄灯过夜" aria-describedby="nightStock">
         ${I.lamp}<span><strong>熄灯过夜</strong><small id="nightStock"></small></span>
       </button>
       <section class="morning-departure fx gone" id="morningDeparture" aria-label="第二天行程">
@@ -84,6 +84,7 @@
           <button data-camp-station="${id}" type="button">
             ${I[id]}<span><b>${name}</b><small></small></span>
           </button>`).join('')}
+          <button id="campCoatBtn" type="button">${I.cloth}<span><b>制作棉衣</b><small></small></span></button>
         </div>
       </section>
       <button class="cabin-toggle paper fx gone" id="cabinToggle" aria-label="查看车厢生活" title="进入车厢（V）">${I.house}<span>进车厢</span></button>
@@ -127,6 +128,8 @@
       el[id] = document.getElementById(id);
     }
     UI.el = el;
+    el.campCoatBtn = document.getElementById('campCoatBtn');
+    el.campCoatBtn.addEventListener('click', () => YW.Game.openCoat());
     el.nightBtn.addEventListener('click', () => YW.Game.endNight());
     el.dayGoBtn.addEventListener('click', () => YW.Game.departDayTwo());
     el.campSupplyBtn.addEventListener('click', () => YW.Game.searchCampSupply());
@@ -590,7 +593,7 @@
     const outstanding = !daily.relieved ? ' · 待如厕' : waste ? ' · 待清理' : '';
     return {
       short: (!daily.ration && food < D.NIGHT.food) || (!daily.drank && water < D.NIGHT.water) || cold || !!outstanding,
-      text: `${daily.ration ? '已用餐' : '口粮 ' + food} · ${daily.drank ? '已喝水' : '净水 ' + water}${cold ? ' · 寒冷' : outstanding}`,
+      text: `${daily.ration ? '已用餐' : '口粮 ' + food} · ${daily.drank ? '已喝水' : '净水 ' + water}${YW.Survival.fatalCold(st) ? ' · 失温危险' : cold ? ' · 未穿棉衣' : outstanding}`,
     };
   };
   UI.dayName = (n) => '零一二三四五六七八九十'[n] || String(n);
@@ -670,6 +673,17 @@
       if (button.dataset.state !== state) button.dataset.state = state;
       if (button.disabled !== st.busy) button.disabled = st.busy;
     }
+    const coat = el.campCoatBtn;
+    const worn = st.survival.coat;
+    const need = YW.Survival.RULES.coatCloth;
+    const name = worn ? '棉衣' : '制作棉衣';
+    const info = worn ? '已穿上' : `布料 ${inv.cloth}/${need}`;
+    const title = coat.querySelector('b'), status = coat.querySelector('small');
+    if (title.textContent !== name) title.textContent = name;
+    if (status.textContent !== info) status.textContent = info;
+    coat.dataset.state = worn ? 'ready' : inv.cloth < need ? 'missing' : 'build';
+    coat.classList.toggle('cold', !worn && (YW.Survival.freezing(st.day) || YW.Survival.freezing(st.day + 1)));
+    coat.disabled = st.busy || worn;
   };
 
   /* ---------- roadside stop panel ---------- */

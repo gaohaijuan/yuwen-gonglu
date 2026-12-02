@@ -7,7 +7,7 @@
     wood:  { name: '木板', use: '家具、种植箱' },
     scrap: { name: '废铁', use: '修发动机、车厢设备' },
     wire:  { name: '电线', use: '修发动机、暖灯、灶台' },
-    cloth: { name: '布料', use: '床品、衣柜、浴帘和滤料' },
+    cloth: { name: '布料', use: '制作棉衣、床品、衣柜、浴帘和滤料' },
     seed:  { name: '种子', use: '车顶小菜园' },
     water: { name: '净水', unit: '瓶', use: '饮用、做饭、淋浴和浇灌' },
     food:  { name: '罐头', use: '耐储存的口粮，也可以拿来做饭' },
@@ -20,10 +20,11 @@
     cooler: { chip: '制冷件', name: '制冷组件', use: '旧冰柜的备件，用来装车载冰箱' },
     plumbing: { chip: '淋浴件', name: '淋浴配件', use: '软管和喷头，用来装淋浴隔间' },
     gunpart: { chip: '枪零件', name: '枪械零件', use: '凑齐两个，在营地工作台造一把手枪' },
+    smgpart: { chip: '枪机', name: '冲锋枪枪机', use: '凑齐两个，在营地工作台造一把冲锋枪' },
     bowpart: { chip: '弩件', name: '弩的部件', use: '弩臂和绞盘，凑齐两个，在营地工作台造一把猎弩' },
   };
   const FURNISHING_PARTS = ['hardware', 'cooler', 'plumbing'];
-  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart', 'bowpart'];
+  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart', 'bowpart', 'smgpart'];
   const CABIN_STOCK = {
     cabinet: ['wood', 'scrap', 'wire', 'cloth', 'seed', 'food'],
     fridge: ['water', 'veg', 'meal'],
@@ -106,18 +107,18 @@
   const CAMP_SUPPLIES = [
     { id: 'campRepair', name: '营地检修棚', short: '检修棚', when: '第一晚至次日清晨',
       loot: { wire: 1, scrap: 1, wood: 2, cloth: 2 } },
-    { id: 'campMaintenance', name: '公路养护棚', short: '养护棚', when: '第二晚',
+    { id: 'campMaintenance', name: '公路养护棚', short: '养护棚', when: '第二晚', coatReserve: true,
       loot: { wood: 3, scrap: 2, wire: 1, cloth: 2, hardware: 1, plumbing: 1 } },
-    { id: 'campRanger', name: '山脚护林站', short: '护林站', when: '第三晚',
+    { id: 'campRanger', name: '山脚护林站', short: '护林站', when: '第三晚', coatReserve: true,
       loot: { wood: 3, cloth: 2, seed: 2, hardware: 1, gunpart: 1 } },
-    { id: 'campPass', name: '山口观景台', short: '观景台', when: '第四晚',
+    { id: 'campPass', name: '山口观景台', short: '观景台', when: '第四晚', coatReserve: true,
       loot: { scrap: 2, wire: 1, cloth: 2, plumbing: 1, cooler: 1 } },
-    { id: 'campLake', name: '湖畔钓鱼小屋', short: '钓鱼屋', when: '第五晚',
+    { id: 'campLake', name: '湖畔钓鱼小屋', short: '钓鱼屋', when: '第五晚', coatReserve: true,
       loot: { wood: 2, cloth: 2, water: 3, food: 2, bowpart: 1 } },
     { id: 'campTown', name: '小镇消防站', short: '消防站', when: '第六晚',
       loot: { scrap: 3, wire: 2, cloth: 1, hardware: 1, plumbing: 1 } },
     { id: 'campBridgeHead', name: '桥头工棚', short: '桥头工棚', when: '第七晚',
-      loot: { water: 2, wood: 2, scrap: 2, wire: 1, food: 1 } },
+      loot: { water: 2, wood: 2, scrap: 2, wire: 1, food: 1, smgpart: 1 } },
     { id: 'campFloodgate', name: '水闸值班房', short: '值班房', when: '第八晚',
       loot: { water: 2, food: 2, wood: 1, scrap: 2 } },
     { id: 'campBeacon', name: '海堤信号亭', short: '信号亭', when: '第九晚',
@@ -231,7 +232,7 @@
       safeSeconds: 32, hordeSpeed: 73, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
       spots: [
         { id: 'bridgeRelief', name: '应急物资车', kind: '快速', dur: 3, outside: true, loot: { water: 2, food: 2 } },
-        { id: 'bridgeParts', name: '护栏检修柜', kind: '建材', dur: 4, outside: true, loot: { wood: 2, scrap: 2, wire: 1 } },
+        { id: 'bridgeParts', name: '护栏检修柜', kind: '建材', dur: 4, outside: true, loot: { wood: 2, scrap: 2, wire: 1, smgpart: 1 } },
         { id: 'bridgeReserve', name: '备用油桶', kind: '绕行', dur: 5, outside: true, loot: { fuel: 10 } },
       ],
     },
@@ -241,7 +242,7 @@
       safeSeconds: 29, hordeSpeed: 76, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
       spots: [
         { id: 'bridgeCache', name: '巡检补给箱', kind: '快速', dur: 3, outside: true, loot: { water: 2, food: 2 } },
-        { id: 'bridgeLocker', name: '护堤工具柜', kind: '建材', dur: 4, outside: true, loot: { wood: 2, scrap: 2, cloth: 1 } },
+        { id: 'bridgeLocker', name: '护堤工具柜', kind: '建材', dur: 4, outside: true, loot: { wood: 2, scrap: 2, cloth: 1, smgpart: 1 } },
         { id: 'bridgeDiesel', name: '闸机储油桶', kind: '绕行', dur: 5, outside: true, loot: { fuel: 9, wire: 1 } },
       ],
     },
@@ -328,9 +329,11 @@
       where: '枪械零件在收费站的警车、山脚护林站和林场小屋里能找到。' },
     crossbow: { name: '猎弩', chapter: 3, cost: { bowpart: 2, wood: 2, wire: 1 }, desc: '没有声音，一箭打退大块头；停靠点被僵尸闯进来的机会减半。',
       where: '弩的部件在码头船屋、湖畔钓鱼小屋和诊所病房里能找到。', quiet: 0.5 },
+    smg: { name: '冲锋枪', chapter: 4, cost: { smgpart: 2, scrap: 3, wire: 2 }, desc: '夜里守车时，扑向车头的僵尸会被自动连射打退；路边一梭子就能扫退大块头。',
+      where: '枪机在桥头检查站的检修柜、桥头工棚和断桥工具柜里能找到。' },
   };
   // the workbench offers the best weapon this chapter allows that the bus doesn't have yet
-  const WEAPON_ORDER = ['bat', 'pistol', 'crossbow'];
+  const WEAPON_ORDER = ['bat', 'pistol', 'crossbow', 'smg'];
   const nextWeapon = (chapter, have) => {
     const ids = WEAPON_ORDER.filter((id) => WEAPONS[id].chapter && WEAPONS[id].chapter <= chapter);
     const best = ids[ids.length - 1];
@@ -420,6 +423,7 @@
   ICON.gunpart = svg(`<g ${O}><path d="M5 11h19l2 3H14l-1 4H9l1-4H5z" fill="#6f7a80"/><path d="M10 18l-1.5 7h4.5l1-7" fill="#8a5a34"/></g><path d="M7 13.5h14" stroke="#c9d1d4" stroke-width="1.2" stroke-linecap="round"/><circle cx="25" cy="22" r="3.4" fill="#e3b35a" stroke="#3d2c1f" stroke-width="1.2"/>`);
 
   ICON.bowpart = svg(`<g ${O}><path d="M6 6c9 3 15 9 19 20" fill="none" stroke="#8a5a34" stroke-width="3.2"/><path d="M6 6 25 26" fill="none" stroke="#e8dcc0" stroke-width="1.1"/><rect x="12" y="12.5" width="9" height="5" rx="1.2" transform="rotate(45 16.5 15)" fill="#6f7a80"/></g>`);
+  ICON.smgpart = svg(`<g ${O}><rect x="5" y="10" width="21" height="8" rx="2" fill="#6d7a4a"/><path d="M12 18l-1 8h4.5l1.5-8z" fill="#8a8f93"/><rect x="24" y="12" width="4" height="4" rx="1" fill="#c9d1d4"/></g><path d="M9 14h9" stroke="#c9d1d4" stroke-width="1.6" stroke-linecap="round"/>`);
   ICON.dog = svg(`<g ${O}><path d="M7 16c0-5 4-8 9-8s9 3 9 8-4 9-9 9-9-4-9-9z" fill="#d9a35c"/><path d="M7.5 10c-3 2-3.5 7-1.5 9 2-1 3-4 3.5-7zM24.5 10c3 2 3.5 7 1.5 9-2-1-3-4-3.5-7z" fill="#9a6232"/><path d="M12 21.5c2 2.2 6 2.2 8 0" fill="#f3e3c4"/></g><circle cx="13" cy="15" r="1.4" fill="#3d2c1f"/><circle cx="19" cy="15" r="1.4" fill="#3d2c1f"/><ellipse cx="16" cy="19" rx="2" ry="1.4" fill="#3d2c1f"/><path d="M10 25.5h12" stroke="#c8473a" stroke-width="2.4" stroke-linecap="round"/>`);
 
   /* playable survivors (art: assets/hero*, tools/build_hero.py). Cosmetic in the prologue. */

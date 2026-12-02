@@ -23,6 +23,8 @@
   const BOLT_CAPACITY = 12;
   const BOLT_RELOAD = 1.5;
   const BOLT_RANGE = 1650;
+  const COAT_CLOTH = Survival.RULES.coatCloth;
+  const BOLT_COST = { wood: 1, scrap: 1 };
   const SEEDLING_GROWTH = 0.12;
   const CAMP_FIXTURES = ['garden', 'barrel', 'purifier', 'stove'];
   const CAMP_BY_ID = Object.fromEntries(D.CAMP_SUPPLIES.map((c) => [c.id, c]));
@@ -1862,6 +1864,25 @@
     S.field = Roadside.createArea(id, S.bus.x, st.life);
   }
 
+  async function visitCampSupply(site, onOpen) {
+    const h = hero();
+    h.pack = true;
+    await toWorld(site.x - 54);
+    h.state = 'walk';
+    await tween(h, { y: W.BASE + 5 }, 0.42, Ease.inOutSine);
+    Object.assign(h, { state: 'interact', dir: 1, reach: { x: 16, y: -45, amount: 0 } });
+    await tween(h.reach, { amount: 1 }, 0.25);
+    sfx('open');
+    onOpen?.();
+    h.bag = 0.9;
+    await tween(h.reach, { amount: 0 }, 0.32, Ease.inOutSine);
+    h.reach = null;
+    h.state = 'walk';
+    await tween(h, { y: W.WALK }, 0.42, Ease.inOutSine);
+    await toBus(BUS.slots.idle);
+    h.pack = false; h.bag = 0;
+  }
+
   G.searchCampSupply = async function () {
     if (!sheltering() || st.busy || st.fieldTrip || YW.Clock.paused) return false;
     const supply = campSupply(), site = S.site;
@@ -1871,23 +1892,7 @@
     st.busy = true;
     refreshLife();
     UI.caption(`去${supply.name}找建材。`, '', 2.5, 'above-bus');
-
-    const h = hero();
-    h.pack = true;
-    await toWorld(site.x - 54);
-    h.state = 'walk';
-    await tween(h, { y: W.BASE + 5 }, 0.42, Ease.inOutSine);
-    Object.assign(h, { state: 'interact', dir: 1, reach: { x: 16, y: -45, amount: 0 } });
-    await tween(h.reach, { amount: 1 }, 0.25);
-    sfx('open');
-    site.state |= 1;
-    h.bag = 0.9;
-    await tween(h.reach, { amount: 0 }, 0.32, Ease.inOutSine);
-    h.reach = null;
-    h.state = 'walk';
-    await tween(h, { y: W.WALK }, 0.42, Ease.inOutSine);
-    await toBus(BUS.slots.idle);
-    h.pack = false; h.bag = 0;
+    await visitCampSupply(site, () => { site.state |= 1; });
 
     const [x, y] = S.busToWorld(BUS.door - 10, -37);
     const entries = Object.entries(supply.loot);
@@ -1989,6 +1994,7 @@
   const CHAPTER_PACKS = [
     { chapter: 2, sku: 'ch2pack', take: () => YW.Monet.takeCh2pack(), line: '第二章的路上会有僵尸闯进停靠点，手枪站在原地就能把它们打退。' },
     { chapter: 3, sku: 'ch3pack', take: () => YW.Monet.takeCh3pack(), line: '猎弩没有声音，一箭就能射退大块头，停靠点也更少招来僵尸。' },
+    { chapter: 4, sku: 'ch4pack', take: () => YW.Monet.takeCh4pack(), line: '今晚要守住车头和车尾。有了冲锋枪，扑向车头的僵尸会被自动打退。' },
   ];
   function applyCh2pack() {
     if (!st || st.m2Preview || !sheltering()) return;
@@ -2049,7 +2055,62 @@
     return st.inv.rain > 0 ? 'rain' : st.inv.water > 0 ? 'water' : null;
   }
 
-  const LIFE_COST = { coat: { cloth: Survival.RULES.coatCloth }, bolts: { wood: 1, scrap: 1 } };
+  function coatReserve() {
+    const supply = sheltering() ? campSupply() : null;
+    return supply?.coatReserve && supply.id === S.site?.id ? supply : null;
+  }
+
+  function introduceCold() {
+    const freezing = Survival.freezing(st.day);
+    if (st.said.coatHint || st.survival.coat || !coatReserve() || !(freezing || Survival.freezing(st.day + 1))) return;
+    st.said.coatHint = true;
+    UI.toast(`${freezing ? '今晚' : '明晚'}要降温<small>点营地的「制作棉衣」。缺的布料可以从防寒布包取。</small>`, 'cloth', 4.5, 'warn');
+  }
+
+  async function coatDialog(riskyNight) {
+    const used = Math.min(st.inv.cloth, COAT_CLOTH);
+    const missing = COAT_CLOTH - used;
+    const reserve = missing ? coatReserve() : null;
+    const buttons = [{ label: riskyNight ? '返回营地' : '稍后再做', value: 'back' }];
+    if (riskyNight) buttons.push({ label: '仍要过夜', value: 'sleep', cls: 'ghost danger' });
+    if (!missing || reserve) {
+      buttons.push({ label: missing ? '取布料并制作' : '制作并穿上', value: 'make', cls: 'primary' });
+    }
+    const sourcing = reserve
+      ? `${reserve.name}的防寒布包可以补齐缺的 <b>${missing} 份布料</b>。取回后会直接用来缝棉衣。`
+      : missing ? `还差 <b>${missing} 份布料</b>。可在补给点搜刮布料，从第二晚的公路养护棚起也有防寒布包。`
+        : '做好后会立即穿上，抵御接下来夜里的寒冷。';
+    const warning = riskyNight
+      ? `<p class="coat-warning">已经连续挨冻 ${st.survival.cold} 晚。继续过夜会因失温死亡。</p>`
+      : '';
+    const choice = await UI.ask(riskyNight ? '今晚有失温危险' : '制作棉衣', `
+      ${warning}<p><b>随车布料 ${st.inv.cloth} / ${COAT_CLOTH} 份</b></p><p>${sourcing}</p>`, buttons, 'coat-dialog');
+    if (choice !== 'make') return choice;
+    if (reserve) {
+      YW.Cabin.close();
+      UI.caption(`去${reserve.short}拿防寒布料。`, `防寒布包里还有缺的 ${missing} 份。`, 3, 'above-bus');
+      await visitCampSupply(S.site);
+    }
+    st.inv.cloth -= used;
+    st.survival.coat = true;
+    st.survival.cold = 0;
+    sfx('finish');
+    const extra = reserve ? `<small>防寒布包补了 ${missing} 份布料。</small>` : '';
+    UI.toast(`棉衣做好了，已穿上${extra}`, 'cloth', 3.8);
+    return choice;
+  }
+
+  G.openCoat = async function () {
+    if (!G.canUseLife() || (!sheltering() && st.phase !== 'prep') || st.survival.coat || st.survival.daily.settled) return;
+    YW.SurvivalUI.close();
+    st.busy = true;
+    refreshLife();
+    try { await coatDialog(false); } finally {
+      st.busy = false;
+      refreshLife();
+    }
+  };
+
   G.lifeInfo = function () {
     const h = st.survival;
     return {
@@ -2059,12 +2120,13 @@
       hasFood: !!Survival.food(st),
       hasRadio: S.bus.decor.radio >= 0.6,
       waterSource: waterSource(),
-      canCoat: !h.coat && hasMats(LIFE_COST.coat),
-      canBolts: st.built.crossbow && st.road.bolts < BOLT_CAPACITY && hasMats(LIFE_COST.bolts),
+      canCoat: !h.coat && (st.inv.cloth >= COAT_CLOTH || !!coatReserve()),
+      canBolts: st.built.crossbow && st.road.bolts < BOLT_CAPACITY && hasMats(BOLT_COST),
     };
   };
 
   G.lifeAction = async function (id) {
+    if (id === 'coat') return G.openCoat();
     if (!G.canUseLife() || st.survival.daily.settled) return;
     const h = st.survival, p = G.lifeInfo();
     if (id === 'eat') {
@@ -2087,18 +2149,12 @@
       S.burst('dust', x, y, 6, { speed: 45, size: 4, life: 0.48, color: '#9db9a6' });
       sfx('water');
       UI.toast('污物箱已清空', 'check', 2);
-    } else if (id === 'coat' || id === 'bolts') {
-      if (!p.parked || (id === 'coat' ? !p.canCoat : !p.canBolts)) return;
-      for (const [key, count] of Object.entries(LIFE_COST[id])) st.inv[key] -= count;
-      if (id === 'coat') {
-        h.coat = true;
-        h.cold = 0;
-        UI.toast('缝好了棉衣，已穿上', 'cloth', 2.6);
-      } else {
-        const count = Math.min(4, BOLT_CAPACITY - st.road.bolts);
-        st.road.bolts += count;
-        UI.toast(`车尾弩箭 <b>+${count}</b>`, 'crossbow', 2.3);
-      }
+    } else if (id === 'bolts') {
+      if (!p.parked || !p.canBolts) return;
+      for (const [key, count] of Object.entries(BOLT_COST)) st.inv[key] -= count;
+      const count = Math.min(4, BOLT_CAPACITY - st.road.bolts);
+      st.road.bolts += count;
+      UI.toast(`车尾弩箭 <b>+${count}</b>`, 'crossbow', 2.3);
       sfx('finish');
     } else if (id === 'build-toilet' || id === 'build-fridge') {
       if (!p.parked) return;
@@ -2260,6 +2316,7 @@
     placeCampSupply();
     UI.show(['chase', 'stopx', 'morningDeparture'], false);
     UI.show(['nightBtn', 'inv', 'pauseBtn', 'campProduction'], true);
+    introduceCold();
     refreshLife();
     if (!st.said.careIntroduced) {
       st.said.careIntroduced = true;
@@ -2334,6 +2391,7 @@
     UI.show(['morningDeparture', 'inv', 'vstat', 'pauseBtn', 'campProduction'], true);
     camCamp();
     S.snapCam();
+    introduceCold();
     refreshLife();
     applyBigpack();
     applyCh2pack();
@@ -2525,6 +2583,11 @@
     const event = today().nightEvent;
     YW.SurvivalUI.close();
     refreshLife();
+    if (Survival.fatalCold(st) && await coatDialog(true) !== 'sleep') {
+      st.busy = false;
+      refreshLife();
+      return;
+    }
     if (event === 'rescue' || event === 'gate') await bridgeNight(event);
     else if (event === 'signal') await signalHarbor();
     if (run !== st || st.phase !== 'camp') return;

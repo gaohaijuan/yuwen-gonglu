@@ -13,6 +13,9 @@
   };
   let defense = null;
   let fallen = [];
+  let shots = [];                  // submachine-gun tracers from the bus windows
+  const GUN_GAP = 1.5;             // seconds between automatic bursts at the front
+  const hasSmg = () => G.state()?.weapon === 'smg';
   const el = {};
   const buttons = new Map();
   const sfx = (name) => YW.Audio.sfx(name);
@@ -30,7 +33,7 @@
     return new Promise((resolve) => {
       const rescue = kind === 'rescue';
       defense = {
-        rescue, water, assisted, elapsed: 0, progress: 0, next: 0, delay: 0, hits: 0, breaches: 0, actors: [],
+        rescue, water, assisted, elapsed: 0, progress: 0, next: 0, delay: 0, hits: 0, breaches: 0, actors: [], gunAt: 0,
         waves: WAVES[kind], needed: rescue ? (water ? 10.7 : 13.1) : (assisted ? 12.8 : 17),
         resolve,
       };
@@ -67,8 +70,25 @@
     UI.floatText(x, y - 83, automatic ? '车尾弩拦截' : '击退', 'warmth', 0.8);
   }
 
+  // 冲锋枪 (chapter 4): a burst from the cab or rear window knocks the walker off the bus
+  function gunHit(z, automatic = false) {
+    if (!defense || !defense.actors.includes(z)) return;
+    const [x, y] = enemyPos(z);
+    const from = [S.bus.x + z.side * 236, S.floorY() - 96];
+    defense.actors = defense.actors.filter((enemy) => enemy !== z);
+    defense.hits++;
+    fallen.push({ ...z, x, y, age: 0 });
+    for (let i = 0; i < 3; i++) shots.push({ from, to: [x + (Math.random() - 0.5) * 16, y - 40 + (Math.random() - 0.5) * 24], age: -i * 0.075 });
+    S.bus.shake = 0.3;
+    S.addTrauma(0.12);
+    S.burst('dust', x, y - 30, 9, { speed: 80, size: 3, life: 0.32, color: '#e8d2a6', alpha: 0.8 });
+    sfx('burst3');
+    UI.floatText(x, y - 83, automatic ? '冲锋枪连射' : '扫退', 'warmth', 0.8);
+  }
+
   function manual(z) {
-    if (!YW.Clock.paused && !document.querySelector('#modals .veil')) hit(z);
+    if (YW.Clock.paused || document.querySelector('#modals .veil')) return;
+    if (hasSmg()) gunHit(z); else hit(z);
   }
 
   function attackClosest() {
@@ -96,6 +116,16 @@
   }
 
   function draw(g) {
+    for (const s of shots) {
+      if (s.age < 0 || s.age > 0.14) continue;
+      const q = s.age / 0.14;
+      g.save();
+      g.strokeStyle = `rgba(255,236,170,${1 - q})`; g.lineWidth = 2.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(...s.from); g.lineTo(lerp(s.from[0], s.to[0], 0.35 + q * 0.65), lerp(s.from[1], s.to[1], 0.35 + q * 0.65)); g.stroke();
+      g.fillStyle = `rgba(255,240,190,${1 - q})`;
+      g.beginPath(); g.arc(s.from[0], s.from[1], 7 * (1 - q) + 2, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
     for (const z of fallen) {
       const q = clamp(z.age / 0.64, 0, 1);
       drawEnemy(g, z, z.x + z.side * 76 * Ease.outCubic(q), z.y + 20 * q,
@@ -113,6 +143,8 @@
   }
 
   function update(dt) {
+    for (const s of shots) s.age += dt;
+    if (shots.length && shots.every((s) => s.age > 0.14)) shots = [];
     for (const z of fallen) z.age += dt;
     if (fallen.some((z) => z.age >= 0.64)) fallen = fallen.filter((z) => z.age < 0.64);
     const d = defense;
@@ -133,6 +165,7 @@
       if (d !== defense) return;
       z.age += dt;
       if (z.side < 0 && z.age >= ENEMY_TIME * 0.61 && G.boltReady()) hit(z, true);
+      else if (z.side > 0 && hasSmg() && z.age >= ENEMY_TIME * 0.5 && d.elapsed >= d.gunAt) { d.gunAt = d.elapsed + GUN_GAP; gunHit(z, true); }
       else if (z.age >= ENEMY_TIME) breach(z);
     }
   }

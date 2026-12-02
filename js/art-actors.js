@@ -523,6 +523,7 @@
     bat: { grip: [0.13, 0.5], len: 0.52, back: true },
     pistol: { grip: [0.21, 0.6], len: 0.2, tip: [1, 0.26], ranged: true },
     crossbow: { grip: [0.1, 0.78], len: 0.34, tip: [0.97, 0.47], ranged: true },
+    smg: { grip: [0.34, 0.66], len: 0.38, tip: [0.99, 0.27], ranged: true },
   };
   for (const id in WEAPONS) { const img = new Image(); img.src = `assets/weapons/${id}.webp`; WEAPONS[id].img = img; }
   const weaponReady = (id) => !!(WEAPONS[id] && WEAPONS[id].img.complete && WEAPONS[id].img.naturalWidth);

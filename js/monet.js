@@ -24,6 +24,7 @@
     { sku: 'starter', name: '新手补给箱', desc: '60 火种，下一局开局多带燃油 6、木板 10、废铁 8、电线 5', price: 6, icon: 'starter', grant: { sparks: 60, starter: 1 }, once: true, tag: '限购一次' },
     { sku: 'ch2pack', name: '山口补给箱', desc: '进入第二章后装车：枪械零件 2（马上能造手枪）、燃油 10、食物 3、净水 3', price: 6, icon: 'ch2pack', grant: { ch2pack: 1 }, once: true, tag: '第二章' },
     { sku: 'ch3pack', name: '湖边补给箱', desc: '进入第三章后装车：弩的部件 2（马上能造猎弩）、燃油 10、食物 3、净水 3', price: 6, icon: 'ch3pack', grant: { ch3pack: 1 }, once: true, tag: '第三章' },
+    { sku: 'ch4pack', name: '桥头军需箱', desc: '进入第四章后装车：冲锋枪枪机 2（马上能造冲锋枪）、燃油 10、食物 3、净水 3', price: 6, icon: 'ch4pack', grant: { ch4pack: 1 }, once: true, tag: '第四章' },
     { sku: 'dogbed', name: '豆包的小窝', desc: '给豆包一个软软的窝，停车时放在车边。每晚家的温度再 +6，豆包每次多叼回 1 样东西', price: 3, icon: 'dogbed', grant: { dogbed: 1 }, once: true, tag: '同伴' },
     { sku: 'roadRecord', name: '余温号公路唱片', desc: '为车载收音机解锁原创曲目《门廊的灯》和《湖上清晨》', price: 3, icon: 'radio', grant: { roadRecord: 1 }, once: true },
     { sku: 'noads', name: '去广告', desc: '不再出现插屏广告，所有「看广告」奖励直接领取', price: 18, icon: 'noads', grant: { noAds: true }, once: true },
@@ -40,6 +41,7 @@
     moreTime: { cap: 4, sparks: 25 },
     pistolNow: { cap: 1, sparks: 40 },
     crossbowNow: { cap: 1, sparks: 50 },
+    smgNow: { cap: 1, sparks: 60 },
   };
   const RULES = { interstitialGap: 180, interstitialGrace: 240, dailySparks: 10, passSparks: 30, mockAdSeconds: 5 };
 
@@ -49,7 +51,7 @@
     try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
   }
   const s = Object.assign({
-    v: 1, sparks: 30, noAds: false, starterOwned: false, starterPending: false, bigpackOwned: false, bigpackPending: false, ch2packOwned: false, ch2packPending: false, ch3packOwned: false, ch3packPending: false, dogbedOwned: false, passUntil: 0,
+    v: 1, sparks: 30, noAds: false, starterOwned: false, starterPending: false, bigpackOwned: false, bigpackPending: false, ch2packOwned: false, ch2packPending: false, ch3packOwned: false, ch3packPending: false, ch4packOwned: false, ch4packPending: false, dogbedOwned: false, passUntil: 0,
     day: '', views: {}, lastDaily: '', purchases: [],
   }, load() || {});
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
@@ -66,7 +68,7 @@
     passDaysLeft() { return Math.max(0, Math.ceil((s.passUntil - Date.now()) / 86400000)); },
     owned(sku) {
       const p = PRODUCTS.find((x) => x.sku === sku);
-      return !!(p && p.once && ({ noads: s.noAds, starter: s.starterOwned, bigpack: s.bigpackOwned, ch2pack: s.ch2packOwned, ch3pack: s.ch3packOwned, dogbed: s.dogbedOwned, roadRecord: s.roadRecordOwned })[sku]);
+      return !!(p && p.once && ({ noads: s.noAds, starter: s.starterOwned, bigpack: s.bigpackOwned, ch2pack: s.ch2packOwned, ch3pack: s.ch3packOwned, ch4pack: s.ch4packOwned, dogbed: s.dogbedOwned, roadRecord: s.roadRecordOwned })[sku]);
     },
     listeners: [],
     onChange(fn) { this.listeners.push(fn); },
@@ -80,6 +82,7 @@
   M.takeBigpack = function () { if (!s.bigpackPending) return false; s.bigpackPending = false; changed(); return true; };
   M.takeCh2pack = function () { if (!s.ch2packPending) return null; s.ch2packPending = false; changed(); return { gunpart: 2, fuel: 10, food: 3, water: 3 }; };
   M.takeCh3pack = function () { if (!s.ch3packPending) return null; s.ch3packPending = false; changed(); return { bowpart: 2, fuel: 10, food: 3, water: 3 }; };
+  M.takeCh4pack = function () { if (!s.ch4packPending) return null; s.ch4packPending = false; changed(); return { smgpart: 2, fuel: 10, food: 3, water: 3 }; };
   M.takeStarter = function () { if (!s.starterPending) return null; s.starterPending = false; changed(); return { fuel: 6, wood: 10, scrap: 8, wire: 5 }; };
   M.viewsLeft = function (placement) { rollDay(); const p = PLACEMENTS[placement]; return p ? Math.max(0, p.cap - (s.views[placement] || 0)) : 0; };
 
@@ -218,6 +221,7 @@
     if (g.bigpack) { s.bigpackOwned = true; s.bigpackPending = true; }
     if (g.ch2pack) { s.ch2packOwned = true; s.ch2packPending = true; }
     if (g.ch3pack) { s.ch3packOwned = true; s.ch3packPending = true; }
+    if (g.ch4pack) { s.ch4packOwned = true; s.ch4packPending = true; }
     if (g.dogbed) s.dogbedOwned = true;
     if (g.roadRecord) s.roadRecordOwned = true;
     if (g.noAds) s.noAds = true;
@@ -231,7 +235,7 @@
   };
 
   /* ---------------- art ---------------- */
-  const ICONS = ['spark', 'sparks_s', 'sparks_m', 'sparks_l', 'starter', 'bigpack', 'ch2pack', 'ch3pack', 'dogbed', 'noads', 'pass', 'video'];
+  const ICONS = ['spark', 'sparks_s', 'sparks_m', 'sparks_l', 'starter', 'bigpack', 'ch2pack', 'ch3pack', 'ch4pack', 'dogbed', 'noads', 'pass', 'video'];
   // Codex shop art when it is in assets/shop, otherwise the matching glyph from DATA.ICON
   M.useArt = true;    // Codex-drawn shop icons in assets/shop (SVG glyphs in data.js stay as the fallback)
   function iconImg(n) {

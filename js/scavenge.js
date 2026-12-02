@@ -723,10 +723,10 @@
     const Z = makeIntruder(room.root.querySelector('.sc-stage'), tough ? 'brute' : null);
     const z = Z.z;
     const hero = room.actor;
-    const W = hero.weapon(), ranged = Art.weaponRanged(W), bow = W === 'crossbow';
+    const W = hero.weapon(), ranged = Art.weaponRanged(W), bow = W === 'crossbow', smg = W === 'smg';
     let hp = tough && !ranged ? 2 : 1;
     const standoff = tough ? 1.1 : 0.72;                 // hero heights between the hero and the walker's middle
-    const prompt = html(`<div class="sc-alarm${tough ? ' tough' : ''}" role="alert"><b>${opts.rescue ? '僵尸冲着小狗去了！' : tough ? '闯进来一只大块头！' : '有僵尸闯进来了！'}</b><span>${bow ? '点它，一箭射退' : ranged ? '点它，开枪打退' : tough ? '点它，要打两棒' : '点它，抡棒球棒打跑'}</span></div>`);
+    const prompt = html(`<div class="sc-alarm${tough ? ' tough' : ''}" role="alert"><b>${opts.rescue ? '僵尸冲着小狗去了！' : tough ? '闯进来一只大块头！' : '有僵尸闯进来了！'}</b><span>${smg ? '点它，一梭子扫退' : bow ? '点它，一箭射退' : ranged ? '点它，开枪打退' : tough ? '点它，要打两棒' : '点它，抡棒球棒打跑'}</span></div>`);
     room.root.appendChild(prompt);
     let result = null;
     sfx('alert');
@@ -778,6 +778,13 @@
         sfx('crossbow');
         if (tip) await bolt(room, tip, [px, py]);
         sfx('boltHit');
+      } else if (smg) {
+        // a three-round burst: flash, tracer and a little hit each time
+        sfx('burst3');
+        for (let i = 0; i < 3; i++) {
+          if (tip) muzzle(room, tip, [px + (Math.random() - 0.5) * 18, py + (Math.random() - 0.5) * 22]);
+          if (i < 2) { hitSpark(room, px, py); await YW.wait(0.07); }
+        }
       } else if (ranged) {
         sfx('gunshot');
         if (tip) muzzle(room, tip, [px, py]);
@@ -797,7 +804,7 @@
     if (result === 'gone') {
       result = 'fled';
     } else if (result === 'hit') {
-      prompt.querySelector('b').textContent = bow ? '嗖！' : ranged ? '砰！' : '看棒！';
+      prompt.querySelector('b').textContent = smg ? '哒哒哒！' : bow ? '嗖！' : ranged ? '砰！' : '看棒！';
       prompt.querySelector('span').textContent = '';
       let flying;
       await hero.strike(z.x, (tip) => {
@@ -816,7 +823,7 @@
       });
       if (pick) {
         let flying;
-        await hero.strike(z.x, (tip) => { UI.toast(bow ? '一箭把它射退了' : ranged ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); }, standoff);
+        await hero.strike(z.x, (tip) => { UI.toast(smg ? '一梭子把它扫退了' : bow ? '一箭把它射退了' : ranged ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); }, standoff);
         await flying;
         result = 'hit';
       } else result = 'fled';
