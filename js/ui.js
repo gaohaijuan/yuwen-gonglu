@@ -161,7 +161,7 @@
       </button>`).join('');
     // inventory
     const keys = D.MAT_ORDER.concat(['rain']);
-    el.inv.innerHTML = keys.map((k) => `<div class="chip zero${k === 'rain' ? ' rain' : ''}${compactStock.has(k) ? ' extra' : ''}" data-k="${k}"${k === 'rain' || compactStock.has(k) ? ' hidden' : ''}>${I[k]}<b>0</b><small>${D.MAT[k].name}</small></div>`).join('');
+    el.inv.innerHTML = keys.map((k) => `<div class="chip zero${k === 'rain' ? ' rain' : ''}${compactStock.has(k) ? ' extra' : ''}" data-k="${k}"${k === 'rain' || compactStock.has(k) ? ' hidden' : ''}>${I[k]}<b>0</b><small title="${D.MAT[k].name}">${D.MAT[k].chip || D.MAT[k].name}</small></div>`).join('');
     UI.chips = {};
     el.inv.querySelectorAll('.chip').forEach((c) => (UI.chips[c.dataset.k] = c));
     // ticker

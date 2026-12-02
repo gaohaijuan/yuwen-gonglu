@@ -16,10 +16,10 @@
     fuel:  { name: '燃油', unit: '升', use: '出发至少要 12 升' },
     rain:  { name: '雨水', use: '可浇灌或交给净水器处理' },
     radio: { name: '旧收音机', use: '放进车里，路上有歌听' },
-    hardware: { name: '家具五金', use: '合页和螺丝，用来装餐桌、储物柜和衣柜' },
-    cooler: { name: '制冷组件', use: '旧冰柜的备件，用来装车载冰箱' },
-    plumbing: { name: '淋浴配件', use: '软管和喷头，用来装淋浴隔间' },
-    gunpart: { name: '枪械零件', use: '凑齐两个，在营地工作台造一把手枪' },
+    hardware: { chip: '五金', name: '家具五金', use: '合页和螺丝，用来装餐桌、储物柜和衣柜' },
+    cooler: { chip: '制冷件', name: '制冷组件', use: '旧冰柜的备件，用来装车载冰箱' },
+    plumbing: { chip: '淋浴件', name: '淋浴配件', use: '软管和喷头，用来装淋浴隔间' },
+    gunpart: { chip: '枪零件', name: '枪械零件', use: '凑齐两个，在营地工作台造一把手枪' },
   };
   const FURNISHING_PARTS = ['hardware', 'cooler', 'plumbing'];
   const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart'];

@@ -593,3 +593,10 @@ svg { display: block; }
 .pick .go { display: flex; align-items: center; gap: 18px; margin-top: 30px; }
 .pick .go .btn.primary { height: 52px; padding: 0 34px; font-size: 18px; letter-spacing: 0.2em; border-radius: 16px; }
 .pick .go .hint { font-size: 12px; color: #a99f8c; }
+/* chapter end: teaser for the next chapter, right under the headline */
+.next-chapter { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: center; margin: 4px 0 10px; padding: 10px 14px; border-radius: 12px;
+  background: linear-gradient(100deg, #2f5a54, #3d6b5e); color: #fff4dc; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18); }
+.next-chapter span { grid-row: span 2; padding: 4px 8px; border-radius: 8px; background: #e9b53f; color: #3d2c1f; font-weight: 900; font-size: 13px; }
+.next-chapter b { font-family: var(--font-display); font-size: 19px; letter-spacing: 0.06em; }
+.next-chapter small { font-size: 12.5px; opacity: 0.9; line-height: 1.35; }
+

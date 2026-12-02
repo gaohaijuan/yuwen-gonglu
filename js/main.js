@@ -76,9 +76,8 @@
     wallet(); YW.Monet.onChange(wallet);
     el.walletBtn.addEventListener('click', async () => {
       if (document.querySelector('#modals .shop')) return;
-      const C = YW.Clock, was = C.paused; C.paused = true;
-      await YW.Monet.openShop();
-      C.paused = was;
+      YW.Clock.hold();
+      try { await YW.Monet.openShop(); } finally { YW.Clock.release(); }
     });
     el.plantBtn.addEventListener('click', () => G.plantAction());
     // every UI click unlocks audio (mobile browsers need a gesture) and plays a soft tick

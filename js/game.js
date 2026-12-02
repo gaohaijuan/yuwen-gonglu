@@ -504,10 +504,8 @@
   }
   YW.Monet.onChange(() => { if (st && st.freeBuild !== true) applyBigpack(); });
   async function buyBigpack() {
-    const paused = YW.Clock.paused;
-    YW.Clock.paused = true;
-    await YW.Monet.buy('bigpack');
-    YW.Clock.paused = paused;
+    YW.Clock.hold();
+    try { await YW.Monet.buy('bigpack'); } finally { YW.Clock.release(); }
     if (!st.freeBuild) { if (st.sheet) renderSheet(); return; }
     const go = await UI.ask('新手大礼包已装车', '<p>车里所有设备的材料都备齐了，这一局建造也不再花准备时间。</p><p>现在就把剩下的设备全部建好吗？</p>',
       [{ label: '我自己慢慢建', value: false }, { label: '一键全部建好', value: true, cls: 'primary' }]);
@@ -1434,7 +1432,7 @@
           if (ss.progress >= ambushAt) {
             ambushAt = 2;
             const fightStart = YW.Clock.t;
-            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5, { tough: Math.random() < (today().tough || 0) });
+            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5, { tough: Math.random() < (today().tough || 0), cancelled: () => stop.abort });
             startedAt += YW.Clock.t - fightStart;
             if (outcome === 'fled') { stop.abort = true; break; }
           }
@@ -2066,6 +2064,7 @@
       <div class="mh"><h2>${st.m2Preview ? 'M2 试玩完成' : `${chapter.name}完成 · ${chapter.title}`}</h2></div>
       <div class="mb">
         <p>余温号又平安过了一晚。今天带回的东西，已经收进车厢。</p>
+        ${next ? `<div class="next-chapter"><span>下一章</span><b>${next.chapter.name} · ${next.chapter.title}</b><small>${next.chapter.teaser || ''}</small></div>` : ''}
         <div class="sum">
           <div><span>准备用时</span><b>${st.spent}<small> 分钟</small></b></div>
           <div><span>剩余时间</span><b>${st.remaining}<small> 分钟</small></b></div>
@@ -2080,7 +2079,6 @@
         ${st.morning?.firstLeg && !st.m2Preview ? `<p class="stopline">${stopSummary(st.morning.firstLeg)}</p>` : ''}
         <p class="stopline">${stopSummary(roadReport())}</p>
         <p class="wish">下一段路想做的事：${wishes.slice(0, 3).map((w) => `<b>${w}</b>`).join(' · ')}</p>
-        ${next ? `<div class="next-chapter"><span>下一章</span><b>${next.chapter.name} · ${next.chapter.title}</b><small>${next.chapter.teaser || ''}</small></div>` : ''}
         <div class="row">${next ? '<button class="btn ghost" id="againBtn">返回标题</button><button class="btn primary" id="nextChapterBtn">继续旅程</button>'
           : '<button class="btn primary" id="againBtn">返回标题</button>'}</div>
       </div>`, 'end');

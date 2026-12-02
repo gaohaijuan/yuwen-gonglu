@@ -123,12 +123,12 @@
 
   /* pause the game and duck the sound while a full-screen ad runs */
   async function fullscreen(fn) {
-    const C = YW.Clock, wasPaused = C.paused;
-    C.paused = true;
+    const C = YW.Clock;
+    C.hold();
     YW.Audio && YW.Audio.duck && YW.Audio.duck(true);
     try { return await fn(); } finally {
       YW.Audio && YW.Audio.duck && YW.Audio.duck(false);
-      C.paused = wasPaused;
+      C.release();
     }
   }
 
@@ -172,8 +172,16 @@
         </div>`, 'offer');
       let done = false, timer = null;
       const finish = (r) => { if (done) return; done = true; clearTimeout(timer); UI.closeModal(v); resolve(r); };
+      // once the player has chosen to watch or to shop, the decision fuse stops: it must never
+      // run out (and cancel the reward) while the ad or the shop is on screen
+      const defuse = () => {
+        clearTimeout(timer); timer = null;
+        const bar = v.querySelector('.offer-timer');
+        if (bar) bar.style.visibility = 'hidden';
+      };
       v.querySelector('.offer-ad').onclick = async () => {
         if (done) return;
+        defuse();
         v.style.visibility = 'hidden';
         const ok = await M.rewarded(placement, o.title);
         v.style.visibility = '';
@@ -182,7 +190,7 @@
       v.querySelector('.offer-spark').onclick = () => { if (M.spend(cost)) finish('sparks'); };
       v.querySelector('.offer-no').onclick = () => finish(null);
       const shop = v.querySelector('.offer-shop');
-      if (shop) shop.onclick = async () => { v.style.visibility = 'hidden'; await M.openShop(); v.style.visibility = ''; finish(await M.offer(placement, Object.assign({}, o, { timer: 0 }))); };
+      if (shop) shop.onclick = async () => { defuse(); v.style.visibility = 'hidden'; await M.openShop(); v.style.visibility = ''; finish(await M.offer(placement, Object.assign({}, o, { timer: 0 }))); };
       if (o.timer) {
         // offers that interrupt danger run on a short fuse so the decision itself is tense
         const bar = v.querySelector('.offer-timer');

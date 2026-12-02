@@ -107,7 +107,14 @@
   const Clock = {
     t: 0,          // game time (pausable)
     real: 0,       // real time
-    paused: false,
+    // paused = the game's own pause (menus, offers) OR any full-screen hold (ads, shop) still open.
+    // Holds stack, so an ad that ends after the offer that opened it can't leave the game frozen.
+    _paused: false,
+    holds: 0,
+    get paused() { return this._paused || this.holds > 0; },
+    set paused(v) { this._paused = !!v; },
+    hold() { this.holds++; },
+    release() { this.holds = Math.max(0, this.holds - 1); },
     list: [],
     update(dt, realDt) {
       this.real += realDt;

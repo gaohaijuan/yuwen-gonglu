@@ -687,7 +687,8 @@
         await YW.wait(0.03);
         const now = YW.Clock.t, dt = now - last; last = now;
         z.x += dt * (4.2 + danger * 2.6) * (tough ? 0.75 : 1);   // % of the stage per second
-        if (z.x >= hero.x() - 8) result = 'reached';
+        if (!room.root.isConnected || opts.cancelled?.()) result = 'gone';   // the player left (or the horde ended the stop)
+        else if (z.x >= hero.x() - 8) result = 'reached';
       }
     };
     await approach();
@@ -727,7 +728,9 @@
         z.alpha = 1 - Math.max(0, e - 0.55) / 0.45; z.tilt = -0.6 * e;
       }, Ease.outQuad);
     };
-    if (result === 'hit') {
+    if (result === 'gone') {
+      result = 'fled';
+    } else if (result === 'hit') {
       prompt.querySelector('b').textContent = hero.weapon() === 'pistol' ? '砰！' : '看棒！';
       prompt.querySelector('span').textContent = '';
       let flying;

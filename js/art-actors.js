@@ -983,7 +983,7 @@
   }
 
   Art.makeHorde = function (n, seed) {
-    const r = U.rng(seed || 3);
+    const r = U.rng(seed || 3), kinds = Art.zombieKinds();
     const cols = [P.zombie, P.zombieHi, P.zombieDk, '#30363c', '#262b31'];
     return Array.from({ length: n }, (_, i) => ({
       dx: -r() * 420 - (i % 5) * 8,
@@ -993,7 +993,7 @@
       phase: r() * TAU,
       col: cols[i % cols.length],
       eye: r() < 0.6 ? 1 : 0,
-      kind: ZIDS.length ? ZIDS[(i + Math.floor(r() * 3)) % ZIDS.length] : null,
+      kind: kinds.length ? kinds[(i + Math.floor(r() * 3)) % kinds.length] : null,
       lean: (r() - 0.5) * 0.12, reach: (r() - 0.5) * 0.3, tilt: (r() - 0.5) * 0.2,
     })).sort((a, b) => a.dy - b.dy).map((z, i, arr) => {
       // rows further back (drawn first) are darker
