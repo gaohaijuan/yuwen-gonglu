@@ -3,7 +3,7 @@
   'use strict';
   const YW = window.YW;
   const U = YW.U, Art = YW.Art, P = Art.P;
-  const { TAU, clamp } = U;
+  const { TAU, clamp, lerp, Ease } = U;
   const OUT = 'rgba(46,38,32,0.9)';
 
   function limb(g, x0, y0, len, ang, w, color) {
@@ -66,6 +66,7 @@
   Art.heroes = () => Object.keys(HEROES).filter((id) => !HEROES[id].failed);
   Art.setHero = (id) => { if (HEROES[id]) cur = HEROES[id]; return cur && cur.id; };
   Art.heroId = () => (cur ? cur.id : 'kid');
+  Art.heroHeight = () => cur?.meta._height || 67;
   Art.heroRigReady = () => !!(cur && cur.ready);
   /* height relative to the tallest hero, so portraits keep true proportions */
   Art.heroScale = (id) => { const hs = Object.values(HEROES).map((x) => x.meta._height || 67); return HEROES[id] ? (HEROES[id].meta._height || 67) / Math.max(...hs) : 1; };
@@ -87,6 +88,110 @@
     return [x - Math.sin(rot) * L, y + Math.cos(rot) * L];
   }
 
+  // Overlapping sprite cuts let the elbow or knee bend while the hand or foot stays planted.
+  function bendLimb(g, n, x, y, target, amount, knee = false) {
+    const m = rigMeta[n], u = RIG.upp;
+    const length = m.len * u * 0.94;
+    const boot = knee ? length * 0.19 : 0;
+    const upper = length * 0.52, lower = length - upper - boot;
+    const dx = (target[0] - x) * amount, dy = length + (target[1] - y - length - boot) * amount;
+    const distance = clamp(Math.hypot(dx, dy), upper - lower + 0.1, upper + lower - 0.1);
+    const dir = Math.atan2(dy, dx);
+    const bend = Math.acos(clamp((upper ** 2 + distance ** 2 - lower ** 2) / (2 * upper * distance), -1, 1));
+    const angle = dir + (knee ? -bend : bend);
+    const ex = x + Math.cos(angle) * upper, ey = y + Math.sin(angle) * upper;
+    const hx = x + Math.cos(dir) * distance, hy = y + Math.sin(dir) * distance;
+    const split = Math.round(m.pivot[1] + upper / u);
+    const draw = (px, py, rotation, begin, end, pivotY) => {
+      g.save(); g.translate(px, py); g.rotate(rotation);
+      g.drawImage(PARTS[n], 0, begin, m.w, end - begin,
+        -m.pivot[0] * u, (begin - pivotY) * u, m.w * u, (end - begin) * u);
+      g.restore();
+    };
+    draw(x, y, angle - Math.PI / 2, 0, split + 3, m.pivot[1]);
+    const ankle = knee ? Math.round(m.pivot[1] + (length - boot) / u) : m.h;
+    draw(ex, ey, Math.atan2(hy - ey, hx - ex) - Math.PI / 2, split - 3, ankle, split);
+    if (knee) draw(hx, hy, 0, ankle - 3, m.h, ankle);
+    return [hx, hy];
+  }
+
+  const ramp = (p, start, end) => Ease.inOutSine(clamp((p - start) / (end - start), 0, 1));
+  const enterAndLeave = (p) => ramp(p, 0, 0.16) * (1 - ramp(p, 0.88, 1));
+
+  function cabinPose(activity, k) {
+    const p = clamp(activity.progress || 0, 0, 1);
+    const amount = enterAndLeave(p);
+    const { id } = activity;
+    if (id === 'read') {
+      const phase = (p * 2.35 + 0.08) % 1;
+      const page = ramp(phase, 0.54, 0.67) * (1 - ramp(phase, 0.67, 0.78));
+      return { id, amount, seat: -17, lean: 0.13, turn: page, hand: [18 - 6 * page, -31 - 7 * page], other: [14, -31] };
+    }
+    if (id === 'eat') {
+      const phase = (p * 3.25 + 0.2) % 1;
+      const bite = ramp(phase, 0.16, 0.43) * (1 - ramp(phase, 0.62, 0.89));
+      return { id, amount, seat: -17, lean: 0.12 + 0.08 * bite, bite, hand: [13, -45], other: [13, -35] };
+    }
+    if (id === 'cook' || id === 'cookVeg') {
+      const stir = p * TAU * 3.25;
+      return { id: 'cook', amount, lean: 0.14, hand: [11 + Math.sin(stir) * 2.8, -55 + Math.cos(stir) * 2.2], other: [17, -46] };
+    }
+    if (id === 'purify') {
+      const adjust = Math.sin(p * TAU * 2);
+      return { id, amount, lean: 0.1, hand: [17, -51 + 2.4 * adjust], other: [12, -35] };
+    }
+    if (id === 'storage' || id === 'fridge') {
+      const swing = ramp(p, 0.45, 0.82);
+      return { id, amount, lean: 0.08, hand: [id === 'fridge' ? 13 - 5 * swing : 18 - 5 * swing, id === 'fridge' ? -35 : -48], other: [4, -29] };
+    }
+    if (id === 'wardrobe') {
+      const swing = ramp(p, 0.22, 0.84);
+      return { id, amount, lean: 0.05, hand: [9 + 8 * swing, -57], other: [4, -29] };
+    }
+    if (id === 'shower') {
+      const scrub = p * TAU * 3.1;
+      return { id, amount: amount * ramp(p, 0.12, 0.3), lean: 0.08, hand: [(7 + 2.5 * Math.cos(scrub)) * k, (-52 + 2.4 * Math.sin(scrub)) * k], other: [6, -38] };
+    }
+    if (id === 'defend') {
+      const recoil = ramp(p, 0.64, 0.72) * (1 - ramp(p, 0.72, 0.90));
+      return { id, amount, lean: 0.13 - recoil * 0.09, hand: [16 - recoil * 3, -56], other: [12, -51] };
+    }
+    return null;
+  }
+
+  function drawBook(g, x, y, page) {
+    g.save(); g.translate(x, y); g.rotate(-0.17);
+    g.fillStyle = '#617f71'; g.strokeStyle = OUT; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(-1, 2); g.lineTo(-9, -1); g.lineTo(-11, -10);
+    g.quadraticCurveTo(-4, -11, 0, -7); g.quadraticCurveTo(5, -10, 11, -8);
+    g.lineTo(7, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#f2e4c7';
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(-8, -3); g.lineTo(-10, -10);
+    g.quadraticCurveTo(-4, -11, 0, -7); g.quadraticCurveTo(6, -10, 10, -8);
+    g.lineTo(7, -2); g.closePath(); g.fill();
+    g.strokeStyle = '#b69d77'; g.lineWidth = 0.55;
+    g.beginPath(); g.moveTo(0, -7); g.lineTo(0, 0);
+    g.moveTo(-7, -7); g.lineTo(-2, -5); g.moveTo(-6, -5); g.lineTo(-2, -3);
+    g.moveTo(2, -5); g.lineTo(7, -6); g.moveTo(2, -3); g.lineTo(6, -4); g.stroke();
+    if (page > 0.03) {
+      g.fillStyle = '#fff2d5';
+      g.beginPath(); g.moveTo(0, -7); g.quadraticCurveTo(5 - page * 8, -10 - page * 5, 9 - page * 13, -8 - page * 3);
+      g.lineTo(7 - page * 13, -2 - page * 4); g.quadraticCurveTo(2, -4, 0, 0); g.closePath(); g.fill();
+    }
+    g.restore();
+  }
+
+  function drawUtensil(g, x, y, life) {
+    const eating = life.id === 'eat';
+    const angle = eating ? lerp(0.46, -0.2, life.bite) : -0.62;
+    g.save(); g.translate(x, y); g.rotate(angle);
+    g.strokeStyle = eating ? '#efe6ce' : '#825e3b'; g.lineWidth = 1.45;
+    g.beginPath(); g.moveTo(-2, 0); g.lineTo(7.2, 0); g.stroke();
+    g.fillStyle = eating ? (life.bite > 0.18 ? '#d8a360' : '#d1cac0') : '#a5794c';
+    g.beginPath(); g.ellipse(8.3, 0, 2.9, 1.7, 0, 0, TAU); g.fill();
+    g.restore();
+  }
+
   function drawHeroRig(g, h, t) {
     RIG = cur.rig; rigMeta = cur.meta; PARTS = cur.parts;
     const K = RIG.k;
@@ -99,11 +204,16 @@
     const run = st === 'run';
     const swing = walking ? Math.sin(ph) : 0;
     const bob = walking ? -Math.abs(Math.cos(ph)) * (run ? 2.6 : 1.6) : st === 'idle' ? Math.sin(t * 2.2) * 0.5 : 0;
-    const sit = st === 'sit' || st === 'drive';
-    const crouch = (st === 'search' ? 4 : st === 'work' ? 2 : 0) * K;
-    // seated hip sits at the same seat height for everyone (bus seats were built for the kid)
-    const by = (sit ? RIG.hipY * -1 - 9 * K : crouch) + bob;
-    const lean = run ? 0.08 : walking ? 0.03 : st === 'work' ? 0.06 : 0;
+    const life = h.lifeActivity && cabinPose(h.lifeActivity, K);
+    const sit = st === 'sit' || st === 'drive' || !!life?.seat;
+    const reach = h.reach;
+    const crouch = life?.id === 'defend' ? 4 * life.amount
+      : reach ? clamp(reach.y - RIG.shoulderY - 11, 0, -RIG.hipY * 0.56) * reach.amount
+      : (st === 'search' ? 4 : st === 'work' ? 2 : 0) * K;
+    const seat = Art.BUS.driverSeat;
+    const seatY = life?.seat ? lerp(RIG.hipY, life.seat, life.amount) : st === 'drive' ? seat.y - (cur.id === 'kid' ? seat.booster : 0) : -9 * K;
+    const by = (sit ? seatY - RIG.hipY : crouch) + bob;
+    const lean = life ? life.lean * life.amount : reach ? 0.15 * reach.amount : run ? 0.08 : walking ? 0.03 : st === 'work' ? 0.06 : 0;
 
     // soft contact shadow
     if (!sit && !h.noShadow) {
@@ -114,7 +224,8 @@
     const hipY = RIG.hipY + by;
     const legScale = sit ? 1 : (RIG.hipY + crouch) / RIG.hipY;
     let lb, lf;
-    if (sit) { lb = -1.25; lf = -1.15; }
+    if (st === 'drive') { lb = -0.85; lf = -0.7 + Math.sin(t * 1.7) * 0.04; }
+    else if (sit) { lb = -1.25; lf = -1.15; }
     else if (st === 'climb') { lb = -0.9; lf = 0.3; }
     else { const la = walking ? swing * (run ? 0.7 : 0.5) : st === 'search' ? 0.35 : 0; lb = la; lf = -la; }
     // arms
@@ -123,7 +234,7 @@
     let fa;
     if (st === 'work') fa = -2.4 + Math.max(0, Math.sin(t * 12)) * 1.9;
     else if (st === 'search') fa = -1.1 + Math.sin(t * 9) * 0.35;
-    else if (st === 'drive') fa = -1.3;
+    else if (st === 'drive') fa = cur.id === 'kid' ? -1.03 : -1.14;
     else if (st === 'sit' && h.hold) fa = -1.5;
     else if (st === 'climb') fa = -2.6;
     else fa = walking ? armSwing : 0.04;           // opposite to the front leg
@@ -132,15 +243,36 @@
     g.save();
     g.translate(0, hipY); g.rotate(lean); g.translate(0, -hipY);
     const shY = RIG.shoulderY + by;
-    part(g, 'armB', RIG.armX.b, shY, ba);
-    part(g, 'legB', RIG.legX.b, hipY, lb, 1, legScale);
-    part(g, 'legF', RIG.legX.f, hipY, lf, 1, legScale);
+    const local = (x, y) => {
+      const dy = y - hipY;
+      return [Math.cos(lean) * x + Math.sin(lean) * dy, -Math.sin(lean) * x + Math.cos(lean) * dy + hipY];
+    };
+    if (life) bendLimb(g, 'armB', RIG.armX.b, shY, local(...life.other), life.amount);
+    else part(g, 'armB', RIG.armX.b, shY, ba);
+    if (life?.seat) {
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, 8, life.amount), -2.6 * K), 1, true);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local(lerp(4, 12, life.amount), -2.6 * K), 1, true);
+    } else if (h.restBend > 0.02) {
+      bendLimb(g, 'legB', RIG.legX.b, hipY, [5 * K, hipY * 0.28], h.restBend, true);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, [9 * K, hipY * 0.22], h.restBend, true);
+    } else if (life?.id === 'defend') {
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3 - 3 * life.amount, -2.6 * K), 1, true);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local(4 + 4 * life.amount, -2.6 * K), 1, true);
+    } else if (reach && crouch > 0.7) {
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3.5 * K, -2.6 * K), 1, true);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local(5 * K, -2.6 * K), 1, true);
+    } else {
+      part(g, 'legB', RIG.legX.b, hipY, lb, 1, legScale);
+      part(g, 'legF', RIG.legX.f, hipY, lf, 1, legScale);
+    }
     // head bobs a touch behind the body; drawn before the torso so the scarf wraps over the neck
     const headY = RIG.neckY + by + (walking ? Math.cos(ph * 2) * 0.35 : 0);
-    const nod = st === 'work' ? Math.sin(t * 12) * 0.03 : walking ? Math.sin(ph) * 0.02 : Math.sin(t * 1.3) * 0.015;
+    const nod = life ? (life.id === 'defend' ? -0.21 : 0.12) * life.amount
+      : reach ? clamp((reach.y - headY - 12) * 0.009, -0.1, 0.23) * reach.amount
+      : st === 'work' ? Math.sin(t * 12) * 0.03 : walking ? Math.sin(ph) * 0.02 : Math.sin(t * 1.3) * 0.015;
     part(g, 'head', 1, headY, nod);
     // blink / smile on the illustrated face
-    const blink = Math.sin(t * 0.9 + (h.seed || 0)) > 0.985;
+    const blink = h.closedEyes || Math.sin(t * 0.9 + (h.seed || 0)) > 0.985;
     const smile = h.smile && RIG.smile;
     if (RIG.eye && (blink || smile)) {
       const E = RIG.eye, R = RIG.eyeR;
@@ -165,7 +297,28 @@
         g.save(); g.translate(0, top); g.scale(K, (bot - top) / 44); g.translate(0, 34); drawBlanket(g, 13); g.restore();
       }
     }
-    part(g, 'armF', RIG.armX.f, shY, fa);
+    if (life) {
+      if (life.id === 'read' && life.amount > 0.1) {
+        g.save(); g.globalAlpha *= life.amount;
+        drawBook(g, ...local(18, -29), life.turn);
+        g.restore();
+      }
+      if (life.id === 'eat') {
+        const mouth = headY + (RIG.eye?.[1] || -9) + 7 * K;
+        life.hand[0] = lerp(life.hand[0], (RIG.eye?.[0] || 8) + 1, life.bite);
+        life.hand[1] = lerp(life.hand[1], mouth, life.bite);
+      }
+      const hand = bendLimb(g, 'armF', RIG.armX.f, shY, local(...life.hand), life.amount);
+      if ((life.id === 'eat' || life.id === 'cook') && life.amount > 0.1) {
+        g.save(); g.globalAlpha *= life.amount;
+        drawUtensil(g, ...hand, life);
+        g.restore();
+      }
+    } else if (reach) {
+      bendLimb(g, 'armF', RIG.armX.f, shY, local(reach.x, reach.y), reach.amount);
+    } else {
+      part(g, 'armF', RIG.armX.f, shY, fa, 1, st === 'drive' && cur.id === 'kid' ? 1.19 : 1);
+    }
     const [ax, ay] = handAt('armF', RIG.armX.f, shY, fa);
     drawHeld(g, h, st, ax, ay, fa, t);
     g.restore();
@@ -232,9 +385,93 @@
     g.restore();
   }
 
+  Art.bedRestAmount = function (h) {
+    if (h.state === 'sleep') return clamp(h.sleepProgress ?? 1, 0, 1);
+    if (h.lifeActivity?.id !== 'rest') return 0;
+    const p = h.lifeActivity.progress ?? 0;
+    return ramp(p, 0, 0.23) * (1 - ramp(p, 0.80, 1));
+  };
+
+  function drawRestingHero(g, h, t, draw) {
+    const lay = Art.bedRestAmount(h);
+    const bed = Art.BUS.bed;
+    const rig = cur?.ready ? cur.rig : KID_RIG;
+    const head = cur?.ready ? cur.meta.head : null;
+    const headLength = head ? head.h * rig.upp : 29;
+    const headWidth = head ? head.w * rig.upp : 24;
+    // A quarter turn swaps the head's upright axes. Align its center to the pillow for each rig.
+    const headCenter = head ? rig.neckY + (head.h / 2 - head.pivot[1]) * rig.upp : -56;
+    const headCross = head ? 1 + (head.w / 2 - head.pivot[0]) * rig.upp : 1;
+    const feetX = bed.pillowX - headCenter;
+    const feetY = bed.pillowY - Math.min(13, headWidth / 2) + 5 + headCross;
+    const x = h.x ?? Art.BUS.slots.bed + 6, y = h.y ?? 0;
+    const hipY = rig.hipY;
+    const lift = Math.sin(Math.PI * lay) * 5;
+    const start = bed.pillowX + headLength * 0.40;
+    const tuck = ramp(lay, 0.87, 1);
+    g.save();
+    if (tuck > 0) {
+      const edge = lerp(bed.footX + 12, start + 5, tuck);
+      g.beginPath();
+      g.rect(bed.pillowX - 32 - x, bed.mattressY - 52 - y, edge - bed.pillowX + 32, 76);
+      g.clip();
+    }
+    g.translate(lerp(0, feetX - x + hipY, lay), lerp(hipY, feetY - y, lay) - lift);
+    g.rotate(-Math.PI / 2 * lay);
+    g.translate(0, -hipY);
+    draw(g, { ...h, dir: 1, lifeActivity: null, pack: false, noShadow: lay > 0.1, restBend: Math.sin(Math.PI * lay) ** 2,
+      hold: null, blanket: false, state: 'idle', closedEyes: lay > 0.85 }, t);
+    g.restore();
+
+    const cover = ramp(lay, 0.62, 1);
+    if (cover <= 0) return;
+    const style = Art.BED_STYLE;
+    const length = Math.min(bed.footX, feetX + 7) - start;
+    const top = bed.mattressY - 16;
+    const hem = bed.mattressY + 13;
+    const rise = (YW.Scene?.reduceMotion ? 0 : (1 + Math.sin(t * 2.05)) * 0.45) * cover;
+    g.save();
+    g.globalAlpha *= cover;
+    g.translate(start - x, -y);
+    g.beginPath();
+    g.moveTo(0, top + 7);
+    g.bezierCurveTo(4, top - 3 - rise, 13, top - 4 - rise, length * 0.45, top + 2);
+    g.bezierCurveTo(length * 0.68, top + 1, length * 0.79, top + 5, length - 3, top + 6);
+    g.quadraticCurveTo(length + 3, top + 15, length, hem - 2);
+    g.quadraticCurveTo(length * 0.83, hem + 1, length * 0.67, hem - 2);
+    g.quadraticCurveTo(length * 0.43, hem - 5, 9, hem - 1);
+    g.quadraticCurveTo(-3, hem - 4, 0, top + 7);
+    g.closePath();
+    g.fillStyle = Art.vgrad(g, top - 3, hem, style.quilt, style.quiltShade);
+    g.fill();
+    g.strokeStyle = OUT;
+    g.lineWidth = 1.25;
+    g.stroke();
+    g.clip();
+    g.fillStyle = style.rose;
+    for (let x = 3; x < length; x += 16) g.fillRect(x, top - 4, 4, hem - top + 5);
+    g.fillStyle = style.blue;
+    for (let y = top + 5; y < hem; y += 10) g.fillRect(-2, y, length + 4, 2.5);
+    g.restore();
+  }
+
   Art.drawHero = function (g, h, t) {
-    if (cur && cur.ready) return drawHeroRig(g, h, t);
-    return drawHeroVector(g, h, t);
+    const draw = cur?.ready ? drawHeroRig : drawHeroVector;
+    if (h.state === 'sleep' || h.lifeActivity?.id === 'rest') return drawRestingHero(g, h, t, draw);
+    if (!cur?.ready && h.lifeActivity) {
+      const life = cabinPose(h.lifeActivity, 1);
+      if (life) {
+        const [x, y] = life.hand;
+        const reach = { x, y, amount: life.amount };
+        draw(g, { ...h, state: life.seat ? 'sit' : h.state, reach }, t);
+        g.save(); g.scale(h.dir < 0 ? -1 : 1, 1); g.globalAlpha *= life.amount;
+        if (life.id === 'read') drawBook(g, 18, -29, life.turn);
+        if (life.id === 'eat' || life.id === 'cook') drawUtensil(g, x, y, life);
+        g.restore();
+        return;
+      }
+    }
+    draw(g, h, t);
   };
 
   /* original vector hero: fallback while the illustrated parts load */
@@ -248,7 +485,8 @@
     const bob = walking ? -Math.abs(Math.cos(ph)) * (st === 'run' ? 3 : 2) : st === 'idle' ? Math.sin(t * 2.2) * 0.6 : 0;
     const sit = st === 'sit' || st === 'drive';
     const crouch = st === 'search' ? 6 : st === 'work' ? 3 : 0;
-    const by = (sit ? 14 : crouch) + bob; // body offset (down = +)
+    const seat = Art.BUS.driverSeat;
+    const by = (h.reach ? clamp(h.reach.y + 25, 0, 20) * h.reach.amount : st === 'drive' ? seat.y - seat.booster + 23 : sit ? 14 : crouch) + bob;
 
     // shadow
     if (!sit && !h.noShadow) {
@@ -267,9 +505,10 @@
       limb(g, 3, -18 + by, 12, -0.3, 6.5, P.pants);
     } else {
       const la = walking ? swing * 0.55 : st === 'search' ? 0.5 : 0;
-      const [bx1, by1] = limb(g, -3, -18 + by, 14 - crouch * 0.4, -la, 6.5, P.pants);
+      const fold = h.restBend || 0;
+      const [bx1, by1] = limb(g, -3, -18 + by, 14 - crouch * 0.4, -la + fold * 0.47, 6.5, P.pants);
       g.fillStyle = P.boots; g.beginPath(); Art.rr(g, bx1 - 4, by1 - 3, 10, 5, 2); g.fill();
-      const [fx1, fy1] = limb(g, 3, -18 + by, 14 - crouch * 0.4, la, 6.5, P.pants);
+      const [fx1, fy1] = limb(g, 3, -18 + by, 14 - crouch * 0.4, la + fold * 0.63, 6.5, P.pants);
       g.fillStyle = P.boots; g.beginPath(); Art.rr(g, fx1 - 4, fy1 - 3, 10, 5, 2); g.fill();
     }
     // back arm
@@ -310,7 +549,7 @@
     g.strokeStyle = 'rgba(90,50,25,0.5)'; g.lineWidth = 1;
     for (let x = -8; x < 12; x += 4) { g.beginPath(); g.moveTo(x, hy - 18); g.lineTo(x + 1, hy - 9); g.stroke(); }
     // face
-    const blink = (Math.sin(t * 0.9 + (h.seed || 0)) > 0.985) ? 0.2 : 1;
+    const blink = h.closedEyes || Math.sin(t * 0.9 + (h.seed || 0)) > 0.985 ? 0.2 : 1;
     g.fillStyle = '#2b2220';
     g.beginPath(); g.ellipse(4, hy + 1, 1.4, 1.9 * blink, 0, 0, TAU); g.ellipse(9.5, hy + 1, 1.3, 1.8 * blink, 0, 0, TAU); g.fill();
     g.fillStyle = 'rgba(230,120,100,0.45)'; g.beginPath(); g.ellipse(9, hy + 5.5, 2.6, 1.6, 0, 0, TAU); g.fill();
@@ -323,7 +562,10 @@
     else if (st === 'sit' && h.hold) fa = -1.45;
     else if (st === 'climb') fa = -2.6;
     else fa = walking ? swing * 0.75 : -0.05;
-    const [ax, ay] = limb(g, 4, -36 + by, 13, -fa, 5.5, P.jacket);
+    const [ax, ay] = h.reach
+      ? limb(g, 4, -36 + by, Math.min(19, Math.hypot(h.reach.x - 4, h.reach.y + 36 - by)),
+        Math.atan2(h.reach.x - 4, h.reach.y + 36 - by), 5.5, P.jacket)
+      : limb(g, 4, -36 + by, 13, -fa, 5.5, P.jacket);
     g.strokeStyle = OUT; g.lineWidth = 1;
     g.fillStyle = P.skin; g.beginPath(); g.arc(ax, ay, 2.8, 0, TAU); g.fill();
     if (h.hold === 'hammer' && st === 'work') {

@@ -12,30 +12,54 @@
   let st = null;
   G.state = () => st;
   const sfx = (n) => YW.Audio && YW.Audio.sfx(n);
+  const CABIN_ACTIVITIES = {
+    rest: { needs: 'bed', warmth: 3, result: '被子里还留着一点暖意。' },
+    read: { needs: 'table', warmth: 2, result: '在车里安静地读了几页书。' },
+    eat: { needs: 'table', warmth: 4, result: '坐下来好好吃了一顿。' },
+    shower: { needs: 'shower', warmth: 4, cost: { water: 1 }, parked: true, result: '冲掉了一身尘土。净水 −1' },
+  };
+  const BOLT_COUNT = 5;
+  const BOLT_RELOAD = 1.5;
+  const BOLT_RANGE = 1650;
+  const SEEDLING_GROWTH = 0.12;
+  const CAMP_FIXTURES = ['garden', 'barrel', 'purifier', 'stove'];
+  const [FIRST_CAMP, LAST_CAMP] = D.CAMP_SUPPLIES;
+  const emptyCrop = () => ({ planted: false, wateredBy: '', growth: 0 });
+  const freshRoad = (bolts = BOLT_COUNT) => ({
+    t: 0, rainGot: false, ending: false, hordeV: 0, flashes: 0, camShift: 0, camZ: 1, camLift: 0,
+    stop: null, burn: 0, fuelUsed: 0, bolts, reloadUntil: 0,
+  });
+  const sheltering = () => st?.phase === 'camp' || st?.phase === 'dawn';
+  const campSupply = () => st.phase === 'dawn' || st.day === 1 ? FIRST_CAMP : LAST_CAMP;
 
   function fresh() {
     return {
-      phase: 'title', remaining: D.RULES.budget, spent: 0,
-      inv: { wood: 0, scrap: 0, wire: 0, cloth: 0, seed: 0, water: 0, food: 0, fuel: 0, rain: 0 },
+      phase: 'title', day: 1, morning: null, remaining: D.RULES.budget, spent: 0,
+      inv: Object.fromEntries(D.MAT_ORDER.concat('rain').map((key) => [key, 0])),
       locs: { garage: { used: 0 }, store: { used: 0 }, gas: { used: 0 }, nursery: { used: 0 } },
-      built: { engine: false, bed: false, lamp: false, garden: false, barrel: false },
+      built: Object.fromEntries(D.RECIPES.map((recipe) => [recipe.id, false])),
       warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {}, hero: Art.heroId(),
-      road: { t: 0, watered: false, harvested: false, rainGot: false, ending: false, hordeV: 0, slow: 0, flashes: 0, wateredBy: null, camShift: 0, camZ: 1, camLift: 0, stop: null, burn: 0, fuelUsed: 0 },
+      life: { crop: emptyCrop(), harvest: 0, purified: 0, cooked: 0, night: null, salvaged: {} },
+      road: freshRoad(),
     };
   }
 
   /* ---------------- scene reset ---------------- */
   function resetScene() {
+    YW.Cabin.close();
+    YW.Scav.closeRoad?.();
     const b = S.bus;
     Object.assign(b, { x: 0, speed: 0, shake: 0, engine: 0, running: false, hatch: 0, head: 0, board: 0, nameP: 0, lampOn: 0, flicker: null, ghost: null, barrelLevel: 0, fuelGauge: 0, steer: 0 });
-    b.built = { bed: 0, lamp: 0, garden: 0, barrel: 0 };
-    b.plants = { growth: 0, wet: 0, thirsty: false };
+    b.built = Object.fromEntries(D.RECIPES.filter((recipe) => !recipe.required).map((recipe) => [recipe.id, 0]));
+    b.plants = { planted: false, growth: 0, wet: 0, thirsty: false };
     b.decor = { radio: 0 };
     b.cargo = st.inv;
     S.site = null;
-    Object.assign(S.hero, { space: 'bus', x: BUS.slots.idle, y: 0, dir: 1, state: 'idle', phase: 0, bag: 0, alpha: 1, hold: null, pack: true, blanket: false, smile: false, scale: 1 });
+    Object.assign(S.hero, { space: 'bus', x: BUS.slots.idle, y: 0, dir: 1, state: 'idle', phase: 0, bag: 0, alpha: 1, hold: null, pack: true, blanket: false, smile: false, scale: 1, sleepProgress: 0 });
     Object.assign(S.look, { tod: 0.06, rain: 0, flash: 0, powerCut: 0, cityness: 1, smoke: 0, farHorde: 0, sirens: 0 });
     S.horde.x = -1600; S.horde.show = 0; S.horde.goalShow = 0;
+    S.horde.down = new Map();
+    S.hero.lifeActivity = b.lifeActivity = b.lifeShot = b.cabinStockOpen = null;
     for (const k in S.buildingState) { S.buildingState[k] = 0; S.buildingShake[k] = 0; }
     S.particles.length = 0;
     S.phase = 'prep';
@@ -66,7 +90,7 @@
   }
 
   function persist() {
-    if (st.phase === 'prep' && !st.busy) YW.Save.save(st);
+    if (!st.m2Preview && (st.phase === 'prep' || st.phase === 'dawn') && !st.busy) YW.Save.save(st);
   }
 
   function sync() {
@@ -82,6 +106,8 @@
       buildSuggest: sug === 'bus' && !st.sheet,
     });
     S.bus.fuelGauge = clamp(st.inv.fuel / 34, 0, 1);
+    lifeStocks();
+    plantUI();
     if (st.sheet) renderSheet();
     placeMarker();
   }
@@ -156,6 +182,8 @@
 
   async function checkFeasible() {
     if (minTimeToLeave() <= st.remaining) return;
+    YW.Cabin.close();
+    if (st.sheet) G.closeBuild();
     st.phase = 'fail';
     UI.clearMarker(); UI.closeLocCard();
     UI.show('pauseBtn', false);
@@ -242,10 +270,21 @@
     S.cam.zBase = S.overview().z;
     S.frameRect(b - 300, S.floorY() - 262, b + 300, W.GROUND + 12, { x: 0, y: top, w: S.vw, h: S.vh - top - sheetPx - 8 }, rate || 2.6);
   }
+  function camCabin() {
+    if (st.sheet) { camBus(5); return; }
+    const { x, speed } = S.bus;
+    const top = Math.max(72, YW.Cabin.stockBottom() + 9) * UI.s, bottom = 142 * UI.s;
+    const rear = st.phase === 'road' && YW.Cabin.stationId?.() === 'window'
+      ? clamp(x - S.horde.x + 90, 360, 910) : 300;
+    const focus = S.frameRect(x - rear, S.floorY() - (st.built.garden ? 230 : 193), x + 300, W.GROUND + 6,
+      { x: 0, y: top, w: S.vw, h: Math.max(1, S.vh - top - bottom) }, 6);
+    focus.cx += speed / 6;
+  }
   G.onResize = function () {
     if (!st) return;
     S.cam.zBase = Math.min(S.vw / 1060, S.vh / 395);
-    if (st.phase === 'road' || st.phase === 'end' || st.phase === 'depart') roadCam();
+    if (YW.Cabin.active()) camCabin();
+    else if (['road', 'camp', 'dawn', 'end', 'depart'].includes(st.phase)) roadCam();
     else if (st.sheet) camBus();
     else if (st.phase === 'intro' && st.introZoom) introCam();
     else camOverview();
@@ -254,7 +293,7 @@
   /* background score follows the story (audio.js MOODS) */
   G.audioMood = function () {
     if (!st) return 'prep';
-    if (st.phase === 'end' || st.phase === 'fail' || (st.road && st.road.ending)) return 'warm';
+    if (st.phase === 'dawn' || st.phase === 'end' || st.phase === 'fail' || st.road.ending) return 'warm';
     if (st.phase === 'road' || st.phase === 'depart') {
       const stop = st.road && st.road.stop;
       return stop && stop.phase === 'parked' ? 'tense' : 'road';
@@ -273,8 +312,36 @@
     const save = YW.Save.load();
     UI.title(save).then((choice) => {
       if (choice === 'continue' && save) resume(save);
+      else if (choice === 'm2') G.startM2();
       else { YW.Save.clear(); pickHero().then(intro); }
     });
+  };
+
+  G.startM2 = function () {
+    resetRunUI();
+    const save = YW.Save.load();
+    Art.setHero(save?.hero || YW.Save.pref('hero') || Art.heroId());
+    st = fresh();
+    st.m2Preview = true;
+    resetScene();
+    const b = S.bus;
+    const items = ['engine', 'bed', 'lamp', ...CAMP_FIXTURES];
+    for (const id of items) {
+      st.built[id] = true;
+      if (id !== 'engine') b.built[id] = 1;
+      st.warmth = Math.min(100, st.warmth + R_BY_ID[id].warmth);
+    }
+    Object.assign(st.inv, { wood: 4, cloth: 2, seed: 2, rain: D.RULES.rainGain, fuel: 18 });
+    st.road.rainGot = st.road.ending = true;
+    Object.assign(b, { x: 3400, engine: 1, lampOn: 1, nameP: 1, board: 1 });
+    Object.assign(S.look, { tod: 0.91, rain: 0.8, cityness: 0, powerCut: 0.8 });
+    Object.assign(hero(), { pack: false, x: BUS.slots.idle });
+    S.phase = 'road';
+    S.follow = true;
+    camCamp();
+    S.snapCam();
+    enterCamp();
+    UI.caption('M2 · 雨夜营地', '在车顶播种，用净水器备水，灶台会把生菜煮成热餐。', 5, 'above-bus');
   };
 
   /* choose who drives the bus; remembered as the default for the next run */
@@ -294,13 +361,44 @@
     st.remaining = save.remaining; st.spent = save.spent; st.warmth = save.warmth;
     Object.assign(st.inv, save.inv);
     for (const id in st.locs) st.locs[id].used = (save.locs[id] && save.locs[id].used) || 0;
+    // Old saves could have searched these containers before the furnishing parts were added.
+    for (const key of D.FURNISHING_PARTS) {
+      if (Object.hasOwn(save.inv, key)) continue;
+      for (const location of D.LOCS) {
+        for (const round of location.rounds.slice(0, st.locs[location.id].used)) {
+          st.inv[key] += round.loot[key] || 0;
+        }
+      }
+      if (save.morning?.firstLeg?.banked?.radio) {
+        st.inv[key] += D.SITES.roadGas.spots.find((spot) => spot.id === 'office').loot[key] || 0;
+      }
+    }
     Object.assign(st.built, save.built);
     st.seen = save.seen || {}; st.said = save.said || {};
+    st.life.salvaged = { ...save.life?.salvaged };
+    if (save.life?.crop) {
+      const crop = save.life.crop;
+      st.life.crop = crop.planted ? { planted: true, wateredBy: crop.wateredBy || '', growth: clamp(crop.growth || 0, 0, 1) } : emptyCrop();
+      st.life.harvest = save.life.harvest || 0;
+      st.life.purified = save.life.purified || 0;
+      st.life.cooked = save.life.cooked || 0;
+      st.life.night = save.life.night || null;
+    } else if (st.built.garden) {
+      // Older gardens paid for a first sowing as part of the build.
+      st.life.crop = { planted: true, wateredBy: '', growth: SEEDLING_GROWTH };
+    }
     const b = S.bus;
-    for (const id of ['bed', 'lamp', 'garden', 'barrel']) b.built[id] = st.built[id] ? 1 : 0;
+    for (const id in b.built) b.built[id] = st.built[id] ? 1 : 0;
     if (st.built.lamp) b.lampOn = 1;
     if (st.built.engine) Object.assign(b, { engine: 1, running: true, head: 1, board: 1 });
-    if (st.built.garden) { b.plants.growth = 0.16; b.plants.thirsty = true; }
+    projectCrop();
+    if (save.checkpoint === 'dawn') {
+      st.day = 2;
+      st.morning = save.morning;
+      st.road = freshRoad(st.morning.bolts);
+      enterDawn();
+      return;
+    }
     for (const id in st.locs) S.buildingState[id] = st.locs[id].used;
     S.look.tod = todFor(st.spent);
     st.phase = 'prep'; st.busy = false;
@@ -313,15 +411,20 @@
     checkFeasible();
   }
 
-  G.restart = function () {
-    YW.Save.clear();
+  function resetRunUI() {
+    YW.Cabin.close();
     UI.closeLocCard(); UI.clearMarker(); UI.clearBubble(); UI.hideCaption(); UI.openSheet(false);
-    document.getElementById('modals').querySelectorAll('.veil').forEach((v) => v.remove());
+    document.getElementById('modals').querySelectorAll('.veil, .title').forEach((v) => v.remove());
+    UI.show(['timer', 'radio', 'goals', 'dock', 'actions', 'inv', 'vstat', 'chase', 'pauseBtn', 'plant', 'stopx', 'nightBtn', 'campProduction', 'morningDeparture'], false);
+  }
+
+  G.restart = function () {
+    resetRunUI();
+    if (st.m2Preview) { G.boot(); return; }
+    YW.Save.clear();
     st = fresh();
     resetScene();
     S.overview(); S.snapCam();
-    UI.show(['timer', 'radio', 'goals', 'dock', 'inv', 'actions'], false);
-    UI.show(['vstat', 'chase', 'pauseBtn', 'plant', 'stopx'], false);
     UI.chips.rain.hidden = true;
     UI.setTime(st.remaining);
     sync();
@@ -441,9 +544,12 @@
   }
 
   /* ---------------- flow: building ---------------- */
-  G.openBuild = async function () {
-    if (!st || st.phase !== 'prep' || st.busy) return;
+  G.openBuild = async function (group) {
+    if (!st || (st.phase !== 'prep' && !sheltering()) || st.busy || YW.Clock.paused ||
+        document.querySelector('#modals .veil')) return;
     if (st.sheet) { G.closeBuild(); return; }
+    if (group) UI.selectBuildGroup(group);
+    YW.Cabin.cancelActivity();
     UI.closeLocCard();
     st.busy = true; st.here = null;
     UI.clearMarker();
@@ -459,28 +565,116 @@
   G.closeBuild = function () {
     if (!st.sheet) return;
     st.sheet = false;
+    st.sticky = null;
     S.bus.ghost = null;
     UI.openSheet(false);
-    camOverview(2.2);
+    if (YW.Cabin.active()) camCabin();
+    else if (sheltering()) roadCam();
+    else camOverview(2.2);
     sync();
+  };
+  G.selectBuildGroup = function (group) {
+    if (group !== 'cabin' && group !== 'vehicle') return;
+    st.sticky = null;
+    S.bus.ghost = null;
+    UI.selectBuildGroup(group);
+    renderSheet();
   };
   function renderSheet() {
     UI.renderSheet(Object.assign({}, st, { busy: st.busy }), {
-      focus: (id, sticky) => { if (st.built[id]) id = null; S.bus.ghost = id; UI.focusCard(id); if (sticky) st.sticky = id; },
+      focus: (id, sticky) => {
+        const target = id || st.sticky;
+        if (target) YW.Cabin.inspectBuild(target);
+        S.bus.ghost = target && !st.built[target] ? target : null;
+        UI.focusCard(target);
+        if (sticky) st.sticky = id;
+      },
       build: (id) => G.build(id),
+      source: (id) => showRecipeSources(id),
     });
     if (st.sticky) UI.focusCard(st.sticky);
   }
 
+  function citySources(key) {
+    const options = D.LOCS.flatMap((location) => {
+      const used = st.locs[location.id].used;
+      return location.rounds.flatMap(({ loot }, round) => {
+        if (!loot[key]) return [];
+        const container = D.SCAV[location.id].rounds[round].find((item) => item.keys.includes(key));
+        const time = location.rounds.slice(used, round + 1).reduce((minutes, search) => minutes + search.t, 0);
+        return [{
+          location, container: container.name, round: round + 1, amount: loot[key], time,
+          searched: round < used, available: st.phase === 'prep' && round >= used && time <= st.remaining,
+        }];
+      });
+    });
+    return options.sort((a, b) => Number(b.available) - Number(a.available) ||
+      Number(a.searched) - Number(b.searched) || a.time - b.time);
+  }
+
+  const ROAD_SOURCES = [D.SITES.roadGas, D.SITES.roadMarket].flatMap((site, index) =>
+    site.spots.map((spot) => ({ site, spot, day: index + 1 })));
+
+  async function showRecipeSources(id) {
+    if (!st.sheet || st.busy || document.querySelector('#modals .veil')) return;
+    const run = st, recipe = R_BY_ID[id];
+    const rows = Object.entries(recipe.cost).map(([key, need]) => ({
+      key, need, have: st.inv[key] || 0, options: citySources(key),
+    }));
+    const reachable = rows.filter(({ have, need, options }) => have < need && options[0]?.available);
+    const target = (reachable.find((row) => D.FURNISHING_PARTS.includes(row.key)) || reachable[0])?.options[0];
+    const nearby = sheltering() ? campSupply() : null;
+    const canSearchCamp = nearby && !st.life.salvaged[nearby.id] && rows.some(({ key, need, have }) => have < need && nearby.loot[key]);
+    const body = rows.map(({ key, need, have, options }) => {
+      const city = options.find((source) => source.available && source.location === target?.location && source.round <= target.round) || options[0];
+      const road = ROAD_SOURCES.find(({ day, spot }) => spot.loot[key] &&
+        (st.phase === 'prep' || day > st.day || (st.phase === 'dawn' && day === st.day)));
+      let cityLine = '';
+      if (city && st.phase === 'prep') {
+        const status = city.searched ? '已搜过' : city.available ? '' : '准备时间不足';
+        cityLine = `<li>${city.location.name} · ${city.container} <span>第 ${city.round} 趟 · +${city.amount}${status ? ` · ${status}` : ''}</span></li>`;
+      }
+      const roadLine = road ? `<li>${road.site.name} · ${road.spot.name} <span>第 ${road.day} 天途中 · +${road.spot.loot[key]}</span></li>` : '';
+      const camp = D.CAMP_SUPPLIES.find((source) => source.loot[key] && !st.life.salvaged[source.id] &&
+        (!nearby || source === nearby || source === LAST_CAMP)) || (nearby?.loot[key] ? nearby : null);
+      const timing = camp && camp === nearby ? (st.life.salvaged[camp.id] ? '已搜刮' : '当前营地') : camp?.when;
+      const campLine = camp ? `<li>${camp.name} <span>${timing} · +${camp.loot[key]}</span></li>` : '';
+      return `
+        <li class="material-source${have < need ? ' missing' : ''}">
+          <div>${D.ICON[key]}<b>${D.MAT[key].name}</b><strong>${have}/${need}</strong></div>
+          <ul>${nearby ? campLine + roadLine : cityLine + roadLine + campLine}</ul>
+        </li>`;
+    }).join('');
+    const buttons = [{ label: '返回建造', value: null }];
+    if (target) buttons.push({ label: `前往${target.location.short}`, value: target.location.id, cls: 'primary' });
+    if (canSearchCamp) buttons.push({ label: `搜${nearby.short}`, value: nearby.id, cls: 'primary' });
+    const destination = await UI.ask(`${recipe.name} · 材料`, `<ul class="material-sources">${body}</ul>`, buttons, 'recipe-guide');
+    if (st !== run || !st.sheet) return;
+    if (destination && destination === nearby?.id) {
+      if (await G.searchCampSupply()) {
+        await G.enterCabin();
+        await G.openBuild();
+        UI.revealBuildCard(id);
+      }
+    } else if (destination) {
+      YW.Cabin.close();
+      G.goLocation(destination);
+    } else {
+      UI.el.cards.querySelector(`button[data-source="${id}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
   G.build = async function (id) {
     const R = R_BY_ID[id];
-    if (!st || st.phase !== 'prep' || st.busy || st.built[id]) return;
-    if (!hasMats(R.cost) || st.remaining < R.t) return;
+    if (!R || !st || st.busy || st.built[id]) return;
+    const atCamp = sheltering() && !R.required;
+    if (!atCamp && st.phase !== 'prep') return;
+    if (!hasMats(R.cost) || (!atCamp && st.remaining < R.t)) return;
+    YW.Cabin.inspectBuild(id);
     st.busy = true;
     S.bus.ghost = null; st.sticky = null;
     for (const k in R.cost) st.inv[k] -= R.cost[k];
     UI.setInv(st.inv, { spend: R.cost });
-    renderSheet();
     sync();
     if (id === 'engine') await repairEngine(R);
     else if (id === 'garden' || id === 'barrel') await roofBuild(id, R);
@@ -496,6 +690,11 @@
     later(0.4, () => UI.bubble(R.line, heroHead, 3.4));
     st.busy = false;
     sync();
+    if (atCamp) {
+      if (id === 'barrel' && st.phase === 'camp') collectRain();
+      UI.setVstat(st.inv.fuel, st.warmth);
+      return;
+    }
     if (id === 'engine') { UI.flashGoal('engine'); }
     if (ready() && !st.said.ready) {
       st.said.ready = true;
@@ -506,6 +705,137 @@
       later(2.2, () => UI.toast('家的温度 <b>100/100</b><small>这辆车终于像个家了。</small>', 'house', 4));
     }
     checkFeasible();
+  };
+
+  /* ---------------- cabin life ---------------- */
+  const CABIN_PLACES = {
+    window: [BUS.slots.crossbow + 20, -1],
+    bed: [BUS.slots.bed + 6, 1],
+    shower: [BUS.slots.shower, 1],
+    table: [BUS.slots.table - 19, 1],
+    cabinet: [BUS.slots.cabinet - 20, 1],
+    fridge: [BUS.slots.fridge + 20, -1],
+    wardrobe: [BUS.slots.wardrobe + 17, -1],
+    stove: [BUS.slots.stove - 18, 1],
+    purifier: [BUS.slots.purifier - 19, 1],
+  };
+
+  G.walkCabin = async function (station, action, isCurrent = () => true) {
+    const place = CABIN_PLACES[station], h = hero();
+    if (!place || !G.canEnterCabin() || h.space !== 'bus' || !isCurrent()) return false;
+    const run = st;
+    const keepGoing = () => st === run && YW.Cabin.active() && h.space === 'bus' && isCurrent();
+    G.setCabinPose(null);
+    const [x, facing] = place;
+    const from = h.x;
+    const distance = Math.abs(x - from);
+    Object.assign(h, { y: 0, hold: null, blanket: false, pack: false });
+    if (distance > 2) {
+      h.state = 'walk'; h.dir = x < from ? -1 : 1;
+      await animate(Math.max(0.16, distance / 185), (e) => {
+        if (keepGoing()) h.x = lerp(from, x, e);
+      }, Ease.inOutSine);
+    }
+    if (!keepGoing()) return false;
+    h.x = x; h.y = 0; h.dir = facing; h.state = 'idle';
+    return true;
+  };
+
+  G.setCabinPose = function (id, progress = 0) {
+    const pose = id ? { id, progress } : null;
+    hero().lifeActivity = S.bus.lifeActivity = pose;
+    if (id) { hero().pack = false; hero().state = 'idle'; }
+    else if (hero().state === 'walk' && hero().space === 'bus') hero().state = 'idle';
+  };
+
+  G.restoreCabinHero = function () {
+    G.setCabinPose(null);
+    if (st?.phase === 'road' && S.bus.speed > 5 && hero().space === 'bus') {
+      Object.assign(hero(), { x: BUS.slots.driver, y: 0, state: 'drive', dir: 1, pack: false });
+    }
+    if (st?.phase === 'prep' && !st.sheet) camOverview();
+  };
+  function cabinOnBoard() {
+    return st.phase === 'road' && !st.road.ending && hero().space === 'bus' && !st.busy &&
+      !st.road.stop?.active && !st.road.stop?.leaving && st.road.stop?.phase !== 'leaving';
+  }
+  G.canEnterCabin = function () {
+    return !!st && !st.busy && (st.phase === 'prep' || sheltering() || cabinOnBoard());
+  };
+  G.enterCabin = async function () {
+    if (!G.canEnterCabin() || YW.Clock.paused || document.querySelector('#modals .veil')) return;
+    if (st.phase === 'prep' && hero().space !== 'bus') {
+      UI.closeLocCard();
+      st.busy = true;
+      st.here = null;
+      sync();
+      await toBus(BUS.slots.idle);
+      st.busy = false;
+      sync();
+    }
+    if (!G.canEnterCabin()) return;
+    if (st.sheet) G.selectBuildGroup('cabin');
+    YW.Cabin.open();
+  };
+  G.cabinActivityBlocked = function (id) {
+    const action = D.PRODUCTION[id] || CABIN_ACTIVITIES[id];
+    if (!action || !G.canEnterCabin() || st.sheet) return '现在不能使用。';
+    if (!st.built[action.needs]) return '先在建造面板装好这件家具。';
+    if (action.parked && S.bus.speed > 1) return '等车停稳后再使用。';
+    const cost = id === 'eat' ? { [st.inv.meal > 0 ? 'meal' : 'food']: 1 } : action.cost;
+    const missing = Object.entries(cost || {}).filter(([key, count]) => (st.inv[key] || 0) < count);
+    if (missing.length) return `缺少${missing.map(([key, count]) => `${count} 份${D.MAT[key].name}`).join('和')}。`;
+    return '';
+  };
+  G.completeCabinActivity = function (id) {
+    const blocked = G.cabinActivityBlocked(id);
+    if (blocked) return { text: blocked, tone: 'warn' };
+    const production = D.PRODUCTION[id];
+    const action = production || CABIN_ACTIVITIES[id];
+    const cost = id === 'eat' ? { [st.inv.meal > 0 ? 'meal' : 'food']: 1 } : action.cost;
+    for (const [key, count] of Object.entries(cost || {})) st.inv[key] -= count;
+    if (production) {
+      const [[key, count]] = Object.entries(production.out);
+      st.inv[key] += count;
+      if (key === 'water') st.life.purified += count;
+      if (key === 'meal') st.life.cooked += count;
+      refreshLife();
+      sfx(key === 'water' ? 'water' : 'warmth');
+      return { text: `${production.name}完成。${D.MAT[key].name} +${count}`, tone: 'success' };
+    }
+    const mark = `cabin_${id}`;
+    const gain = st.seen[mark] ? 0 : Math.min(action.warmth, 100 - st.warmth);
+    st.seen[mark] = true;
+    st.warmth += gain;
+    refreshLife();
+    sfx(gain ? 'warmth' : 'tick');
+    return { text: action.result + (gain ? ` 家的温度 +${gain}` : ''), tone: 'success' };
+  };
+  G.cabinDefense = function () {
+    const gap = S.bus.x - S.horde.x;
+    const targets = cabinOnBoard() && S.horde.show > 0.05 && gap <= BOLT_RANGE;
+    return {
+      gap, targets, bolts: st.road.bolts,
+      reload: clamp((st.road.reloadUntil - S.t) / BOLT_RELOAD, 0, 1),
+      parked: st.road.stop?.phase === 'parked' && !st.road.stop.leaving,
+    };
+  };
+  G.fireCabinBolt = function (target) {
+    const defense = G.cabinDefense();
+    if (YW.Clock.paused || !st.built.crossbow || !defense.targets || !defense.bolts || defense.reload > 0) return null;
+    if (target && (S.horde.down.has(target) || !S.horde.list.includes(target))) return null;
+    st.road.bolts--;
+    st.road.reloadUntil = S.t + BOLT_RELOAD;
+    const from = S.busToWorld(-222, -82);
+    S.bus.lifeShot = { at: S.t, from,
+      to: target ? [S.horde.x + target.dx, W.GROUND + 6 + target.dy - 44] : [from[0] - 440, from[1] + 14] };
+    sfx('crossbow');
+    if (target) {
+      S.horde.down.set(target, S.t);
+      S.horde.x -= 110;
+      sfx('boltHit');
+    }
+    return { hit: !!target };
   };
 
   async function workAt(lx, ly, space, dur, kind) {
@@ -530,8 +860,8 @@
     const standX = id === 'bed' ? slot + 66 : slot + 10;
     await toBus(standX);
     hero().dir = slot < standX ? -1 : 1;
-    spendTime(R.t);
-    await workAt(id === 'lamp' ? slot : slot, id === 'lamp' ? -110 : -24, 'bus', 1.5);
+    if (st.phase === 'prep') spendTime(R.t);
+    await workAt(slot, ['lamp', 'crossbow', 'purifier', 'wardrobe'].includes(id) ? -110 : -24, 'bus', 1.5);
     const b = S.bus;
     if (id === 'bed') {
       const [sx, sy] = S.busToWorld(-150, -20);
@@ -553,6 +883,9 @@
       S.addTrauma(0.12);
       await tween(b, { lampOn: 1 }, 0.5);
       await tween(b.built, { lamp: 1 }, 0.5, Ease.linear);
+    } else {
+      sfx('place');
+      await tween(b.built, { [id]: 1 }, 0.55, Ease.outCubic);
     }
   }
 
@@ -560,7 +893,7 @@
     const slot = BUS.slots[id];
     await toRoof(slot + (id === 'barrel' ? -44 : 64));
     hero().dir = id === 'barrel' ? 1 : -1;
-    spendTime(R.t);
+    if (st.phase === 'prep') spendTime(R.t);
     await workAt(slot, BUS.roof - 30, 'bus', 1.4);
     const b = S.bus;
     if (id === 'garden') {
@@ -570,9 +903,6 @@
       const [x, y] = S.busToWorld(-80, BUS.roof - 40);
       S.burst('dust', x, y, 8, { speed: 50, size: 8, grow: 12, life: 0.7, color: '#8a6a4a', alpha: 0.6, w: 160 });
       await tween(b.built, { garden: 1 }, 1.1, Ease.linear);
-      S.burst('leaf', x, y - 10, 12, { speed: 90, size: 3.5, life: 1.3, grav: 80, color: ['#78b55c', '#a4d27a', '#4f8c45'], w: 150 });
-      b.plants.growth = 0.16;
-      b.plants.thirsty = true;
     } else {
       await tween(b.built, { barrel: 0.5 }, 0.55, Ease.linear);
       S.addTrauma(0.22);
@@ -627,7 +957,8 @@
         <div><span>家的温度</span><b>${st.warmth}<small>/100</small></b></div>
         <div><span>燃油</span><b>${st.inv.fuel}<small> 升</small></b></div>
       </div>
-      <p>出发会用掉 <b>12 升</b>燃油。${doable.length ? `你还可以造：<b>${doable.map((r) => r.name).join('、')}</b>。` : optional.length ? '剩下的可选项目，材料或时间不够了。' : '车已经准备得很好了。'}</p>`;
+      <p>出发会用掉 <b>12 升</b>燃油。${doable.length ? `你还可以造：<b>${doable.map((r) => r.name).join('、')}</b>。` : optional.length ? '剩下的可选项目，材料或时间不够了。' : '车已经准备得很好了。'}</p>
+      <p>今晚要用 <b>${D.NIGHT.food} 份口粮</b>和 <b>${D.NIGHT.water} 份净水</b>。安全停车后，还能进车厢用已安装的设备准备晚饭。</p>`;
     UI.closeLocCard();
     const go = await UI.ask('现在出发？', body, [{ label: '再准备一会儿', value: false }, { label: '出发', value: true, cls: 'primary' }]);
     if (!go) return;
@@ -645,6 +976,7 @@
   }
 
   async function departSequence() {
+    YW.Cabin.close();
     st.phase = 'depart';
     S.phase = 'depart';
     st.busy = true;
@@ -656,7 +988,7 @@
     S.bus.fuelGauge = clamp(st.inv.fuel / 34, 0, 1) + 0.35;
     await toBus(BUS.slots.driver - 22);
     const h = hero();
-    h.pack = false; h.state = 'drive'; h.x = BUS.slots.driver - 8; h.dir = 1;
+    h.pack = false; h.state = 'drive'; h.x = BUS.slots.driver; h.dir = 1;
     S.bus.head = 1;
     S.bus.shake = 1.4; S.addTrauma(0.35);
     sfx('engineStart'); later(0.9, () => sfx('horn'));
@@ -676,13 +1008,8 @@
     persist();
     UI.show(['radio'], false);
     UI.setVstat(st.inv.fuel, st.warmth);
-    if (st.built.garden) {
-      UI.show('plant', true);
-      UI.chips.rain.hidden = false;
-      plantUI();
-    }
-    UI.chips.rain.hidden = !st.built.barrel && !st.built.garden;
     st.busy = false;
+    plantUI();
   }
 
   /* ---------------- road phase ---------------- */
@@ -694,7 +1021,8 @@
     if (!holding) r.t += dt;
     const t = r.t;
     // world mood
-    S.look.tod = Math.min(0.95, Math.max(S.look.tod, todFor(st.spent) + t * 0.0075));
+    const timeOfDay = st.day === 2 ? 0.19 + t * 0.017 : todFor(st.spent) + t * 0.0075;
+    S.look.tod = Math.min(0.95, Math.max(S.look.tod, timeOfDay));
     S.look.cityness = clamp(1 - (b.x - 500) / 2200, 0, 1);
     S.look.smoke = Math.max(S.look.smoke, clamp(1 - S.look.cityness, 0, 0.8));
     S.look.sirens = clamp(S.look.cityness * 1.2, 0, 1);
@@ -734,69 +1062,74 @@
     if (stt === 'danger' && r.lastChase !== 'danger' && (t > 1 || holding)) sfx('alert');
     r.lastChase = stt;
     // rain barrel
-    if (st.built.barrel && t > 23 && !r.rainGot) {
-      r.rainGot = true;
-      tween(S.bus, { barrelLevel: 0.7 }, 3);
-      st.inv.rain += D.RULES.rainGain;
-      UI.bumpChip('rain', st.inv.rain);
-      const [x, y] = S.busToWorld(BUS.slots.barrel, BUS.roof - 90);
-      UI.floatText(x, y, `雨水 +${D.RULES.rainGain}`, '', 1.8);
-      UI.toast(`雨水 <b>+${D.RULES.rainGain}</b><small>雨水桶接满了，只能用来浇菜。</small>`, 'rain', 3.2);
-    }
-    // plants
-    const p = S.bus.plants;
-    if (st.built.garden) {
-      if (!r.watered && S.look.rain > 0.6 && t > 21) { r.watered = true; r.wateredBy = 'rain'; p.thirsty = false; UI.toast('雨水浇灌了车顶的菜苗', 'sprout', 2.6); }
-      if (r.watered && !r.harvested) p.growth = Math.min(1, p.growth + dt / D.RULES.growSeconds * 0.84);
-      p.wet = S.look.rain;
-      if (!r.hintWater && t > 6 && !r.watered) { r.hintWater = true; UI.bubble('车顶的菜该浇水了。', heroHead, 2.8); }
-      plantUI();
-    }
+    if (t > 23) collectRain();
     // ending
     if (t > 40 && !r.ending) { r.ending = true; ending(); }
     UI.setVstat(st.inv.fuel, st.warmth);
   }
 
-  /* ================= M1 第一次停车: the roadside station ================= */
-  const SITE = D.SITES.roadGas;
-  const SITE_ART = () => Art.SITES.roadGas;
+  /* ================= roadside searches ================= */
+  const roadSite = () => D.SITES[st.road.stop?.siteId || (st.day === 2 ? 'roadMarket' : 'roadGas')];
   const PARK_OFFSET = -330;          // bus centre relative to the station: the station stays visible
   const WALK_SPEED = 200;            // matches walkTo() outside
 
+  G.dayTwoPlan = function () {
+    const { inv, built } = st;
+    const filter = D.PRODUCTION.purify;
+    const reservedWater = inv.water + (built.purifier && hasMats(filter.cost) ? filter.out.water : 0);
+    if (reservedWater < D.NIGHT.water + 1 || inv.food + inv.veg + inv.meal < D.NIGHT.food) {
+      return { id: 'shelves', text: '食水储备吃紧，先去入口拿水和罐头。' };
+    }
+    if (inv.fuel <= D.RULES.dayTwoFuel + 2) {
+      return { id: 'loading', text: '预计够吃一晚，先去装卸区补油，顺带拿电线和废铁。' };
+    }
+    if (!built.lamp && !hasMats(R_BY_ID.lamp.cost)) {
+      return { id: 'loading', text: '装卸区有电线和废铁，带回营地就能装车厢暖灯。' };
+    }
+    if ((built.garden && inv.seed < 2) || (built.purifier && inv.cloth < 2)) {
+      return { id: 'supply', text: '食水和燃油够用，后仓的种子和滤料能补上下一批生产。' };
+    }
+    return { id: 'loading', text: '食水已备好，可去装卸区补油和车厢建材。' };
+  };
+
   function spawnSite() {
     const b = S.bus;
-    S.site = { id: 'roadGas', x: b.x + 1500, state: 0 };
+    const site = roadSite();
+    S.site = { id: site.id, x: b.x + 1500, state: 0 };
     st.road.stop = {
-      phase: 'approach', spots: {}, bag: {}, active: null, abort: false, leaving: false,
+      siteId: site.id, phase: 'approach', spots: {}, bag: {}, active: null, abort: false, leaving: false,
       caught: false, banked: {}, lost: {}, warned: false, stopped: false,
     };
-    for (const sp of SITE.spots) st.road.stop.spots[sp.id] = { done: false, progress: 0 };
-    UI.toast(`前方：<b>${SITE.name}</b><small>路边有一座加油站，看起来没人。</small>`, 'gas', 3);
+    for (const sp of site.spots) st.road.stop.spots[sp.id] = { done: false, progress: 0 };
+    UI.toast(`前方：<b>${site.name}</b><small>${st.day === 2 ? '有三处补给，先想想车上缺什么。' : '路边有一座加油站，看起来没人。'}</small>`, st.day === 2 ? 'store' : 'gas', 3);
   }
 
-  function spotX(id) { return S.site.x + SITE_ART().spots[id]; }
+  function spotX(id) { return S.site.x + Art.SITES[S.site.id].spots[id]; }
   function busDoorWorld() { return S.bus.x + BUS.door + 34; }
   const secs = (d) => Math.max(1, Math.round(d / WALK_SPEED + 0.5));
 
   async function offerStop() {
     const stop = st.road.stop;
+    const site = roadSite();
     stop.phase = 'offer';
     YW.Clock.paused = true; // reading the offer never costs safety (doc §19.6)
     UI.clearBubble();
     const doorAt = S.site.x + PARK_OFFSET + BUS.door + 34;
-    const spots = SITE.spots.map((sp) => `
-      <div><span class="k">${sp.kind}</span><b>${sp.name}</b><span class="loot">${UI.lootText(sp.loot)}</span>
+    const plan = st.day === 2 ? G.dayTwoPlan() : null;
+    const spots = site.spots.map((sp) => `
+      <div${plan?.id === sp.id ? ' class="recommended"' : ''}><span class="k">${sp.kind}</span><b>${sp.name}</b><span class="loot">${UI.lootText(sp.loot)}</span>
       <span class="t">${sp.dur} 秒 + 往返约 ${secs(Math.abs(spotX(sp.id) - doorAt)) * 2} 秒</span></div>`).join('');
     const fuelLeft = st.inv.fuel;
     const body = `
-      <p>${SITE.desc}</p>
+      <p>${site.desc}</p>
+      ${plan ? `<p class="road-plan"><b>按当前库存</b>　${plan.text}</p>` : ''}
       <div class="site-spots">${spots}</div>
       <div class="risk">
-        <div>停稳后尸群追到车边<b>约 ${SITE.safeSeconds} 秒</b></div>
+        <div>停稳后尸群追到车边<b>约 ${site.safeSeconds} 秒</b></div>
         <div>车上燃油<b>${fuelLeft} 升</b>开车时会慢慢消耗</div>
       </div>
       <p style="font-size:13px">停车时尸群会一直逼近。东西要<b>带回车上</b>才算到手，来不及就放弃，马上出发。</p>`;
-    const go = await UI.ask(`前方：${SITE.name}`, body, [{ label: '经过', value: false }, { label: '停车搜刮', value: true, cls: 'primary' }], 'offer');
+    const go = await UI.ask(`前方：${site.name}`, body, [{ label: '经过', value: false }, { label: '停车搜刮', value: true, cls: 'primary' }], 'offer');
     YW.Clock.paused = false;
     if (!go) {
       stop.phase = 'passed';
@@ -825,16 +1158,16 @@
 
   function parkArrive() {
     const stop = st.road.stop, b = S.bus;
+    const site = roadSite();
     stop.phase = 'parked';
     b.shake = 0.5;
     // the horde is now a readable countdown: safeSeconds at hordeSpeed until it reaches the bus
-    S.horde.x = b.x - (SITE.catchGap + SITE.safeSeconds * SITE.hordeSpeed);
-    st.road.hordeV = SITE.hordeSpeed;
+    S.horde.x = b.x - (site.catchGap + site.safeSeconds * site.hordeSpeed);
+    st.road.hordeV = site.hordeSpeed;
     S.horde.goalShow = 1;
     UI.show(['plant', 'inv'], false);
-    UI.show('stopx', true);
     renderStop();
-    UI.caption('停稳了。', `尸群还在后面，大约 ${SITE.safeSeconds} 秒后追到车边。`, 3.2);
+    UI.caption('停稳了。', `尸群还在后面，大约 ${site.safeSeconds} 秒后追到车边。`, 3.2);
   }
 
   function heroOut() { return hero().space === 'world'; }
@@ -845,25 +1178,30 @@
 
   function renderStop() {
     const stop = st.road.stop;
+    const site = roadSite();
+    const recommended = st.day === 2 ? G.dayTwoPlan().id : null;
     const v = {
-      site: SITE,
-      spots: SITE.spots.map((sp) => Object.assign({}, sp, stop.spots[sp.id], { active: stop.active === sp.id })),
+      site,
+      spots: site.spots.map((sp) => Object.assign({}, sp, stop.spots[sp.id], { active: stop.active === sp.id, recommended: sp.id === recommended })),
       bag: stop.bag, busy: !!stop.active, leaving: stop.leaving || stop.phase === 'leaving',
       heroOut: heroOut(), walkBack: walkBackSecs(),
     };
+    UI.show('stopx', !stop.inside);
     UI.renderStop(v, { go: (id) => G.stopGo(id), abort: () => G.stopAbort(), leave: () => G.stopLeave() });
   }
 
   function stopChase(gap) {
     const stop = st.road.stop;
-    const left = (gap - SITE.catchGap) / SITE.hordeSpeed;
-    const forced = left <= SITE.dangerSeconds ? 'danger' : left <= SITE.warnSeconds ? 'warn' : 'safe';
+    const site = roadSite();
+    const left = (gap - site.catchGap) / site.hordeSpeed;
+    const forced = left <= site.dangerSeconds ? 'danger' : left <= site.warnSeconds ? 'warn' : 'safe';
     const label = left > 0 ? `还能停约 ${Math.ceil(left)} 秒` : '追上来了！';
-    const stt = UI.setChase(clamp(left / SITE.safeSeconds, 0, 1), label, forced);
+    const stt = UI.setChase(clamp(left / site.safeSeconds, 0, 1), label, forced);
     if (forced === 'warn' && !stop.warnedWarn) { stop.warnedWarn = true; UI.toast('尸群越来越近了<small>还在外面的话，想想要不要收手。</small>', 'zombie', 2.6); }
     if (forced === 'danger' && !stop.warned) {
       stop.warned = true;
-      UI.bubble(heroOut() ? '它们来了！得回车上了！' : '它们来了，该走了。', heroHead, 2.6);
+      if (stop.inside) UI.toast('尸群快到车边了<small>现在回车还能带走背包里的物资。</small>', 'zombie', 2.6, 'warn');
+      else UI.bubble(heroOut() ? '它们来了！得回车上了！' : '它们来了，该走了。', heroHead, 2.6);
     }
     if (stop.phase === 'parked' && left <= 0 && !stop.leaving) caught();
     else if (stop.leaving && left <= 0) stop.closeCall = true;
@@ -879,53 +1217,81 @@
   G.stopGo = async function (id) {
     const stop = st.road && st.road.stop;
     if (!stop || stop.phase !== 'parked' || stop.active || stop.leaving) return;
-    const spot = SITE.spots.find((s2) => s2.id === id);
+    const site = roadSite(), index = site.spots.findIndex((spot) => spot.id === id);
+    const spot = site.spots[index];
     const ss = stop.spots[id];
     if (!spot || ss.done) return;
     stop.active = id; stop.abort = false;
     renderStop();
     const h = hero();
     if (h.space === 'bus') { h.state = 'idle'; h.pack = true; h.dir = -1; }
-    await toWorld(spotX(id));
+    const office = id === 'office';
+    let entered = false;
     let done = false;
-    if (!stop.abort) {
-      h.dir = id === 'pump' ? 1 : 1;
-      h.state = 'work'; h.hold = id === 'pump' ? null : 'hammer';
-      if (id === 'office') sfx('hammer');
-      let prog = ss.progress * spot.dur;
-      while (!stop.abort && prog < spot.dur) {
-        await wait(0.12);
-        prog += 0.12;
-        ss.progress = prog / spot.dur;
-        UI.setStopProgress(id, ss.progress);
-        const [wx, wy] = [spotX(id) + (id === 'pump' ? -6 : 0), W.BASE - 40];
-        if (id === 'office') {
-          if (Math.random() < 0.5) S.burst('dust', wx, wy, 2, { speed: 40, size: 8, grow: 14, life: 0.8, color: '#cbbfa6', alpha: 0.5 });
-          if (Math.random() < 0.35) { S.burst('plank', wx, wy - 10, 1, { speed: 120, angle: -Math.PI / 2, spread: 1.6, grav: 420, life: 0.7, size: 5, color: ['#b88452', '#9aa3a8'] }); sfx(Math.random() < 0.5 ? 'hammer' : 'step'); }
-        } else if (Math.random() < 0.3) {
-          S.burst('drop', wx + 20, W.BASE - 8, 2, { speed: 30, angle: Math.PI / 2, spread: 0.6, grav: 300, life: 0.4, size: 2.5, color: '#c9a35a' });
-          if (Math.random() < 0.4) sfx('step');
+    try {
+      await toWorld(spotX(id));
+      if (!stop.abort) {
+        h.state = 'walk';
+        h.dir = 1;
+        if (office) {
+          if (!(S.site.state & 2)) sfx('hammer');
+          S.site.state |= 2;
         }
+        sfx('door');
+        entered = true;
+        await tween(h, { alpha: 0, y: W.WALK - 10, scale: 0.92 }, 0.34);
+        h.state = 'idle';
       }
-      done = prog >= spot.dur && !stop.abort;
-      h.state = 'idle'; h.hold = null;
+      if (!stop.abort) {
+        let started = false;
+        stop.inside = true;
+        renderStop();
+        YW.Scav.openRoad({
+          id, duration: spot.dur, bag: stop.bag,
+          onSearch: () => { started = true; },
+          onAbort: G.stopAbort,
+          onLeave: G.stopLeave,
+        });
+        while (!started && !stop.abort) await wait(0.05);
+        const startedAt = YW.Clock.t;
+        while (!stop.abort && ss.progress < 1) {
+          await wait(0.06);
+          if (stop.abort) break;
+          ss.progress = clamp((YW.Clock.t - startedAt) / spot.dur, 0, 1);
+          YW.Scav.roadProgress(ss.progress);
+        }
+        done = !stop.abort;
+      }
+      if (done) {
+        ss.done = true; ss.progress = 1;
+        for (const k in spot.loot) stop.bag[k] = (stop.bag[k] || 0) + spot.loot[k];
+        S.site.state |= 1 << index;
+        const items = Object.values(stop.bag).reduce((a, n) => a + n, 0);
+        h.bag = Math.min(1, 0.35 + items / 18);
+        sfx('loot');
+        YW.Scav.roadLoot(spot.loot);
+        const showLootUntil = YW.Clock.t + 0.85;
+        while (!stop.abort && YW.Clock.t < showLootUntil) await wait(0.05);
+      }
+    } finally {
+      YW.Scav.closeRoad();
+      stop.inside = false;
+      if (entered) {
+        h.dir = -1;
+        h.state = 'walk';
+        await tween(h, { alpha: 1, y: W.WALK, scale: 1 }, 0.3);
+        h.state = 'idle';
+      }
+      if (!done) ss.progress = 0;
+      stop.active = null; stop.abort = false;
+      if (stop.phase === 'parked') renderStop();
     }
-    if (done) {
-      ss.done = true; ss.progress = 1;
-      for (const k in spot.loot) stop.bag[k] = (stop.bag[k] || 0) + spot.loot[k];
-      S.site.state |= id === 'pump' ? 1 : 2;
-      const items = Object.values(stop.bag).reduce((a, n) => a + n, 0);
-      h.bag = Math.min(1, 0.35 + items / 18);
-      sfx('loot');
-      const [hx, hy] = S.heroWorld();
-      UI.floatText(hx, hy - 90, `${UI.lootText(spot.loot)}<br><small>放进背包</small>`, '', 1.8);
-      if (!stop.saidBag) { stop.saidBag = true; later(0.6, () => UI.toast('东西在背包里<small>回到车上才算真正到手。</small>', 'stack', 3)); }
-    } else if (!stop.caught) {
-      ss.progress = 0;
+    if (done && !stop.caught && !stop.saidBag) {
+      stop.saidBag = true;
+      UI.toast('东西在背包里<small>回到车上才算真正到手。</small>', 'stack', 3);
+    } else if (!done && !stop.caught && !stop.leaving) {
       UI.toast(`放弃了${spot.name}`, 'clock', 1.8);
     }
-    stop.active = null; stop.abort = false;
-    if (stop.phase === 'parked') renderStop();
   };
   G.stopAbort = function () {
     const stop = st.road && st.road.stop;
@@ -940,6 +1306,7 @@
   G.stopLeave = async function () {
     const stop = st.road && st.road.stop;
     if (!stop || stop.phase !== 'parked' || stop.leaving) return;
+    YW.Cabin.close();
     stop.leaving = true;
     renderStop();
     await settleHero();
@@ -953,7 +1320,7 @@
     const stop = st.road.stop, h = hero();
     if (h.space === 'world') await toBus(BUS.slots.driver - 22);
     else await walkTo(BUS.slots.driver - 22, 'bus');
-    // back on board: swap the stop strip for the inventory so the loot can be seen landing
+    // Back on board, put the backpack's contents into their places before resuming the drive.
     UI.show('stopx', false);
     UI.show('inv', true);
     await wait(0.35);
@@ -962,7 +1329,9 @@
       const [dx, dy] = S.busToWorld(BUS.door - 10, -40);
       const lands = entries.map(([k, n], i) => {
         if (k === 'radio') return wait(0.3 + i * 0.15).then(installRadio);
-        return UI.fly(dx, dy, k, n, i * 0.15).then(() => { st.inv[k] += n; UI.bumpChip(k, st.inv[k]); });
+        const spot = Art.cargoSpot(S.bus, k);
+        const dest = spot && S.busToWorld(...spot);
+        return UI.fly(dx, dy, k, n, i * 0.15, dest).then(() => { st.inv[k] += n; UI.bumpChip(k, st.inv[k]); });
       });
       sfx('loot');
       await Promise.all(lands);
@@ -975,7 +1344,7 @@
   function installRadio() {
     const b = S.bus;
     tween(b.decor, { radio: 1 }, 1.1, Ease.outCubic);
-    const gain = Math.min(SITE.radioWarmth, 100 - st.warmth);
+    const gain = Math.min(D.SITES.roadGas.radioWarmth, 100 - st.warmth);
     st.warmth += gain;
     const [x, y] = S.busToWorld(62, -110);
     UI.floatText(x, y, gain > 0 ? `家的温度 +${gain}` : '车里有歌听了', 'warmth', 1.8);
@@ -987,6 +1356,7 @@
   async function caught() {
     const stop = st.road.stop;
     if (stop.caught) return;
+    YW.Cabin.close();
     stop.caught = true;
     stop.phase = 'leaving';
     renderStop();
@@ -1008,7 +1378,7 @@
   function driveOff(fled) {
     const stop = st.road.stop, b = S.bus, h = hero();
     stop.phase = 'done';
-    h.state = 'drive'; h.x = BUS.slots.driver - 8; h.dir = 1; h.pack = false;
+    h.state = 'drive'; h.x = BUS.slots.driver; h.dir = 1; h.pack = false;
     b.shake = 1.2; S.addTrauma(0.25);
     sfx('engineStart');
     const [ex, ey] = S.busToWorld(-276, 38);
@@ -1018,13 +1388,15 @@
     tween(st.road, { camShift: 0, camLift: 0 }, 2.6, Ease.inOutSine);
     UI.show('stopx', false);
     UI.show('inv', true);
-    if (st.built.garden) UI.show('plant', true);
+    plantUI();
     // what did this stop change? (doc §9.6 重新启程后能看见这次冒险改善了什么)
     const got = stop.banked;
     const lines = [];
     if (got.fuel) lines.push(`油箱多了 ${got.fuel} 升，明天能多走一段路`);
     if (got.radio) lines.push('车里有了一台会唱歌的收音机');
     if (got.food) lines.push(`多了 ${got.food} 个罐头`);
+    if (got.water) lines.push(`多了 ${got.water} 份净水`);
+    if (got.seed || got.cloth) lines.push('拿到了下次种植和净水的材料');
     if (got.scrap || got.wire) lines.push('零件够再修点东西了');
     later(1.2, () => {
       if (lines.length) UI.caption(fled ? '惊险，但带回来了。' : '带着东西，继续上路。', lines.slice(0, 2).join('；') + '。', 4);
@@ -1039,57 +1411,326 @@
     S.horde.goalShow = Math.max(S.horde.goalShow, 0);
   }
 
+  /* ---------------- M2: growing, cooking and the first night ---------------- */
+  function placeCampSupply() {
+    const { id } = campSupply();
+    S.site = { id, x: S.bus.x + 407, state: st.life.salvaged[id] ? 1 : 0 };
+  }
+
+  G.searchCampSupply = async function () {
+    if (!sheltering() || st.busy || YW.Clock.paused) return false;
+    const supply = campSupply(), site = S.site;
+    if (site?.id !== supply.id || st.life.salvaged[supply.id]) return false;
+    if (st.sheet) G.closeBuild();
+    YW.Cabin.close();
+    st.busy = true;
+    refreshLife();
+    UI.caption(`去${supply.name}找建材。`, '', 2.5, 'above-bus');
+
+    const h = hero();
+    h.pack = true;
+    await toWorld(site.x - 54);
+    h.state = 'walk';
+    await tween(h, { y: W.BASE + 5 }, 0.42, Ease.inOutSine);
+    Object.assign(h, { state: 'interact', dir: 1, reach: { x: 16, y: -45, amount: 0 } });
+    await tween(h.reach, { amount: 1 }, 0.25);
+    sfx('open');
+    site.state = 1;
+    h.bag = 0.9;
+    await tween(h.reach, { amount: 0 }, 0.32, Ease.inOutSine);
+    h.reach = null;
+    h.state = 'walk';
+    await tween(h, { y: W.WALK }, 0.42, Ease.inOutSine);
+    await toBus(BUS.slots.idle);
+    h.pack = false; h.bag = 0;
+
+    const [x, y] = S.busToWorld(BUS.door - 10, -37);
+    const entries = Object.entries(supply.loot);
+    sfx('loot');
+    await Promise.all(entries.map(([key, count], i) => {
+      const cargo = Art.cargoSpot(S.bus, key);
+      return UI.fly(x, y, key, count, i * 0.1, cargo && S.busToWorld(...cargo));
+    }));
+    for (const [key, count] of entries) {
+      st.inv[key] += count;
+      UI.bumpChip(key, st.inv[key]);
+    }
+    st.life.salvaged[supply.id] = true;
+    st.busy = false;
+    refreshLife();
+    UI.toast(`${supply.name}的建材已放回车里<small>${UI.lootText(supply.loot)}</small>`, 'wrench', 4);
+    return true;
+  };
+
+  function collectRain() {
+    if (!st.built.barrel || st.road.rainGot || S.look.rain <= 0.6) return;
+    st.road.rainGot = true;
+    st.inv.rain += D.RULES.rainGain;
+    refreshLife();
+    UI.bumpChip('rain', st.inv.rain);
+    const [x, y] = S.busToWorld(BUS.slots.barrel, BUS.roof - 90);
+    UI.floatText(x, y, `雨水 +${D.RULES.rainGain}`, '', 1.8);
+    UI.toast(`雨水 <b>+${D.RULES.rainGain}</b><small>可以浇菜或净化，净化后才能喝。</small>`, 'rain', 3.2);
+  }
+
+  G.openCampStation = async function (id) {
+    if (!sheltering() || st.busy || YW.Clock.paused || !CAMP_FIXTURES.includes(id) ||
+        document.querySelector('#modals .veil')) return;
+    const recipe = R_BY_ID[id];
+    if (!st.built[id]) {
+      if (!hasMats(recipe.cost)) {
+        await G.enterCabin();
+        await G.openBuild(['garden', 'barrel'].includes(id) ? 'vehicle' : 'cabin');
+        UI.revealBuildCard(id);
+        await showRecipeSources(id);
+        return;
+      }
+      const costs = Object.entries(recipe.cost);
+      const required = costs.map(([key, count]) => `${D.MAT[key].name} ${count}`).join('、');
+      const buttons = [{ label: '返回营地', value: 'back' }, { label: '安装', value: 'build', cls: 'primary' }];
+      const choice = await UI.ask(recipe.name, `<p>安装需要 <b>${required}</b>。</p>`, buttons);
+      if (choice === 'build') G.build(id);
+      return;
+    }
+    if (id === 'garden') {
+      G.plantAction();
+    } else if (id === 'barrel') {
+      collectRain();
+      UI.toast(`桶里有 <b>${st.inv.rain}</b> 份雨水<small>去净水器处理后可以做饭或饮用。</small>`, 'rain', 2.6);
+    } else {
+      await G.enterCabin();
+      YW.Cabin.selectStation(id);
+    }
+  };
+
+  function lifeStocks() {
+    UI.chips.rain.hidden = !(st.built.barrel || st.built.garden || st.built.purifier || st.inv.rain > 0);
+    S.bus.barrelLevel = clamp(st.inv.rain / D.RULES.rainGain, 0, 1);
+    if (sheltering()) {
+      UI.el.nightBtn.disabled = st.busy;
+      UI.setCampProduction(st);
+      UI.setJourney(st);
+      UI.setCampSupply(campSupply(), st.life.salvaged, st.busy);
+    }
+  }
+
+  function refreshLife() {
+    if (st.phase === 'prep') sync();
+    else {
+      lifeStocks();
+      UI.setInv(st.inv);
+      UI.setVstat(st.inv.fuel, st.warmth);
+      plantUI();
+      persist();
+    }
+  }
+
+  function gardenVisible() {
+    if (!st.built.garden || st.sheet || !(['prep', 'road'].includes(st.phase) || sheltering())) return false;
+    const phase = st.road.stop?.phase;
+    return st.phase !== 'road' || phase !== 'parked' && phase !== 'braking' && phase !== 'leaving';
+  }
+
+  function canTendGarden() {
+    return gardenVisible() && !st.busy && !heroOut() && !YW.Clock.paused;
+  }
+
+  function projectCrop() {
+    const crop = st.life.crop;
+    Object.assign(S.bus.plants, {
+      planted: crop.planted, growth: crop.growth, thirsty: crop.planted && !crop.wateredBy, wet: S.look.rain,
+    });
+  }
+
+  function waterSource() {
+    return st.inv.rain > 0 ? 'rain' : st.inv.water > 0 ? 'water' : null;
+  }
+
   function plantUI() {
-    const r = st.road, p = S.bus.plants;
-    if (r.harvested) { UI.setPlant({ name: '生菜 · 已收获', growth: 1, btn: '已收获', enabled: false, sub: '食物 +2，路上有新鲜的菜了' }); return; }
-    if (p.growth >= 1) { UI.setPlant({ name: '生菜 · 成熟了', growth: 1, btn: '收获', enabled: true, sub: '收获后 食物 +2' }); return; }
-    if (r.watered) { UI.setPlant({ name: '生菜 · 生长中', growth: p.growth, btn: '生长中…', enabled: false, sub: r.wateredBy === 'rain' ? '雨水浇过了，再等一会儿' : '浇过水了，大约 25 秒成熟' }); return; }
-    const src = st.inv.rain > 0 ? '雨水' : st.inv.water > 0 ? '净水' : null;
-    UI.setPlant({ name: '生菜 · 缺水', growth: p.growth, btn: src ? `浇水（用 1 份${src}）` : '等下雨', enabled: !!src, sub: '优先用雨水，没有就用 1 份净水' });
+    const visible = gardenVisible();
+    UI.show('plant', visible);
+    if (!visible) return;
+    UI.el.plant.dataset.mode = st.phase;
+    const crop = st.life.crop;
+    const enabled = canTendGarden();
+    if (!crop.planted) {
+      UI.setPlant({ name: '车顶小菜园 · 空箱', growth: null, btn: '播种', enabled: enabled && st.inv.seed > 0,
+        sub: !enabled ? '回车上再照料' : st.inv.seed > 0 ? '用 1 份种子种一批生菜' : '缺少种子，可去路边小花圃寻找' });
+    } else if (crop.growth >= 1) {
+      UI.setPlant({ name: '生菜 · 成熟', growth: 1, btn: '收获', enabled,
+        sub: '收获 ' + D.RULES.harvestVeg + ' 份生菜，可继续播种' });
+    } else if (crop.wateredBy) {
+      UI.setPlant({ name: '生菜 · 生长中', growth: crop.growth, btn: '生长中…', enabled: false,
+        sub: crop.wateredBy === 'weather' ? '雨已浇透菜箱，等它长大' : '已经浇透，约 ' + D.RULES.growSeconds + ' 秒成熟' });
+    } else {
+      const source = waterSource();
+      UI.setPlant({ name: '生菜 · 缺水', growth: crop.growth, btn: source ? '浇水' : '等雨来', enabled: enabled && !!source,
+        sub: source ? '使用 1 份' + D.MAT[source].name : '下雨时菜箱会自动湿润' });
+    }
+  }
+
+  function updateGarden(dt) {
+    if (!st.built.garden) return;
+    const crop = st.life.crop;
+    if (crop.planted) {
+      if (!crop.wateredBy && S.look.rain > 0.6) {
+        crop.wateredBy = 'weather';
+        UI.toast('雨水浇透了车顶的菜苗', 'sprout', 2.6);
+      }
+      if (crop.wateredBy && crop.growth < 1) {
+        crop.growth = Math.min(1, crop.growth + dt * (1 - SEEDLING_GROWTH) / D.RULES.growSeconds);
+        if (crop.growth === 1) {
+          sfx('tick');
+          UI.toast('车顶的生菜成熟了', 'veg', 2.6);
+          persist();
+        }
+      }
+    }
+    projectCrop();
+    plantUI();
+    if (sheltering()) UI.setCampProduction(st);
+  }
+
+  function sow() {
+    if (st.inv.seed < 1) return;
+    st.inv.seed--;
+    st.life.crop = { planted: true, wateredBy: '', growth: SEEDLING_GROWTH };
+    projectCrop();
+    refreshLife();
+    sfx('thunk');
   }
 
   G.water = function () {
-    const r = st.road;
-    if (st.phase !== 'road' || !st.built.garden || r.watered) return;
-    const k = st.inv.rain > 0 ? 'rain' : st.inv.water > 0 ? 'water' : null;
-    if (!k) return;
-    st.inv[k] -= 1;
-    UI.bumpChip(k, st.inv[k]);
-    r.watered = true; r.wateredBy = k;
-    S.bus.plants.thirsty = false;
+    if (!canTendGarden()) return;
+    const crop = st.life.crop;
+    const source = waterSource();
+    if (!crop.planted || crop.wateredBy || !source) return;
+    st.inv[source]--;
+    crop.wateredBy = source;
+    projectCrop();
+    refreshLife();
+    const [x, y] = S.busToWorld(BUS.slots.garden, BUS.roof - 67);
+    S.burst('drop', x, y, 14, { speed: 41, angle: Math.PI / 2, spread: 0.8, grav: 470, life: 0.43,
+      size: 3, color: '#91cce8', w: 126, extra: { follow: 1 } });
     sfx('water');
-    // droplets over the planters
-    for (let i = 0; i < 6; i++) {
-      wait(i * 0.12).then(() => {
-        const [x, y] = S.busToWorld(-170 + Math.random() * 180, BUS.roof - 80);
-        S.burst('drop', x, y, 5, { speed: 30, angle: Math.PI / 2, spread: 0.6, grav: 500, life: 0.5, size: 3, color: '#8fd0f0', drag: 0.5, extra: { follow: 1 } });
-      });
-    }
-    UI.toast(`用了 1 份${D.MAT[k].name}<small>浇水后约 25 秒成熟（试玩加速）</small>`, k, 2.8);
-    plantUI();
   };
-  G.plantAction = function () {
-    if (S.bus.plants.growth >= 1) G.harvest(); else G.water();
-  };
+
   G.harvest = function () {
-    const r = st.road, p = S.bus.plants;
-    if (st.phase !== 'road' && st.phase !== 'end') return;
-    if (!st.built.garden || r.harvested || p.growth < 1) return;
-    r.harvested = true;
+    if (!canTendGarden() || st.life.crop.growth < 1) return;
+    st.life.crop = emptyCrop();
+    st.inv.veg += D.RULES.harvestVeg;
+    st.life.harvest += D.RULES.harvestVeg;
+    projectCrop();
+    refreshLife();
+    const [x, y] = S.busToWorld(BUS.slots.garden, BUS.roof - 50);
+    S.burst('leaf', x, y, 16, { speed: 120, size: 4, life: 1.2, grav: 160,
+      color: ['#8fcf6a', '#a4d27a', '#4f8c45'], w: 160, extra: { follow: 1 } });
+    UI.fly(x, y, 'veg', D.RULES.harvestVeg, 0);
     sfx('harvest');
-    const [x, y] = S.busToWorld(-80, BUS.roof - 50);
-    S.burst('leaf', x, y, 16, { speed: 120, size: 4, life: 1.2, grav: 160, color: ['#8fcf6a', '#a4d27a', '#4f8c45'], w: 160, extra: { follow: 1 } });
-    UI.fly(x, y, 'food', D.RULES.harvestFood, 0).then(() => {
-      st.inv.food += D.RULES.harvestFood;
-      UI.bumpChip('food', st.inv.food);
-    });
-    tween(p, { growth: 0.12 }, 0.6);
-    UI.toast(`收获 生菜<small>食物 +${D.RULES.harvestFood}，第一批自己种的菜。</small>`, 'lettuce', 3);
+    UI.toast('收获生菜 <b>+' + D.RULES.harvestVeg + '</b><small>可以做热餐，菜箱也能再播种。</small>', 'veg', 3);
+  };
+
+  G.plantAction = function () {
+    if (!canTendGarden()) return;
+    const crop = st.life.crop;
+    if (!crop.planted) sow();
+    else if (crop.growth >= 1) G.harvest();
+    else if (!crop.wateredBy) G.water();
+  };
+
+  function camCamp() {
+    Object.assign(st.road, { camZ: 0.78, camLift: 40, camShift: 30 });
+    roadCam();
+  }
+
+  function enterCamp() {
+    st.phase = 'camp';
+    S.bus.speed = 0;
+    S.horde.goalShow = 0;
+    placeCampSupply();
+    UI.show(['chase', 'stopx', 'morningDeparture'], false);
+    UI.show(['nightBtn', 'inv', 'pauseBtn', 'campProduction'], true);
+    refreshLife();
+  }
+
+  function roadReport() {
+    const stop = st.road.stop;
+    return {
+      siteId: roadSite().id, stopped: !!stop?.stopped, banked: stop?.banked || {}, lost: stop?.lost || {},
+      fuelUsed: st.road.fuelUsed,
+    };
+  }
+
+  function advanceToMorning() {
+    YW.Cabin.close();
+    st.morning = {
+      x: S.bus.x, radio: S.bus.decor.radio > 0 ? 1 : 0,
+      bolts: st.road.bolts, firstLeg: roadReport(),
+    };
+    st.day = 2;
+    st.road = freshRoad(st.morning.bolts);
+    enterDawn();
+  }
+
+  function enterDawn() {
+    st.phase = 'dawn';
+    S.phase = 'road';
+    S.follow = true;
+    const b = S.bus;
+    Object.assign(b, { x: st.morning.x, speed: 0, head: 0, running: false, shake: 0, nameP: 1 });
+    b.decor.radio = st.morning.radio || 0;
+    Object.assign(S.look, { tod: 0.19, rain: 0.16, flash: 0, powerCut: 0, cityness: 0, smoke: 0.13, farHorde: 0, sirens: 0 });
+    placeCampSupply();
+    S.horde.x = b.x - 2500;
+    S.horde.show = S.horde.goalShow = 0;
+    Object.assign(hero(), { x: BUS.slots.bed + 28, y: 0, state: 'idle', dir: 1, pack: false, hold: null });
+    UI.show(['nightBtn', 'chase', 'stopx'], false);
+    UI.show(['morningDeparture', 'inv', 'vstat', 'pauseBtn', 'campProduction'], true);
+    camCamp();
+    S.snapCam();
+    refreshLife();
+    const sub = st.life.night ? nightSummary('昨晚') : '车上的家具、作物和库存都留了下来。';
+    UI.caption('天亮了。', sub, 3.6, 'above-bus');
+  }
+
+  G.departDayTwo = async function () {
+    if (st?.phase !== 'dawn' || st.busy || YW.Clock.paused || document.querySelector('#modals .veil')) return;
+    YW.Cabin.close();
+    // A single emergency can gets a stranded player to the next stop.
+    const reserve = Math.max(0, D.RULES.dayTwoFuel - st.inv.fuel);
+    if (reserve > 0) {
+      st.inv.fuel += reserve;
+      UI.toast(`备用油壶 <b>+${reserve} 升</b><small>够开到下一站，优先留意装卸区。</small>`, 'fuel', 3.4);
+    }
+    st.busy = true;
+    st.phase = 'depart';
+    S.phase = 'depart';
+    st.road = freshRoad(st.morning.bolts);
+    delete st.said.safe;
+    delete st.said.slow;
+    UI.show(['morningDeparture', 'campProduction', 'plant'], false);
+    UI.setInv(st.inv);
+    await toBus(BUS.slots.driver);
+    const b = S.bus;
+    Object.assign(hero(), { state: 'drive', dir: 1, pack: false, hold: null });
+    Object.assign(b, { head: 1, running: true, shake: 0.75 });
+    S.horde.x = b.x - 700;
+    S.horde.down = new Map();
+    S.horde.goalShow = 1;
+    st.road.hordeV = 185;
+    st.phase = 'road';
+    S.phase = 'road';
+    st.busy = false;
+    tween(b, { speed: 255 }, 2.8, Ease.inQuad);
+    sfx('engineStart');
+    UI.show(['chase', 'vstat', 'pauseBtn'], true);
+    UI.caption('第二天 · 上路', '继续往西，沿途留意能补给的地方。', 3);
     plantUI();
   };
 
   async function ending() {
-    const b = S.bus, r = st.road;
+    YW.Cabin.close();
+    const b = S.bus;
     UI.caption('雨越下越大。找个地方，停下来过夜吧。', '', 3.4);
     tween(b, { speed: 0 }, 4.5, Ease.outCubic);
     await wait(4.6);
@@ -1097,60 +1738,83 @@
     b.head = 0;
     S.bus.shake = 0.4;
     const h = hero();
-    h.state = 'idle';
-    h.pack = false;
-    const cozy = st.built.bed;
-    if (st.built.garden && b.plants.growth >= 1 && !r.harvested) G.harvest();
-    if (cozy) {
-      await walkTo(-150, 'bus');
-      h.dir = -1;
-      h.state = 'sit'; h.y = -16; h.hold = 'mug'; h.blanket = true; h.smile = true;
+    Object.assign(h, { state: 'idle', y: 0, pack: false, hold: null, blanket: false, smile: false });
+    if (st.built.bed) {
+      await walkTo(CABIN_PLACES.bed[0], 'bus');
+      Object.assign(h, { state: 'sleep', dir: 1, sleepProgress: 0 });
+      await tween(h, { sleepProgress: 1 }, S.reduceMotion ? 0.01 : 0.82, Ease.inOutSine);
     } else {
       await walkTo(-70, 'bus');
       h.state = 'sit'; h.y = 0; h.dir = -1;
     }
     const full = st.built.bed && st.built.lamp;
-    const line = full ? ['外面下着大雨，车里很暖和。', '这是离开小镇后的第一晚。']
+    const line = st.day === 2 ? ['第二晚，停在公路尽头。', '公路养护棚里还有建材，可以补装家具和设备。']
+      : full ? ['外面下着大雨，车里很暖和。', '这是离开小镇后的第一晚。']
       : st.built.lamp ? ['有灯，却没有床。', '靠着车厢睡一晚吧。下次多带点布和木板。']
-      : st.built.bed ? ['有一张床，但车里很黑。', '下次，也许该装一盏灯。']
-      : ['车里又冷又黑。', '下次，也许该给它多带一点温暖。'];
-    UI.caption(line[0], line[1], 5);
+      : st.built.bed ? ['有一张床，车里还缺灯。', '去营地检修棚找电线和废铁吧。']
+      : ['车里又冷又黑。', '营地检修棚有做床和暖灯的材料。'];
+    UI.caption(line[0], line[1], 5, 'above-bus');
     await wait(2.2);
-    tween(b, { nameP: 1 }, 1.8, Ease.inOutSine);
-    UI.toast('这辆车有了名字：<b>余温号</b>', 'bus', 3.4);
+    if (st.day === 1) {
+      tween(b, { nameP: 1 }, 1.8, Ease.inOutSine);
+      UI.toast('这辆车有了名字：<b>余温号</b>', 'bus', 3.4);
+    }
     st.road.camZ = 1; st.road.camLift = 0; st.road.camShift = 0;
     tween(st.road, { camZ: 0.78, camLift: 40, camShift: 30 }, 4, Ease.inOutSine);
-    await wait(4.2);
-    showEnd();
+    enterCamp();
   }
 
-  function stopSummary() {
-    const stop = st.road.stop;
-    const used = st.road.fuelUsed || 0;
-    const tail = `路上烧掉 <b>${used} 升</b>油，还剩 <b>${st.inv.fuel} 升</b>${st.inv.fuel < D.RULES.nextDayFuel ? '，明天不太够' : ''}。`;
-    if (!stop || !stop.stopped) return `${D.SITES.roadGas.name}：没有停车。${tail}`;
+  G.endNight = function () {
+    if (st?.phase !== 'camp' || st.busy || YW.Clock.paused || document.querySelector('#modals .veil')) return;
+    const ration = ['meal', 'food', 'veg'].find((key) => st.inv[key] >= D.NIGHT.food);
+    const drink = st.inv.water >= D.NIGHT.water;
+    if (ration) st.inv[ration] -= D.NIGHT.food;
+    if (drink) st.inv.water -= D.NIGHT.water;
+    const before = st.warmth;
+    const change = (ration === 'meal' ? D.NIGHT.warmMeal : 0) - D.NIGHT.shortfall * (Number(!ration) + Number(!drink));
+    st.warmth = clamp(st.warmth + change, 0, 100);
+    st.life.night = { ration, drink, change: st.warmth - before };
+    UI.setInv(st.inv);
+    if (st.day === 1) advanceToMorning();
+    else showEnd();
+  };
+
+  function nightSummary(when = '今晚') {
+    const night = st.life.night;
+    const food = night.ration ? `${D.MAT[night.ration].name} −${D.NIGHT.food}` : `${when}缺口粮`;
+    const water = night.drink ? `净水 −${D.NIGHT.water}` : `${when}缺净水`;
+    const warmth = night.change ? ` · 家的温度 ${night.change > 0 ? '+' : '−'}${Math.abs(night.change)}` : '';
+    return food + ' · ' + water + warmth;
+  }
+
+  function stopSummary(stop) {
+    const tail = `行驶消耗 <b>${stop.fuelUsed || 0} 升</b>燃油。`;
+    const name = D.SITES[stop.siteId].name;
+    if (!stop.stopped) return `${name}：没有停车。${tail}`;
     const got = Object.keys(stop.banked).length ? `带回 <b>${UI.lootText(stop.banked)}</b>` : '什么也没带回来';
     const lost = Object.keys(stop.lost).length ? `，被追上时丢了 ${UI.lootText(stop.lost)}` : '';
-    return `${D.SITES.roadGas.name}：${got}${lost}。${tail}`;
+    return `${name}：${got}${lost}。${tail}`;
   }
 
   function showEnd() {
+    YW.Cabin.close();
     st.phase = 'end';
-    YW.Save.clear();
     sfx('finish');
-    UI.show(['chase', 'vstat', 'pauseBtn', 'plant', 'stopx'], false);
+    UI.show(['chase', 'vstat', 'pauseBtn', 'plant', 'stopx', 'nightBtn', 'campProduction', 'morningDeparture'], false);
     const I = D.ICON;
     const built = D.RECIPES.map((R) => `<div class="${st.built[R.id] ? '' : 'no'}">${I[R.id]}${R.name.replace('一张', '').replace('一盏', '')}</div>`).join('');
     const chips = D.MAT_ORDER.concat(['rain']).filter((k) => st.inv[k] > 0).map((k) => `<span>${I[k]}${D.MAT[k].name}<b>${st.inv[k]}</b></span>`).join('') || '<span>空空的背包</span>';
+    const produced = [[st.life.harvest, '收获生菜'], [st.life.purified, '净化出净水'], [st.life.cooked, '做成热餐']]
+      .filter(([count]) => count > 0).map(([count, label]) => `${label} ${count} 份`).join(' · ');
     const wishes = [];
     if (st.inv.fuel < D.RULES.nextDayFuel) wishes.push('找到更多燃油');
     if (!st.built.lamp) wishes.push('给车里装一盏灯');
     if (!st.built.bed) wishes.push('造一张能睡的床');
     wishes.push('在车顶装太阳能板', '救一个会修车的人', '把车顶都种上菜');
     const v = UI.modal(`
-      <div class="mh"><h2>序章完成 · 第一晚</h2></div>
+      <div class="mh"><h2>${st.m2Preview ? 'M2 试玩完成' : '两日旅程完成'} · 第二晚</h2></div>
       <div class="mb">
-        <p>你在封城前离开了小镇。尸群被甩在雨里，车厢里${st.built.lamp ? '亮着一串暖灯' : '黑漆漆的'}。</p>
+        <p>余温号又平安过了一晚。今天带回的东西，已经收进车厢。</p>
         <div class="sum">
           <div><span>准备用时</span><b>${st.spent}<small> 分钟</small></b></div>
           <div><span>剩余时间</span><b>${st.remaining}<small> 分钟</small></b></div>
@@ -1158,22 +1822,27 @@
         </div>
         <div class="lbl2">车上有了</div>
         <div class="built">${built}</div>
-        <div class="lbl2">带上路的物资</div>
+        <p class="stopline"><b>过夜补给</b>　${nightSummary()}</p>
+        ${produced ? `<p class="stopline"><b>一路的收成</b>　${produced}</p>` : ''}
+        <div class="lbl2">过夜后剩余物资</div>
         <div class="chips">${chips}</div>
-        <p class="stopline">${stopSummary()}</p>
+        ${st.morning?.firstLeg && !st.m2Preview ? `<p class="stopline">${stopSummary(st.morning.firstLeg)}</p>` : ''}
+        <p class="stopline">${stopSummary(roadReport())}</p>
         <p class="wish">下一段路想做的事：${wishes.slice(0, 3).map((w) => `<b>${w}</b>`).join(' · ')}</p>
-        <div class="row"><button class="btn primary" id="againBtn">再玩一次</button></div>
+        <div class="row"><button class="btn primary" id="againBtn">返回标题</button></div>
       </div>`, 'end');
     const btn = v.querySelector('#againBtn');
     setTimeout(() => btn.focus({ preventScroll: true }), 100);
-    btn.addEventListener('click', () => { UI.closeModal(v); G.restart(); });
+    btn.addEventListener('click', () => { resetRunUI(); G.boot(); });
   }
 
   /* ---------------- per-frame hook ---------------- */
   S.onUpdate = function (dt) {
     if (!st) return;
-    if (st.phase === 'road' || st.phase === 'end') roadUpdate(dt);
-    if (S.follow) roadCam();
+    if (st.phase === 'road') roadUpdate(dt);
+    if (st.phase === 'prep' || st.phase === 'road' || sheltering()) updateGarden(dt);
+    if (YW.Cabin.active()) camCabin();
+    else if (S.follow) roadCam();
     // keep title/intro camera alive
     if (st.phase === 'title') { S.camGoal.cx = 6 + Math.sin(S.t * 0.15) * 18; }
   };
@@ -1183,9 +1852,24 @@
     if (!st) return;
     const [wx, wy] = S.toWorld(sx, sy);
     const b = S.bus;
+    if (YW.Cabin.active()) { YW.Cabin.tap?.(wx, wy); return; }
     const inBus = wx > b.x - 285 && wx < b.x + 290 && wy > S.floorY() - 270 && wy < W.GROUND + 4;
-    if (st.phase === 'road' || st.phase === 'end') {
-      if (inBus && wy < S.floorY() + BUS.roof + 10) { if (S.bus.plants.growth >= 1) G.harvest(); else G.water(); }
+    if (gardenVisible() && inBus && wy < S.floorY() + BUS.roof + 10 &&
+      Math.abs(wx - b.x - BUS.slots.garden) < 110) {
+      G.plantAction();
+      return;
+    }
+    if (sheltering()) {
+      if (inBus) G.enterCabin();
+      else if (S.site && Math.abs(wx - S.site.x) < 92 && wy >= W.BASE - 128 && wy <= W.BASE + 15) G.searchCampSupply();
+      return;
+    }
+    if (st.phase === 'road') {
+      const stop = st.road.stop;
+      if (stop?.phase === 'parked' && wy >= W.BASE - 95 && wy <= W.BASE + 7) {
+        const spot = roadSite().spots.find(({ id }) => Math.abs(wx - spotX(id)) < 24);
+        if (spot) { G.stopGo(spot.id); return; }
+      }
       return;
     }
     if (st.phase !== 'prep') return;
@@ -1205,19 +1889,40 @@
       UI.toast(m ? '声音已关闭' : '声音已打开', 'speaker', 1.6);
       return;
     }
+    if (!modal && YW.Cabin.active()) {
+      YW.Cabin.handleKey(e);
+      return;
+    }
+    if (!modal && !YW.Scav.open && e.key.toLowerCase() === 'v' && G.canEnterCabin()) {
+      e.preventDefault();
+      G.enterCabin();
+      return;
+    }
     if (e.key === 'Escape') {
       if (UI._menu) { UI._menu.close('go'); return; }
+      if (modal?.querySelector('.recipe-guide')) {
+        modal.querySelector('button[data-i="0"]').click();
+        return;
+      }
       if (UI.locCardOpen()) { UI.closeLocCard(); sync(); return; }
       if (st.sheet) { G.closeBuild(); return; }
-      if (!modal && (st.phase === 'road' || st.phase === 'prep')) { G.pause(); return; }
+      if (!modal && (st.phase === 'road' || st.phase === 'prep' || sheltering())) { G.pause(); return; }
     }
     const stop = st.road && st.road.stop;
+    if (!modal && YW.Scav.handleRoadKey?.(e)) return;
     if (!modal && st.phase === 'road' && stop && stop.phase === 'parked') {
-      if (e.key === '1' || e.key === '2') { const sp = D.SITES.roadGas.spots[+e.key - 1]; if (stop.active === sp.id) G.stopAbort(); else G.stopGo(sp.id); }
+      const sp = /^[1-3]$/.test(e.key) ? roadSite().spots[+e.key - 1] : null;
+      if (sp) { if (stop.active === sp.id) G.stopAbort(); else G.stopGo(sp.id); }
       else if (e.key === 'Enter' || e.key === 'e' || e.key === 'E') G.stopLeave();
       return;
     }
-    if (YW.Scav.open) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); YW.Scav.next && YW.Scav.next(); } return; }
+    if (YW.Scav.open) {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.target?.closest?.('.sc-cont:not(:disabled)')) {
+        e.preventDefault();
+        YW.Scav.next?.();
+      }
+      return;
+    }
     if (modal || st.phase !== 'prep') return;
     if (e.key >= '1' && e.key <= '4') G.goLocation(D.LOCS[+e.key - 1].id);
     else if (e.key === 'b' || e.key === 'B') G.openBuild();
@@ -1225,7 +1930,7 @@
   };
   G.pause = async function () {
     if (!st || YW.Clock.paused || UI._menu) return;
-    if (!(st.phase === 'road' || (st.phase === 'prep' && !st.busy))) return;
+    if (!(st.phase === 'road' || (sheltering() && !st.busy) || (st.phase === 'prep' && !st.busy))) return;
     if (document.querySelector('#modals .veil')) return;
     if (st.phase === 'prep') { UI.closeLocCard(); if (st.sheet) G.closeBuild(); }
     YW.Clock.paused = true;
@@ -1238,7 +1943,7 @@
   G.onHide = function () {
     if (!st) return;
     persist();
-    if (st.phase === 'road') G.pause();
+    if (st.phase === 'road' || sheltering() || YW.Cabin.active()) G.pause();
   };
 
   /* ---------------- debug hooks (used by automated checks) ---------------- */

@@ -4,48 +4,61 @@
   const YW = window.YW;
 
   const MAT = {
-    wood:  { name: '木板', use: '床架、种植箱' },
-    scrap: { name: '废铁', use: '修发动机、暖灯、水桶' },
-    wire:  { name: '电线', use: '修发动机、暖灯' },
-    cloth: { name: '布料', use: '床品、雨水桶漏斗' },
+    wood:  { name: '木板', use: '家具、种植箱' },
+    scrap: { name: '废铁', use: '修发动机、车厢设备' },
+    wire:  { name: '电线', use: '修发动机、暖灯、灶台' },
+    cloth: { name: '布料', use: '床品、衣柜、浴帘和滤料' },
     seed:  { name: '种子', use: '车顶小菜园' },
-    water: { name: '净水', use: '饮用、浇灌' },
-    food:  { name: '食物', use: '路上的口粮' },
+    water: { name: '净水', unit: '瓶', use: '饮用、做饭、淋浴和浇灌' },
+    food:  { name: '食物', use: '现成口粮或烹饪食材' },
+    veg:   { name: '生菜', use: '车顶种植的作物，可用来做热餐' },
+    meal:  { name: '热餐', use: '在餐桌享用，或留作过夜口粮' },
     fuel:  { name: '燃油', unit: '升', use: '出发至少要 12 升' },
-    rain:  { name: '雨水', use: '只用于浇灌，不能直接喝' },
+    rain:  { name: '雨水', use: '可浇灌或交给净水器处理' },
     radio: { name: '旧收音机', use: '放进车里，路上有歌听' },
+    hardware: { name: '家具五金', use: '合页和螺丝，用来装餐桌、储物柜和衣柜' },
+    cooler: { name: '制冷组件', use: '旧冰柜的备件，用来装车载冰箱' },
+    plumbing: { name: '淋浴配件', use: '软管和喷头，用来装淋浴隔间' },
   };
-  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel'];
+  const FURNISHING_PARTS = ['hardware', 'cooler', 'plumbing'];
+  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS];
+  const CABIN_STOCK = {
+    cabinet: ['wood', 'scrap', 'wire', 'cloth', 'seed', 'food'],
+    fridge: ['water', 'veg', 'meal'],
+    wardrobe: ['cloth'],
+    parts: FURNISHING_PARTS,
+    util: ['fuel', 'rain', 'radio'],
+  };
 
   const LOCS = [
-    { id: 'garage', name: '老周修理铺', short: '修理铺', desc: '工具、废铁、电线、木板，修车靠它。',
-      rounds: [ { loot: { wood: 7, scrap: 6, wire: 4 }, t: 20 }, { loot: { wood: 5, scrap: 4, wire: 1 }, t: 25 } ] },
-    { id: 'store', name: '街角便利店', short: '便利店', desc: '罐头、瓶装水和布料，眼前的生活。',
-      rounds: [ { loot: { food: 4, water: 4, cloth: 3 }, t: 20 }, { loot: { food: 2, cloth: 3, wood: 2 }, t: 25 } ] },
-    { id: 'gas', name: '远山加油站', short: '加油站', desc: '燃油。没有油，哪儿也去不了。',
-      rounds: [ { loot: { fuel: 24, scrap: 2, wire: 1 }, t: 25 }, { loot: { fuel: 10, food: 1, water: 2 }, t: 20 } ] },
-    { id: 'nursery', name: '路边小花圃', short: '花圃', desc: '种子、木箱和一点水，未来的菜园。',
-      rounds: [ { loot: { seed: 3, wood: 4, water: 2 }, t: 15 }, { loot: { wood: 4, seed: 2, cloth: 1 }, t: 20 } ] },
+    { id: 'garage', name: '老周修理铺', short: '修理铺', desc: '工具柜里有合页和螺丝，旁边还有木板和修车零件。',
+      rounds: [ { loot: { wood: 7, scrap: 6, wire: 4, hardware: 3 }, t: 20 }, { loot: { wood: 5, scrap: 4, wire: 1, hardware: 2 }, t: 25 } ] },
+    { id: 'store', name: '街角超市', short: '超市', desc: '货架上还有罐头、瓶装水和布料，饮料冰柜里能找到制冷组件。',
+      rounds: [ { loot: { food: 4, water: 4, cloth: 5, cooler: 1 }, t: 20 }, { loot: { food: 2, cloth: 3, wood: 2, cooler: 1 }, t: 25 } ] },
+    { id: 'gas', name: '远山加油站', short: '加油站', desc: '油桶里还有燃油，值班室留着软管和喷头。',
+      rounds: [ { loot: { fuel: 24, scrap: 2, wire: 1 }, t: 25 }, { loot: { fuel: 10, food: 1, water: 2, plumbing: 1 }, t: 20 } ] },
+    { id: 'nursery', name: '路边小花圃', short: '花圃', desc: '种子、育苗木箱，还有能接进车里做淋浴的浇灌备件。',
+      rounds: [ { loot: { seed: 3, wood: 4, water: 2, plumbing: 1 }, t: 15 }, { loot: { wood: 4, seed: 2, cloth: 1, hardware: 1 }, t: 20 } ] },
   ];
 
-  /* 搜刮现场：每个地点每一轮有几处可以翻的容器。容器只决定“哪种物资藏在哪”，数量取自上面 rounds 的 loot，
-     所以调数值仍只改 LOCS。art: cabinet 柜子 / crate 木箱 / box 纸箱 / drawer 抽屉 / fridge 冰柜 / drum 油桶 */
+  /* 容器和货架决定物资藏在哪，数量取自上面 rounds 的 loot。
+     art 指定独立容器贴图，场景自带的货架直接在画面上标记。 */
   const SCAV = {
     garage: { theme: 'garage', rounds: [
-      [{ name: '工具柜', art: 'cabinet', keys: ['wire'], tint: '#c9463a' }, { name: '零件箱', art: 'crate', keys: ['scrap'] }, { name: '木料堆', art: 'lumber', keys: ['wood'] }],
-      [{ name: '后院木堆', art: 'lumber', keys: ['wood'] }, { name: '废料桶', art: 'drum', keys: ['scrap'], tint: '#5c7a8a' }, { name: '工作台抽屉', art: 'drawer', keys: ['wire'] }],
+      [{ name: '五金工具柜', art: 'cabinet', keys: ['wire', 'hardware'], tint: '#c9463a' }, { name: '零件箱', art: 'crate', keys: ['scrap'] }, { name: '木料堆', art: 'lumber', keys: ['wood'] }],
+      [{ name: '靠墙木料', art: 'lumber', keys: ['wood'] }, { name: '废料桶', art: 'drum', keys: ['scrap'], tint: '#5c7a8a' }, { name: '工作台抽屉', art: 'drawer', keys: ['wire', 'hardware'] }],
     ] },
     store: { theme: 'store', rounds: [
-      [{ name: '罐头货架', art: 'box', keys: ['food'] }, { name: '饮料冰柜', art: 'fridge', keys: ['water'] }, { name: '杂货篮', art: 'crate', keys: ['cloth'], tint: '#c98d6b' }],
-      [{ name: '仓库纸箱', art: 'box', keys: ['food'] }, { name: '布料柜', art: 'cabinet', keys: ['cloth'], tint: '#4f7f79' }, { name: '木托盘', art: 'lumber', keys: ['wood'] }],
+      [{ name: '日用品货架', keys: ['cloth'] }, { name: '罐头货架', keys: ['food'] }, { name: '瓶装水货架', keys: ['water'] }, { name: '饮料冰柜', keys: ['cooler'] }],
+      [{ name: '木托盘', keys: ['wood'] }, { name: '后仓食品货架', keys: ['food'] }, { name: '后仓备件货架', keys: ['cloth', 'cooler'] }],
     ] },
     gas: { theme: 'gas', rounds: [
       [{ name: '油桶', art: 'drum', keys: ['fuel'], tint: '#c9463a' }, { name: '维修柜', art: 'cabinet', keys: ['scrap', 'wire'], tint: '#5c7a8a' }],
-      [{ name: '备用油桶', art: 'drum', keys: ['fuel'], tint: '#3f6f9a' }, { name: '值班室抽屉', art: 'drawer', keys: ['food', 'water'] }],
+      [{ name: '备用油桶', art: 'drum', keys: ['fuel'], tint: '#3f6f9a' }, { name: '值班室工具抽屉', art: 'drawer', keys: ['food', 'water', 'plumbing'] }],
     ] },
     nursery: { theme: 'nursery', rounds: [
-      [{ name: '种子柜', art: 'drawer', keys: ['seed'] }, { name: '育苗木箱', art: 'crate', keys: ['wood'] }, { name: '水壶架', art: 'box', keys: ['water'] }],
-      [{ name: '旧花架', art: 'lumber', keys: ['wood'] }, { name: '种子罐', art: 'cabinet', keys: ['seed'], tint: '#6e9a5c' }, { name: '遮阳布', art: 'crate', keys: ['cloth'] }],
+      [{ name: '种子柜', art: 'drawer', keys: ['seed'] }, { name: '育苗木箱', art: 'crate', keys: ['wood'] }, { name: '浇灌备件箱', art: 'box', keys: ['water', 'plumbing'] }],
+      [{ name: '旧花架', art: 'lumber', keys: ['wood', 'hardware'] }, { name: '种子罐', art: 'cabinet', keys: ['seed'], tint: '#6e9a5c' }, { name: '遮阳布', art: 'crate', keys: ['cloth'] }],
     ] },
   };
 
@@ -56,21 +69,51 @@
       eff: '车厢里有了床铺、被褥和枕头。', line: '终于有个能躺下的地方了。' },
     { id: 'lamp', name: '一盏暖灯', cost: { wire: 2, scrap: 1 }, t: 10, warmth: 25,
       eff: '灯串点亮，车内更温暖。', line: '灯亮起来的那一刻，好像没那么怕了。' },
-    { id: 'garden', name: '车顶小菜园', cost: { wood: 4, seed: 2, water: 1 }, t: 15, warmth: 30,
-      eff: '车顶出现种植箱和幼苗。', line: '等它们长大，路上就有新鲜的菜了。' },
+    { id: 'garden', name: '车顶小菜园', cost: { wood: 4 }, t: 12, warmth: 30,
+      eff: '用种子播种，浇水后能反复收获生菜。', line: '箱子做好了。先撒一把种子。' },
     { id: 'barrel', name: '雨水收集桶', cost: { scrap: 3, cloth: 1 }, t: 10, warmth: 20,
-      eff: '下雨时收集雨水，只用于浇灌。', line: '下雨天，也不全是坏事。' },
+      eff: '下雨时收集原水，留给菜园或净水器。', line: '下雨天，也不全是坏事。' },
+    { id: 'table', name: '折叠餐桌', cost: { wood: 2, hardware: 1 }, t: 3, warmth: 8, category: 'cabin',
+      eff: '在车里坐下来吃饭、读书。', line: '总算有个地方能安静读几页。' },
+    { id: 'cabinet', name: '储物柜', cost: { wood: 1, hardware: 1 }, t: 3, warmth: 5, category: 'cabin',
+      eff: '存放罐头、种子和建造材料。', line: '每件东西都有自己的位置了。' },
+    { id: 'fridge', name: '车载冰箱', cost: { scrap: 2, wire: 1, cooler: 1 }, t: 4, warmth: 5, category: 'cabin',
+      eff: '集中摆放瓶装水、生菜和做好的热餐。', line: '水和吃的都收在一处，伸手就拿得到。' },
+    { id: 'wardrobe', name: '衣柜', cost: { wood: 2, cloth: 1, hardware: 1 }, t: 4, warmth: 5, category: 'cabin',
+      eff: '把布料和换洗衣物收进床边的吊柜。', line: '叠好的衣服终于有地方收了。' },
+    { id: 'stove', name: '简易灶台', cost: { scrap: 1, wire: 1 }, t: 3, warmth: 8, category: 'cabin',
+      eff: '停车后用存粮或生菜做热餐。', line: '等会儿应该能吃上热的了。' },
+    { id: 'purifier', name: '简易净水器', cost: { wood: 1, wire: 1, cloth: 1 }, t: 7, warmth: 5, category: 'cabin',
+      eff: '每批用 2 份雨水和 1 份布料处理出 2 份净水。', line: '下次下雨，咱们就能存点喝的水。' },
+    { id: 'shower', name: '淋浴隔间', cost: { scrap: 1, cloth: 1, plumbing: 1 }, t: 4, warmth: 8, category: 'cabin',
+      eff: '用一份净水冲去一路的尘土。', line: '拉上帘子，外面就安静了一点。' },
+    { id: 'crossbow', name: '车窗弩', cost: { wood: 1, scrap: 1 }, t: 3, warmth: 0, category: 'cabin',
+      eff: '从车窗瞄准逼近的僵尸。', line: '如果有东西追上来，可以在窗边守住。' },
+  ];
+
+  const PRODUCTION = {
+    purify: { name: '净化雨水', needs: 'purifier', cost: { rain: 2, cloth: 1 }, out: { water: 2 }, duration: 3.1 },
+    cook: { name: '罐头热餐', needs: 'stove', cost: { food: 1, water: 1, wood: 1 }, out: { meal: 1 }, duration: 2.9, parked: true },
+    cookVeg: { name: '青菜热餐', needs: 'stove', cost: { veg: 1, water: 1, wood: 1 }, out: { meal: 1 }, duration: 2.9, parked: true },
+  };
+  const NIGHT = { food: 1, water: 1, warmMeal: 8, shortfall: 6 };
+  const CAMP_SUPPLIES = [
+    { id: 'campRepair', name: '营地检修棚', short: '检修棚', when: '第一晚至次日清晨',
+      loot: { wire: 2, scrap: 2, wood: 3, cloth: 2 } },
+    { id: 'campMaintenance', name: '公路养护棚', short: '养护棚', when: '第二晚',
+      loot: { wood: 7, scrap: 5, wire: 3, cloth: 6, hardware: 3, cooler: 1, plumbing: 1 } },
   ];
 
   const RULES = {
     budget: 180,         // 准备时间（分钟）
     fuelNeed: 12,        // 出发燃油
-    growSeconds: 25,     // 浇水后成熟（试玩加速）
-    harvestFood: 2,
-    rainGain: 2,
+    growSeconds: 18,     // 浇水后成熟（试玩加速）
+    harvestVeg: 2,
+    rainGain: 4,
     roadSeconds: 52,     // 路段时长
     lockdownClock: 20 * 60, // 20:00 封城
     fuelBurn: 0.11,      // 全速行驶每秒耗油（升）；停车不耗油
+    dayTwoFuel: 5,      // 清晨的最低短途备油（升）
     nextDayFuel: 12,     // 结尾提示：明天上路需要的燃油
   };
 
@@ -87,10 +130,23 @@
       spots: [
         { id: 'pump', name: '油泵', kind: '快速', dur: 6, loot: { fuel: 10 },
           desc: '就在车边，把油泵里剩下的油抽出来。' },
-        { id: 'office', name: '值班室', kind: '深入', dur: 12, loot: { scrap: 3, wire: 2, food: 2, radio: 1 },
-          desc: '撬开木板翻柜子和后仓：零件、罐头，还有一台旧收音机。' },
+        { id: 'office', name: '值班室', kind: '深入', dur: 12, loot: { scrap: 3, wire: 2, food: 2, radio: 1, hardware: 1, plumbing: 1 },
+          desc: '工具柜里有电线、废铁、五金和淋浴配件，值班桌上还有罐头和旧收音机。' },
       ],
       radioWarmth: 10,
+    },
+    roadMarket: {
+      id: 'roadMarket', name: '半淹的路边超市', short: '路边超市',
+      desc: '洪水漫过了卖场地面，入口货架和装卸区还能进去，后仓货架上还留着一些备品。',
+      safeSeconds: 33, hordeSpeed: 64, catchGap: 300, warnSeconds: 17, dangerSeconds: 8,
+      spots: [
+        { id: 'shelves', name: '入口补给架', kind: '快速', dur: 5, loot: { water: 3, food: 2 },
+          desc: '门边还剩瓶装水和罐头。' },
+        { id: 'supply', name: '后仓备品架', kind: '深入', dur: 10, loot: { seed: 2, cloth: 4, wood: 4, cooler: 1, plumbing: 1 },
+          desc: '后仓留有干燥的木板和布料，架上还有种子、冰柜备件和软管喷头。' },
+        { id: 'loading', name: '装卸区油桶', kind: '绕行', dur: 8, loot: { fuel: 8, scrap: 3, wire: 3, hardware: 1 },
+          desc: '在装卸口抽油，再从工具箱带走电线、废铁和五金。' },
+      ],
     },
   };
 
@@ -114,15 +170,27 @@
     cloth: svg(`<g ${O}><path d="M4.5 20.5h21a2.5 2.5 0 0 1 0 5h-21z" fill="#e59a80"/><path d="M5.5 14.5h20a2.5 2.5 0 0 1 0 5h-20z" fill="#f3e3c4"/><path d="M6.5 8.5h18a2.5 2.5 0 0 1 0 5h-18z" fill="#7fa9c0"/></g><g stroke="#3d2c1f" stroke-width="1" stroke-dasharray="1.6 1.6" opacity=".55"><path d="M8 11h14"/><path d="M8 23h15"/></g>`),
     seed: svg(`<g ${O}><path d="M7 5.5h18l-1 21H8z" fill="#f2e2bd"/><path d="M7 5.5h18v4H7z" fill="#d9b071"/></g><path d="M16 23v-7" stroke="#3d7a3e" stroke-width="1.8" stroke-linecap="round"/><path d="M16 17.5c-3.5 0-5-2-5-4.5 3 0 5 1.5 5 4.5zM16 16c0-3 2-4.8 5-4.8 0 2.8-2 4.8-5 4.8z" fill="#7cc06a" stroke="#3d2c1f" stroke-width="1.2" stroke-linejoin="round"/>`),
     water: svg(`<g ${O}><rect x="12" y="3.5" width="8" height="4" rx="1" fill="#3f7fb0"/><path d="M11 7.5h10l2 4v15a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 9 26.5v-15z" fill="#bfe3f4"/><path d="M9.5 16h13v7h-13z" fill="#63b0dc"/></g><path d="M12.5 12v12" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`),
+    meal: svg(`<g ${O}><path d="M4 15h24c0 7-5 11-12 11S4 22 4 15z" fill="#b96c48"/><ellipse cx="16" cy="15" rx="12" ry="3.5" fill="#f2c379"/><path d="M11 11c-2-2 2-3 0-5m5 4c-2-2 2-3 0-5m5 6c-2-2 2-3 0-5" fill="none" stroke="#c59764"/></g>`),
+    purifier: svg(`<g ${O}><rect x="5" y="7" width="22" height="20" rx="3" fill="#759285"/><rect x="8" y="14" width="6" height="10" rx="2" fill="#c69a63"/><rect x="18" y="14" width="6" height="10" rx="2" fill="#9ed4e6"/><path d="M11 10h10m-5 0v5" fill="none" stroke="#e9d8ae"/></g>`),
     food: svg(`<g ${O}><path d="M7 9.5v14c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-14" fill="#b9c3c8"/><ellipse cx="16" cy="9.5" rx="9" ry="3.5" fill="#dde4e7"/><path d="M7 13.5c0 2 4 3.5 9 3.5s9-1.5 9-3.5v6c0 2-4 3.5-9 3.5s-9-1.5-9-3.5z" fill="#e2683f"/></g><path d="M12.5 19.5c1.2-1.7 3.5-1.9 5-.2" stroke="#fff3d6" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
     fuel: svg(`<g ${O}><path d="M8 9.5 13 5h10.5A2.5 2.5 0 0 1 26 7.5v18a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 8 25.5z" fill="#e0533d"/><path d="M13 5h5v4h-5z" fill="#3d2c1f"/><path d="M12 14.5l10 8M22 14.5l-10 8" fill="none" stroke="#a5321f" stroke-width="2"/></g><path d="M5 9.5l3-3" stroke="#3d2c1f" stroke-width="2.4" stroke-linecap="round"/>`),
     rain: svg(`<path d="M16 4c4.5 6 8 10 8 14.5a8 8 0 0 1-16 0C8 14 11.5 10 16 4z" fill="#8fcbed" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M12.5 19c0 2.2 1.4 3.7 3.4 4" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>`),
+    hardware: svg(`<g ${O}><rect x="4" y="8" width="24" height="16" rx="2" fill="#cda66d"/><path d="M16 8v16" stroke-width="3"/><circle cx="10" cy="13" r="1.4" fill="#f1dbaf"/><circle cx="10" cy="19" r="1.4" fill="#f1dbaf"/><circle cx="22" cy="13" r="1.4" fill="#f1dbaf"/><circle cx="22" cy="19" r="1.4" fill="#f1dbaf"/></g>`),
+    cooler: svg(`<g ${O}><path d="M9 9V6h9m5 4V6h4" fill="none" stroke-width="2.4"/><rect x="5" y="8" width="22" height="18" rx="4" fill="#729eaa"/></g><path d="M16 12v10m-4.3-7.5 8.6 5m0-5-8.6 5" stroke="#e2f4ef" stroke-width="1.6" stroke-linecap="round"/>`),
+    plumbing: svg(`<g ${O}><path d="M23 10v10c0 7-14 7-14 0v-5" fill="none" stroke-width="5"/><path d="M23 10v10c0 7-14 7-14 0v-5" fill="none" stroke="#8da382" stroke-width="2.7"/><path d="M6 11h6v5H6zM19 7h8v5h-8z" fill="#bcc4b5"/><path d="M5 7h8v4H5z" fill="#cbad72"/></g>`),
 
     engine: svg(`<g ${O}><rect x="5" y="11" width="18" height="13" rx="2" fill="#8d9aa1"/><rect x="8" y="7" width="5" height="4" fill="#6b777d"/><rect x="15" y="7" width="5" height="4" fill="#6b777d"/><path d="M23 14h3v7h-3" fill="#6b777d"/></g><circle cx="14" cy="17.5" r="3.2" fill="#5a656b" stroke="#3d2c1f" stroke-width="1.3"/><path d="M19 27.5l7-7m-1.5-2.5a3 3 0 1 0 4 4" stroke="#e8893a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
     bed: svg(`<g ${O}><path d="M3.5 12v14M28.5 17v9" fill="none" stroke-width="2.4"/><rect x="4" y="17" width="24" height="6" rx="1.2" fill="#c38a4c"/><rect x="5" y="13" width="22" height="5" rx="2.5" fill="#f5e6cc"/><path d="M11 12.5h16a2 2 0 0 1 2 2v3H11z" fill="#e4a33f"/><rect x="5.5" y="10" width="7" height="4.5" rx="2.2" fill="#fffaf0"/></g>`),
     lamp: svg(`<path d="M2 7c5 6 9 8 14 8s9-2 14-8" fill="none" stroke="#3d2c1f" stroke-width="1.6"/><g ${O}><path d="M7 11.5c-1.5 2.5-1.5 5 .5 6.5 2-1.5 2-4 .5-6.5z" fill="#ffd36e"/><path d="M16 15c-1.6 2.6-1.6 5.3.5 7 2.1-1.7 2.1-4.4.5-7z" fill="#ffc451"/><path d="M25 11.5c-1.5 2.5-1.5 5 .5 6.5 2-1.5 2-4 .5-6.5z" fill="#ffd36e"/></g><circle cx="16.4" cy="19.5" r="7" fill="#ffc451" opacity=".25"/>`),
     garden: svg(`<path d="M16 15v-6" stroke="#3d7a3e" stroke-width="1.8" stroke-linecap="round"/><path d="M16 11c-3.6 0-5.2-2-5.2-4.6 3.1 0 5.2 1.6 5.2 4.6zM16 9.5c0-3.1 2.1-4.9 5.2-4.9 0 2.9-2.1 4.9-5.2 4.9z" fill="#7cc06a" stroke="#3d2c1f" stroke-width="1.2" stroke-linejoin="round"/><g ${O}><path d="M4 15h24l-2 11H6z" fill="#c38a4c"/><path d="M5 15h22v3H5z" fill="#6b4a2f"/></g><path d="M8 21h16" stroke="#8a5a2e" stroke-width="1" opacity=".6"/>`),
     barrel: svg(`<g ${O}><path d="M3 8h26l-6 5H9z" fill="#e8dcc2"/><path d="M9 13h14l-1 14H10z" fill="#5c93b6"/></g><path d="M9.5 17h13M9.8 23h12.4" stroke="#33495a" stroke-width="1.8"/><path d="M16 15.5c1.5 2 2.3 3.3 2.3 4.4a2.3 2.3 0 0 1-4.6 0c0-1.1.8-2.4 2.3-4.4z" fill="#bfe3f4"/>`),
+    table: svg(`<g ${O}><path d="M7 15 24 28m1-13L8 28" fill="none" stroke-width="2.6"/><rect x="3" y="12" width="26" height="5" rx="1.6" fill="#c28650"/><path d="M7 12V8l9-1v5z" fill="#6e9a91"/><path d="M21 7h5v5h-5zm5 .5h1a1.2 1.2 0 0 1 0 2.4h-1" fill="#ead6ad"/></g><path d="M6 13.5h20" stroke="#f0c68d" stroke-width="1.1" stroke-linecap="round"/>`),
+    cabinet: svg(`<g ${O}><rect x="6" y="4" width="20" height="24" rx="2.2" fill="#bf8858"/><rect x="8.5" y="7" width="15" height="7" rx="1" fill="#88a99a"/><rect x="8.5" y="16" width="15" height="9" rx="1" fill="#74958a"/></g><path d="M14 11h4m-4 10h4" stroke="#f8deb0" stroke-width="1.7" stroke-linecap="round"/>`),
+    wardrobe: svg(`<g ${O}><rect x="5" y="4" width="22" height="24" rx="2" fill="#b68154"/><rect x="8" y="7" width="16" height="16.5" rx="0.8" fill="#e0b783"/><path d="M16 7v16.5M11 11h2m6 0h2m-10 3h2m6 0h2"/></g><path d="M13 18v2m6-2v2" stroke="#fff1cb" stroke-width="1.6" stroke-linecap="round"/>`),
+    fridge: svg(`<g ${O}><rect x="7" y="3" width="18" height="25" rx="3" fill="#c9dfd4"/><rect x="10" y="6" width="12" height="17" rx="1.5" fill="#779a9e"/><path d="M12 19v-6l1.5-2v-2h3v2l1.5 2v6z" fill="#bce6ec"/></g><path d="M12 16h6m3-6v4" stroke="#edf7ec" stroke-width="1.2" stroke-linecap="round"/><path d="M14 25h4" stroke="#729082" stroke-width="1.5" stroke-linecap="round"/>`),
+    stove: svg(`<g ${O}><rect x="5" y="18" width="22" height="9" rx="2" fill="#6f8a96"/><path d="M8 17c0-3 2-5 6-5s7 2 7 5zm4-5V9h4v3m5 4 5-3v3l-5 2" fill="#b95b4a"/><path d="M10 8c0-4 8-4 8 0" fill="none"/><circle cx="22.7" cy="22.5" r="1.8" fill="#efbb63"/></g>`),
+    shower: svg(`<g ${O}><path d="M7 24V7h10l4 4" fill="none" stroke-width="2.2"/><path d="M17 14c-1-3 2-5 4-4l4 3-2 3z" fill="#b4c3bc"/><path d="M4.5 25h22l-2 3h-18z" fill="#8facaa"/></g><path d="M19 17.5 17 20m5-1.5-1.5 3m4.5-2.5-1 3" stroke="#71adc1" stroke-width="1.5" stroke-linecap="round"/>`),
+    crossbow: svg(`<g ${O}><path d="M5 9Q16 17 27 9L23 14 16 18 9 14z" fill="#87a5a7"/><path d="M14 12h4v14h-4z" fill="#ce9863"/><path d="M5 9l11 10L27 9" fill="none" stroke-width="1.2"/></g><path d="M16 13V7" stroke="#eed9a9" stroke-width="1.7" stroke-linecap="round"/>`),
 
     garage: svg(`<g ${O}><path d="M3 13 16 5l13 8v14H3z" fill="#8fa0a6"/><rect x="8" y="15" width="16" height="12" fill="#5d6c72"/></g><g stroke="#3d2c1f" stroke-width="1" opacity=".6"><path d="M8 18.5h16M8 22h16"/></g><path d="M19 9.5l4 4m-1-5.5a2.3 2.3 0 1 0 3 3" stroke="#f2973a" stroke-width="2" fill="none" stroke-linecap="round"/>`),
     store: svg(`<g ${O}><rect x="4" y="12" width="24" height="15" fill="#e9dcc0"/><path d="M3 7h26l-1.5 6H4.5z" fill="#3f9b8a"/><rect x="8" y="17" width="9" height="10" fill="#9fd0dd"/><rect x="19" y="17" width="6" height="6" fill="#9fd0dd"/></g><path d="M8.5 7l-1 6m6-6-.5 6m5.5-6 .5 6m5.5-6 1 6" stroke="#f6f0e2" stroke-width="1.6"/>`),
@@ -150,6 +218,7 @@
     stack: svg(`<path d="M16 5 4 11l12 6 12-6zM4 16l12 6 12-6M4 21l12 6 12-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>`),
     lettuce: svg(`<path d="M16 27c-7 0-11-4-11-9 0-3 2-5 4-6-1-4 3-7 7-6 4-1 8 2 7 6 2 1 4 3 4 6 0 5-4 9-11 9z" fill="#8fcf6a" stroke="#3d2c1f" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 26V14m0 4-4-3m4 6 4-3" stroke="#4f8c45" stroke-width="1.5" fill="none" stroke-linecap="round"/>`),
   };
+  ICON.veg = ICON.lettuce;
 
   /* playable survivors (art: assets/hero*, tools/build_hero.py). Cosmetic in the prologue. */
   const HEROES = [
@@ -158,5 +227,5 @@
     { id: 'kid', name: '小满', age: 12, tag: '跟着收音机长大的孩子', bio: '一个人守着车库，<br>等广播里说回家的路。', line: '我、我可以的。' },
   ];
 
-  YW.DATA = { MAT, MAT_ORDER, LOCS, RECIPES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES };
+  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES };
 })();

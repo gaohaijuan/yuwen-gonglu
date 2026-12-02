@@ -1,0 +1,11 @@
+A prop sprite sheet for a cozy post-apocalyptic 2D side-view game: interactive containers the player searches. Every prop is drawn twice side by side: first CLOSED, then OPEN (the open version is empty inside, because loot icons are added by the game). Pure straight-on front view, same scale for all props, each standing upright on its own bottom edge.
+
+Rendering exactly like the attached reference images: cozy storybook 2D cartoon illustration, thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted warm worn colours, a little dust and scratches.
+
+Layout: a wide canvas with the props in a tidy grid, two props (four drawings) per row, every drawing separated by wide empty gaps, no two drawings touching, nothing touching the image edges. Background: one flat pure magenta #FF00FF everywhere. No text, no letters, no numbers, no labels, no logos, no watermark, no UI, no cast shadows, no characters. Do not reference or imitate any existing game. Wide 16:9 image.
+
+The props, in this order (closed, open):
+1. a tall red-painted metal tool cabinet with two doors (#C9463A); open: both doors swung wide showing empty grey shelves inside.
+2. a tall old drinks fridge, cream with a glass door; open: door swung open, cold blue-white light inside, empty wire shelves.
+3. a wooden office desk with one big front drawer; open: the drawer pulled out, empty inside.
+4. a blue-grey steel oil drum (#5C7A8A) with a lid; open: the lid lifted off and leaning against the drum, dark empty inside.

@@ -1,11 +1,9 @@
-/* 余温公路 demo — local save (doc §25.2 本地存档：继续、重新开始).
-   Only the preparation phase is saved: the road segment is a short scripted run, so continuing
-   from a save always returns the player to the moment before departure. */
+/* The preparation and second-morning checkpoints share the original save key. */
 (function () {
   'use strict';
   const YW = window.YW;
   const KEY = 'yuwen.opening.v1';
-  const FIELDS = ['remaining', 'spent', 'inv', 'locs', 'built', 'warmth', 'seen', 'said', 'hero'];
+  const FIELDS = ['remaining', 'spent', 'inv', 'locs', 'built', 'warmth', 'seen', 'said', 'hero', 'life', 'day', 'morning'];
 
   function storage() {
     try { const s = window.localStorage; s.setItem(KEY + '.t', '1'); s.removeItem(KEY + '.t'); return s; } catch (e) { return null; }
@@ -18,6 +16,7 @@
       const s = storage();
       if (!s) return false;
       const data = { v: 1, at: Date.now() };
+      if (st.phase === 'dawn') data.checkpoint = 'dawn';
       for (const k of FIELDS) data[k] = st[k];
       try { s.setItem(KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
     },
@@ -27,6 +26,7 @@
       try {
         const d = JSON.parse(s.getItem(KEY) || 'null');
         if (!d || d.v !== 1 || typeof d.remaining !== 'number' || !d.inv || !d.built || !d.locs) return null;
+        if (d.checkpoint === 'dawn' && (d.day !== 2 || !Number.isFinite(d.morning?.x))) return null;
         return d;
       } catch (e) { return null; }
     },

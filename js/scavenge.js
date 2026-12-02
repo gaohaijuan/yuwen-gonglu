@@ -1,292 +1,553 @@
-/* 余温公路 demo — 搜刮现场: step inside a location and open its containers one by one.
-   Feedback chain per container (game-visual-polish §05):
-     0.00 tap        container squashes (scale 1.08/0.88 → 0.96/1.06 → 1), soft "thunk"
-     0.07 open       door / lid / flap swings with an overshoot, dust puff
-     0.14 pop        loot icons burst out of the opening (outBack, 70 ms stagger, rising pitch)
-     0.65 fly        icons arc into the real inventory chips (0.5 s, 70 ms stagger); each landing
-                     adds its share to the chip, chip bumps, a bright tick that climbs in pitch
-     done            label turns into "✓ 木板 +7"; when every container is open a banner pops
-   Quantities come from DATA.LOCS rounds; DATA.SCAV only says which container holds which item. */
+/* 余温公路 · walk into illustrated rooms, search fixtures, and collect what turns up. */
 (function () {
   'use strict';
   const YW = window.YW;
-  const U = YW.U, D = YW.DATA, I = D.ICON, UI = YW.UI;
-  const { clamp } = U;
-  const sfx = (n, r) => YW.Audio && YW.Audio.sfx(n, r);
+  const D = YW.DATA, I = D.ICON, UI = YW.UI, Art = YW.Art;
+  const { clamp, Ease, lerp } = YW.U;
+  const Scav = (YW.Scav = { open: false, next: null });
+  const assetDir = 'assets/scavenge/';
+  const sfx = (name, rate) => YW.Audio && YW.Audio.sfx(name, rate);
 
-  const Scav = (YW.Scav = { open: false });
+  // Sprites use percentages of the stage: floor x/y and height.
+  // Built-in fixtures use percentages of the illustration for the hit region, hand contact, and floor.
+  const layouts = {
+    garage: [
+      [[30, 75, 31], [54, 77, 14], [77, 76, 12]],
+      [[34, 77, 12], [58, 75, 20], [78, 76, 22]],
+    ],
+    store: [
+      [
+        { area: [19.5, 32.6, 13.7, 6.3], grip: [22.1, 36.6], floor: 64, dir: -1, reach: 0.225 },
+        { area: [38.8, 38, 8, 16], grip: [42.7, 51.8], floor: 66.7, labelSide: 'right' },
+        { area: [59.9, 54.7, 8.1, 8.2], grip: [63.6, 57.2], floor: 67.6 },
+        { area: [90.1, 28.7, 9.2, 34.5], grip: [92.8, 59.3], floor: 67.5 },
+      ],
+      [
+        { area: [20.7, 50.4, 15.2, 16.2], grip: [29.2, 56.2], floor: 69.2 },
+        { area: [33.3, 37.8, 6.1, 8.7], grip: [36.2, 43.3], floor: 69.2 },
+        { area: [43.5, 34.8, 17.8, 11.8], grip: [49.4, 41.3], floor: 69.2 },
+      ],
+    ],
+    gas: [
+      [[38, 77, 20], [68, 75, 31]],
+      [[35, 76, 20], [66, 76, 22]],
+    ],
+    nursery: [
+      [[29, 76, 19], [52, 77, 14], [75, 76, 12]],
+      [[32, 77, 12], [55, 74, 20], [79, 76, 14]],
+    ],
+  };
 
-  function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const roadScenes = {
+    pump: { bg: 'gas', title: '国道服务站 · 油泵区', action: '抽取燃油', doing: '抽取燃油中', prop: 'drum', place: [60, 77, 21], duration: 6, key: '1', interaction: 'pump' },
+    office: { bg: 'duty', title: '国道服务站 · 值班室', action: '翻找工作台', doing: '翻找工作台中', prop: 'drawer', place: [62, 76, 23], duration: 12, key: '2' },
+    shelves: { bg: 'market-shelves', title: '临河超市 · 入口', action: '入口补给架', doing: '从货架取食水', key: '1',
+      place: { area: [38.5, 32.3, 12.9, 12.1], grip: [47.5, 38.1], floor: 60.6 } },
+    supply: { bg: 'market-supply', title: '临河超市 · 后仓', action: '后仓备品架', doing: '从货架取备品', key: '2',
+      place: { area: [48, 31.2, 13.3, 16.2], grip: [51.6, 44.9], floor: 68.6 } },
+    loading: { bg: 'market-loading', title: '临河超市 · 装卸区', action: '搜集燃油和零件', doing: '抽取燃油中', prop: 'drum', place: [65, 75, 22], key: '3', interaction: 'pump' },
+  };
 
-  /* ---------- container art (code drawn, one light from the top-left, soft floor shadow) ---------- */
-  const OL = 'stroke="#3a2f28" stroke-width="2" stroke-linejoin="round"';
-  function grad(id, a, b) { return `<linearGradient id="${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`; }
-  function shade(hex, k) {
-    const c = U.hex(hex);
-    return U.css(k > 0 ? U.mix(c, '#ffffff', k) : U.mix(c, '#1b1512', -k));
+  // Latch and opening coordinates on the sprite sheet, followed by its aspect ratio.
+  const grips = {
+    cabinet: [[0.47, 0.48], [0.42, 0.54], 339 / 400],
+    fridge: [[0.69, 0.49], [0.41, 0.50], 361 / 400],
+    crate: [[0.40, 0.17], [0.40, 0.25], 424 / 300],
+    box: [[0.49, 0.27], [0.43, 0.35], 398 / 288],
+    drawer: [[0.50, 0.43], [0.44, 0.38], 384 / 301],
+    drum: [[0.37, 0.11], [0.38, 0.16], 446 / 338],
+    lumber: [[0.31, 0.48], [0.32, 0.40], 374 / 235],
+    seedcabinet: [[0.22, 0.42], [0.24, 0.67], 356 / 288],
+  };
+
+  function propPoint(button, opened) {
+    const { prop, gripX, gripY, floor, dir } = button.dataset;
+    if (!prop) {
+      const stage = button.parentElement;
+      return {
+        x: stage.clientWidth * Number(gripX) / 100,
+        y: stage.clientHeight * Number(gripY) / 100,
+        floor: stage.clientHeight * Number(floor) / 100,
+        dir: Number(dir),
+      };
+    }
+    const image = button.querySelector(opened ? '.sc-open' : '.sc-closed');
+    const ratio = image.naturalHeight ? image.naturalWidth / image.naturalHeight : grips[prop][2];
+    const width = Math.min(button.clientWidth, button.clientHeight * ratio);
+    const height = width / ratio;
+    const [u, v] = grips[prop][Number(opened)];
+    return {
+      x: button.offsetLeft + width * (u - 0.5),
+      y: button.offsetTop - height * (1 - v),
+      floor: button.offsetTop - height * 0.015,
+      dir: 1,
+    };
   }
-  let gid = 0;
-  function art(type, tint) {
-    const id = 'sc' + gid++;
-    const shadow = '<ellipse cx="60" cy="113" rx="50" ry="6" fill="rgba(20,14,10,0.28)" filter="url(#blur)"/>';
-    const defs = (extra) => `<defs><filter id="blur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>${extra}</defs>`;
-    if (type === 'cabinet') {
-      const t = tint || '#5c7a8a';
-      return `<svg viewBox="0 0 120 120">${defs(grad(id + 'a', shade(t, 0.25), shade(t, -0.15)) + grad(id + 'b', shade(t, 0.12), shade(t, -0.28)))}${shadow}
-        <rect x="14" y="22" width="92" height="90" rx="7" fill="url(#${id}b)" ${OL}/>
-        <g class="inside"><rect x="19" y="28" width="82" height="78" rx="3" fill="#2b2622"/>
-          <path d="M19 54h82M19 80h82" stroke="#4a403a" stroke-width="2.5"/>
-          <rect x="26" y="42" width="12" height="10" rx="2" fill="#6a5d50"/><rect x="74" y="70" width="16" height="8" rx="2" fill="#6a5d50"/></g>
-        <g class="door door-l"><rect x="17" y="26" width="43" height="82" rx="4" fill="url(#${id}a)" ${OL}/>
-          <rect x="23" y="34" width="31" height="6" rx="2" fill="rgba(255,255,255,0.22)"/><rect x="52" y="60" width="4" height="14" rx="2" fill="#e8d9b8" stroke="#3a2f28" stroke-width="1.2"/></g>
-        <g class="door door-r"><rect x="60" y="26" width="43" height="82" rx="4" fill="url(#${id}a)" ${OL}/>
-          <rect x="66" y="34" width="31" height="6" rx="2" fill="rgba(255,255,255,0.22)"/><rect x="64" y="60" width="4" height="14" rx="2" fill="#e8d9b8" stroke="#3a2f28" stroke-width="1.2"/></g>
-        <rect x="10" y="17" width="100" height="9" rx="4" fill="${shade(t, 0.35)}" ${OL}/></svg>`;
+
+  function updateReach(g, actor, stage, scale, t) {
+    const interaction = actor.interaction;
+    if (!interaction) return;
+    const elapsed = Math.max(0, t - interaction.start);
+    if (interaction.phase === 'release') {
+      const amount = interaction.amount * (1 - Ease.outCubic(clamp(elapsed / 0.21, 0, 1)));
+      if (amount > 0) actor.reach.amount = amount;
+      else actor.interaction = actor.reach = null;
+      return;
     }
-    if (type === 'crate') {
-      const t = tint || '#b88452';
-      return `<svg viewBox="0 0 120 120">${defs(grad(id + 'a', shade(t, 0.22), shade(t, -0.2)))}${shadow}
-        <rect x="18" y="46" width="84" height="66" rx="4" fill="#2b2622" ${OL}/>
-        <g class="inside"><circle cx="44" cy="58" r="7" fill="#5a4a3c"/><circle cx="72" cy="60" r="6" fill="#4a3d32"/></g>
-        <rect x="16" y="54" width="88" height="58" rx="4" fill="url(#${id}a)" ${OL}/>
-        <path d="M16 73h88M16 92h88" stroke="${shade(t, -0.35)}" stroke-width="2"/><path d="M20 58l80 50M100 58l-80 50" stroke="${shade(t, -0.3)}" stroke-width="3" opacity=".55"/>
-        <rect x="22" y="58" width="76" height="4" rx="2" fill="rgba(255,255,255,0.25)"/>
-        <g class="lid"><rect x="12" y="42" width="96" height="14" rx="4" fill="${shade(t, 0.12)}" ${OL}/><rect x="18" y="45" width="84" height="3" rx="1.5" fill="rgba(255,255,255,0.3)"/></g></svg>`;
+    const opened = interaction.phase !== 'open';
+    const target = propPoint(interaction.button, opened);
+    const x = (target.x - actor.x * stage.clientWidth / 100) / scale * actor.dir;
+    const y = (target.y - actor.y * stage.clientHeight / 100) / scale;
+    const blend = Ease.outCubic(clamp(elapsed / 0.22, 0, 1));
+    if (interaction.phase === 'take') {
+      const withdraw = Ease.inOutSine(clamp((elapsed - 0.32) / 0.34, 0, 1));
+      actor.reach = { x: x - 3 * withdraw, y: y + 5 * withdraw, amount: blend * (1 - withdraw) };
+      return;
     }
-    if (type === 'lumber') {
-      const t = tint || '#c49058';
-      let planks = '';
-      for (let i = 0; i < 5; i++) {
-        const y = 96 - i * 13, x = 14 + (i % 2) * 6;
-        planks += `<rect x="${x}" y="${y}" width="${86 - (i % 2) * 6}" height="13" rx="3" fill="${shade(t, 0.15 - i * 0.04)}" ${OL}/><circle cx="${x + 10}" cy="${y + 6.5}" r="2.2" fill="${shade(t, -0.35)}"/>`;
+    const pump = interaction.phase === 'pump';
+    const cycle = pump ? (1 - Math.cos(elapsed * 6.4)) * 0.5 : 0;
+    const motion = interaction.phase === 'rummage' ? Math.sin(elapsed * 4.7) * blend : 0;
+    const [fromX, fromY] = interaction.from || [x, y];
+    const handX = lerp(fromX, x + motion * 2.8, blend);
+    const handY = lerp(fromY, y + motion * 1.1 - (pump ? 8 - 4 * cycle : 0), blend);
+    actor.reach = { x: handX, y: handY, amount: interaction.from ? 1 : blend };
+    if (pump) {
+      // The grip and lever share the same point in the actor canvas.
+      g.lineCap = 'round';
+      g.lineWidth = 2.8; g.strokeStyle = '#514339';
+      g.beginPath(); g.moveTo(x, y + 1.2); g.lineTo(x, handY); g.stroke();
+      g.lineWidth = 1.5; g.strokeStyle = '#bdb29b';
+      g.beginPath(); g.moveTo(x - 0.45, y - 0.3); g.lineTo(x - 0.45, handY); g.stroke();
+      g.lineWidth = 2.5; g.strokeStyle = '#4a3829';
+      g.beginPath(); g.moveTo(handX - 4.2, handY); g.lineTo(handX + 4.2, handY); g.stroke();
+    }
+  }
+
+  function html(markup) {
+    const template = document.createElement('template');
+    template.innerHTML = markup.trim();
+    return template.content.firstElementChild;
+  }
+
+  function makeActor(stage) {
+    const canvas = stage.querySelector('canvas');
+    const g = canvas.getContext('2d');
+    const actor = { x: 7, y: 73, dir: 1, state: 'idle', phase: 0, pack: true };
+    // Match the background's cover scale so the character keeps its size relative
+    // to the illustrated doorway and furniture when the viewport gets wider.
+    const fitted = stage.classList.contains('sc-art-stage');
+    const actorScale = () => (fitted ? stage.clientHeight : Math.max(stage.clientHeight, stage.clientWidth * 810 / 1439)) / 175;
+    const density = 5, width = canvas.width / density, height = canvas.height / density;
+    const heel = 8;
+    let frameId, sequence = 0, lastTime = YW.Clock.t, lastScale = 0, lastWidth = 0, lastHeight = 0;
+    const stance = (button, scale) => {
+      const target = propPoint(button, false);
+      const reach = button.dataset.prop ? 0.23 : Number(button.dataset.reach);
+      return [(target.x - target.dir * reach * Art.heroHeight() * scale) / stage.clientWidth * 100,
+        target.floor / stage.clientHeight * 100, target.dir];
+    };
+    const paint = () => {
+      const t = YW.Clock.t;
+      if (actor.state === 'walk') actor.phase += (t - lastTime) * 13;
+      lastTime = t;
+      const scale = actorScale();
+      const w = stage.clientWidth, h = stage.clientHeight;
+      const active = actor.interaction;
+      if (active?.button && (lastWidth !== w || lastHeight !== h)) {
+        [actor.x, actor.y, actor.dir] = stance(active.button, scale);
+        active.from = null;
       }
-      return `<svg viewBox="0 0 120 120">${defs('')}${shadow}<g class="inside">${planks}</g>
-        <g class="tarp"><path d="M10 52 Q60 30 110 50 L108 112 Q60 104 12 112 Z" fill="#5f7d6a" ${OL}/>
-          <path d="M22 60 Q60 46 98 58" stroke="rgba(255,255,255,0.25)" stroke-width="4" fill="none"/>
-          <path d="M60 36 L62 110" stroke="#3a2f28" stroke-width="1.5" opacity=".4"/>
-          <rect x="54" y="40" width="12" height="70" fill="#c9a774" opacity=".9"/></g></svg>`;
-    }
-    if (type === 'box') {
-      const t = tint || '#c9a06a';
-      return `<svg viewBox="0 0 120 120">${defs(grad(id + 'a', shade(t, 0.2), shade(t, -0.18)))}${shadow}
-        <rect x="20" y="52" width="80" height="60" rx="3" fill="#3a2e24" ${OL}/>
-        <g class="flap flap-l"><path d="M20 54 L60 54 L56 42 L24 42 Z" fill="${shade(t, 0.28)}" ${OL}/></g>
-        <g class="flap flap-r"><path d="M60 54 L100 54 L96 42 L64 42 Z" fill="${shade(t, 0.18)}" ${OL}/></g>
-        <rect x="18" y="54" width="84" height="58" rx="3" fill="url(#${id}a)" ${OL}/>
-        <rect x="52" y="54" width="16" height="58" fill="rgba(240,225,190,0.55)"/>
-        <rect x="24" y="60" width="72" height="4" rx="2" fill="rgba(255,255,255,0.25)"/>
-        <path d="M30 96 l8 -8 l8 8" stroke="#6a4a2a" stroke-width="2" fill="none" opacity=".6"/></svg>`;
-    }
-    if (type === 'drawer') {
-      const t = tint || '#9a6b45';
-      return `<svg viewBox="0 0 120 120">${defs(grad(id + 'a', shade(t, 0.22), shade(t, -0.22)))}${shadow}
-        <rect x="12" y="38" width="96" height="74" rx="5" fill="url(#${id}a)" ${OL}/>
-        <rect x="8" y="30" width="104" height="11" rx="4" fill="${shade(t, 0.3)}" ${OL}/>
-        <rect x="22" y="54" width="76" height="26" rx="3" fill="#2b2622"/>
-        <rect x="22" y="86" width="76" height="20" rx="3" fill="${shade(t, 0.05)}" ${OL}/><rect x="54" y="93" width="12" height="4" rx="2" fill="#e8d9b8"/>
-        <g class="drawer"><rect x="20" y="52" width="80" height="30" rx="3" fill="${shade(t, 0.12)}" ${OL}/>
-          <rect x="26" y="56" width="68" height="4" rx="2" fill="rgba(255,255,255,0.25)"/><rect x="52" y="64" width="16" height="6" rx="3" fill="#e8d9b8" stroke="#3a2f28" stroke-width="1.2"/></g></svg>`;
-    }
-    if (type === 'fridge') {
-      return `<svg viewBox="0 0 120 120">${defs(grad(id + 'a', '#f4f1ea', '#cfd6d4'))}${shadow}
-        <rect x="22" y="10" width="76" height="102" rx="7" fill="url(#${id}a)" ${OL}/>
-        <g class="inside"><rect x="28" y="20" width="64" height="76" rx="3" fill="#cfe6ee"/>
-          <path d="M28 46h64M28 72h64" stroke="#9fb9c2" stroke-width="2"/>
-          ${[34, 46, 58, 70, 82].map((x) => `<rect x="${x - 3}" y="27" width="7" height="17" rx="2" fill="#7fbfe0" stroke="#3a6a85" stroke-width="1"/>`).join('')}
-          ${[38, 52, 66, 80].map((x) => `<rect x="${x - 3}" y="53" width="7" height="17" rx="2" fill="#9fd3ec" stroke="#3a6a85" stroke-width="1"/>`).join('')}</g>
-        <g class="door door-r"><rect x="26" y="16" width="68" height="84" rx="4" fill="rgba(190,225,238,0.55)" ${OL}/>
-          <path d="M34 24 L50 24 L36 60 Z" fill="rgba(255,255,255,0.55)"/><rect x="86" y="44" width="4" height="20" rx="2" fill="#8a9a9a"/></g>
-        <rect x="22" y="100" width="76" height="12" rx="3" fill="#3f9b8a" ${OL}/></svg>`;
-    }
-    // drum
-    const t = tint || '#c9463a';
-    return `<svg viewBox="0 0 120 120">${defs(grad(id + 'a', shade(t, 0.25), shade(t, -0.25)))}${shadow}
-      <rect x="28" y="30" width="64" height="82" rx="8" fill="url(#${id}a)" ${OL}/>
-      <path d="M28 54h64M28 86h64" stroke="${shade(t, -0.4)}" stroke-width="4"/>
-      <rect x="34" y="36" width="8" height="70" rx="4" fill="rgba(255,255,255,0.22)"/>
-      <ellipse cx="60" cy="31" rx="32" ry="6" fill="${shade(t, 0.1)}" ${OL}/>
-      <g class="inside"><ellipse cx="72" cy="31" rx="6" ry="2.4" fill="#2b2622"/></g>
-      <g class="cap"><rect x="66" y="22" width="12" height="9" rx="2" fill="#d9d2bd" ${OL}/></g></svg>`;
+      lastWidth = w; lastHeight = h;
+      canvas.style.left = actor.x + '%';
+      canvas.style.setProperty('--sc-floor', actor.y + '%');
+      if (scale !== lastScale) {
+        canvas.style.width = width * scale + 'px';
+        canvas.style.height = height * scale + 'px';
+        canvas.style.setProperty('--sc-heel', heel * scale + 'px');
+        lastScale = scale;
+      }
+      g.setTransform(density, 0, 0, density, canvas.width / 2, canvas.height - heel * density);
+      g.clearRect(-width / 2, heel - height, width, height);
+      updateReach(g, actor, stage, scale, t);
+      Art.drawHero(g, actor, t);
+      frameId = requestAnimationFrame(paint);
+    };
+    paint();
+
+    return {
+      pose(state, bag = actor.bag) {
+        actor.state = state; actor.bag = bag;
+        const amount = actor.reach?.amount || 0;
+        actor.interaction = amount > 0 ? { phase: 'release', start: YW.Clock.t, amount } : null;
+        if (!actor.interaction) actor.reach = null;
+      },
+      async approach(button) {
+        const [x, y, dir] = stance(button, actorScale());
+        await this.walk(x, y);
+        actor.dir = dir;
+      },
+      interact(button, phase) {
+        actor.state = 'interact';
+        const from = actor.reach ? [actor.reach.x, actor.reach.y] : null;
+        actor.interaction = { button, phase, start: YW.Clock.t, from };
+      },
+      async walk(x, y) {
+        const id = ++sequence;
+        const x0 = actor.x, y0 = actor.y;
+        const distance = Math.hypot((x - x0) * stage.clientWidth, (y - y0) * stage.clientHeight) / 100;
+        if (distance < 3) return;
+        actor.dir = x >= x0 ? 1 : -1;
+        actor.state = 'walk';
+        actor.interaction = actor.reach = null;
+        sfx('step');
+        await YW.animate(clamp(distance / (115 * actorScale()), 0.22, 1.18), (e) => {
+          if (id !== sequence) return;
+          actor.x = lerp(x0, x, e);
+          actor.y = lerp(y0, y, e);
+        }, Ease.inOutSine);
+        if (id === sequence) actor.state = 'idle';
+      },
+      stop() { ++sequence; cancelAnimationFrame(frameId); },
+    };
   }
 
-  /* split n units of one item into 1–5 flying icons */
-  function pieces(k, n) {
-    const m = Math.max(1, Math.min(5, n <= 3 ? n : Math.ceil(n / 2)));
-    const base = Math.floor(n / m), extra = n - base * m;
-    return Array.from({ length: m }, (_, i) => ({ k, n: base + (i < extra ? 1 : 0) }));
+  function mountRoom(bg, title, status, mode, spots, footer, fitted = false) {
+    const root = html(`
+      <div class="scav sc-${mode}${fitted ? ' sc-built-in' : ''}" aria-label="${title}">
+        <div class="sc-stage${fitted ? ' sc-art-stage' : ''}">
+          <img class="sc-background" src="${assetDir}${bg}.webp" alt="" draggable="false">
+          <div class="sc-shade"></div>
+          ${spots}
+          <canvas width="560" height="650" aria-hidden="true"></canvas>
+        </div>
+        <div class="sc-hd"><h2>${title}</h2><span class="sc-status" role="status">${status}</span></div>
+        ${footer}
+      </div>`);
+    const effects = html('<div class="sc-effects" aria-hidden="true"></div>');
+    UI.el.flyLayer.appendChild(effects);
+    UI.el.ui.insertBefore(root, UI.el.flyLayer);
+    UI.el.ui.classList.add('scav-active', 'scav-' + mode);
+    const actor = makeActor(root.querySelector('.sc-stage'));
+    actor.walk(16, 76);
+
+    return {
+      root, actor, effects, status: root.querySelector('.sc-status'),
+      close() {
+        actor.stop();
+        effects.remove();
+        root.remove();
+        UI.el.ui.classList.remove('scav-active', 'scav-' + mode);
+      },
+    };
   }
 
-  const toUI = (r) => [(r.left + r.width / 2 - UI.rect.left) / UI.s, (r.top + r.height / 2 - UI.rect.top) / UI.s];
-
-  /* ---------- small DOM particles (few, cheap) ---------- */
-  function puff(x, y, color, n) {
-    for (let i = 0; i < n; i++) {
-      const p = h(`<i class="sc-puff" style="background:${color}"></i>`);
-      UI.el.flyLayer.appendChild(p);
-      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, d = 26 + Math.random() * 30, s = 10 + Math.random() * 12;
-      p.animate([
-        { transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(0.4)`, opacity: 0.75 },
-        { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d}px) translate(-50%,-50%) scale(${s / 10})`, opacity: 0 },
-      ], { duration: 520 + Math.random() * 260, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }).onfinish = () => p.remove();
+  function spotButton(name, prop, place, detail = '') {
+    const label = `<span class="sc-lbl"><b>${name}</b>${detail}</span>`;
+    if (!prop) {
+      const { area: [x, y, w, h], grip: [handX, handY], floor, dir = 1, reach = 0.16, labelSide = '' } = place;
+      const labelPosition = x + w > 97 ? 'edge' : labelSide;
+      return `<button class="sc-cont sc-fixture" type="button" data-grip-x="${handX}" data-grip-y="${handY}"
+        data-floor="${floor}" data-dir="${dir}" data-reach="${reach}" data-label-position="${labelPosition}"
+        style="--sc-x:${x}%;--sc-y:${y}%;--sc-width:${w}%;--sc-height:${h}%">${label}</button>`;
     }
-  }
-  function sparkle(x, y, color) {
-    const ring = h('<i class="sc-ring"></i>');
-    ring.style.borderColor = color || '#ffd58c';
-    UI.el.flyLayer.appendChild(ring);
-    ring.animate([
-      { transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(0.3)`, opacity: 0.95 },
-      { transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(1.6)`, opacity: 0 },
-    ], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }).onfinish = () => ring.remove();
-    for (let i = 0; i < 4; i++) {
-      const st = h('<i class="sc-star"></i>');
-      UI.el.flyLayer.appendChild(st);
-      const a = (i / 4) * Math.PI * 2 + Math.random() * 0.6, d = 18 + Math.random() * 10;
-      st.animate([
-        { transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(0.2) rotate(0deg)`, opacity: 1 },
-        { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d}px) translate(-50%,-50%) scale(1) rotate(90deg)`, opacity: 1, offset: 0.5 },
-        { transform: `translate(${x + Math.cos(a) * d * 1.3}px,${y + Math.sin(a) * d * 1.3}px) translate(-50%,-50%) scale(0) rotate(180deg)`, opacity: 0 },
-      ], { duration: 480, easing: 'ease-out', fill: 'forwards' }).onfinish = () => st.remove();
-    }
+    const [x, y, height] = place;
+    return `
+      <button class="sc-cont" data-prop="${prop}" style="--sc-x:${x}%;--sc-y:${y}%;--sc-height:${height}%">
+        <span class="sc-art">
+          <img class="sc-closed" src="${assetDir}${prop}-closed.webp" alt="" draggable="false">
+          <img class="sc-open" src="${assetDir}${prop}-open.webp" alt="" draggable="false">
+        </span>
+        ${label}
+      </button>`;
   }
 
-  /* rising pitch for quick successive pops (combo), reset after a pause */
   let combo = 0, lastPop = 0;
   function comboRate() {
     const now = performance.now();
     combo = now - lastPop < 1300 ? combo + 1 : 0;
     lastPop = now;
-    return Math.min(2, Math.pow(1.0595, combo)); // one semitone per pop
+    return Math.min(1.8, Math.pow(1.0595, combo));
   }
 
-  /* ---------- main entry ---------- */
-  Scav.run = function (L, roundIdx, loot, onGain) {
-    return new Promise((resolve) => {
-      const def = D.SCAV[L.id];
-      const conts = def.rounds[roundIdx].map((c) => {
-        const items = {};
-        for (const k of c.keys) if (loot[k]) items[k] = loot[k];
-        return Object.assign({}, c, { items, opened: false });
+  const at = (x, y, scale = 1) => `translate(${x}px,${y}px) translate(-50%,-50%) scale(${scale})`;
+
+  function effect(room, markup, frames, duration) {
+    if (!room.root.isConnected) return;
+    const node = html(markup);
+    room.effects.appendChild(node);
+    node.animate(frames, { duration, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
+      .finished.then(() => node.remove(), () => node.remove());
+  }
+
+  function puff(room, x, y) {
+    for (let i = 0; i < 6; i++) {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+      const reach = 19 + Math.random() * 29;
+      effect(room, '<i class="sc-puff"></i>', [
+        { transform: at(x, y, 0.4), opacity: 0.75 },
+        { transform: at(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach, 1.7), opacity: 0 },
+      ], 500 + Math.random() * 230);
+    }
+  }
+
+  function sparkle(room, x, y) {
+    effect(room, '<i class="sc-ring"></i>', [
+      { transform: at(x, y, 0.3), opacity: 0.95 },
+      { transform: at(x, y, 1.6), opacity: 0 },
+    ], 390);
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2 + 0.4;
+      const dx = Math.cos(angle) * 26, dy = Math.sin(angle) * 26;
+      effect(room, '<i class="sc-star"></i>', [
+        { transform: at(x, y, 0.2), opacity: 1 },
+        { transform: at(x + dx * 0.7, y + dy * 0.7), opacity: 1 },
+        { transform: at(x + dx, y + dy, 0), opacity: 0 },
+      ], 390);
+    }
+  }
+
+  function contact(button) {
+    const stage = button.closest('.sc-stage');
+    const p = propPoint(button, true);
+    const r = stage.getBoundingClientRect();
+    return [(r.left - UI.rect.left) / UI.s + p.x, (r.top - UI.rect.top) / UI.s + p.y];
+  }
+
+  function openProp(room, button) {
+    const { prop } = button.dataset;
+    button.classList.add('open');
+    sfx(prop === 'drum' ? 'pop' : 'open', prop === 'drum' ? 0.8 : 1);
+    puff(room, ...contact(button));
+  }
+
+  function splitLoot(loot) {
+    return Object.entries(loot).flatMap(([k, n]) => {
+      const count = Math.min(4, n <= 3 ? n : Math.ceil(n / 2));
+      const base = Math.floor(n / count), extra = n % count;
+      return Array.from({ length: count }, (_, i) => [k, base + (i < extra ? 1 : 0)]);
+    });
+  }
+
+  async function collect(room, button, items, destination, onLand, fast = false, lead = 0) {
+    const [mx, my] = contact(button);
+    await Promise.all(items.map(async ([key, quantity], j) => {
+      await YW.wait(lead + j * (fast ? 0.04 : 0.07));
+      if (!room.root.isConnected) return;
+      const tx = clamp(mx + (j - (items.length - 1) / 2) * 46, 28, UI.w - 30);
+      const ty = Math.max(78, my - 50 - (j % 2) * 17);
+      const quantityLabel = key === 'radio' ? '' : `<i>+${quantity}</i>`;
+      const node = html(`<div class="sc-item">${I[key]}${quantityLabel}</div>`);
+      room.effects.appendChild(node);
+      const pop = node.animate([
+        { transform: at(mx, my, 0.22), opacity: 0 },
+        { transform: at((mx + tx) / 2, ty - 15, 1.2), opacity: 1, offset: 0.65 },
+        { transform: at(tx, ty), opacity: 1 },
+      ], { duration: fast ? 175 : 360, easing: 'cubic-bezier(.34,1.5,.64,1)', fill: 'forwards' });
+      sfx('pop', comboRate());
+      await pop.finished.catch(() => {});
+      await YW.wait(fast ? 0.035 : 0.13);
+      if (!room.root.isConnected) return;
+      const [x1, y1] = UI.center(destination(key));
+      const cx = (tx + x1) / 2, cy = Math.min(ty, y1) - 65;
+      const frames = Array.from({ length: 13 }, (_, i) => {
+        const t = i / 12;
+        const x = (1 - t) ** 2 * tx + 2 * (1 - t) * t * cx + t ** 2 * x1;
+        const y = (1 - t) ** 2 * ty + 2 * (1 - t) * t * cy + t ** 2 * y1;
+        return { transform: at(x, y, 1 - t * 0.35) };
       });
+      const flight = node.animate(frames, { duration: fast ? 190 : 430, easing: 'ease-in-out', fill: 'forwards' });
+      await flight.finished.catch(() => {});
+      node.remove();
+      if (!room.root.isConnected) return;
+      onLand(key, quantity);
+      sfx('tick', comboRate());
+      sparkle(room, x1, y1);
+    }));
+  }
+
+  Scav.run = function (location, round, loot, onGain) {
+    return new Promise((resolve) => {
+      const chosen = D.SCAV[location.id].rounds[round];
+      const places = layouts[location.id][round];
+      const containers = chosen.map((c, i) => ({
+        name: c.name,
+        prop: location.id === 'nursery' && c.keys[0] === 'seed' ? 'seedcabinet' : c.art,
+        place: places[i],
+        items: Object.fromEntries(c.keys.filter((key) => loot[key]).map((key) => [key, loot[key]])),
+        searched: false,
+      }));
+      const bg = round === 1 ? ({ gas: 'duty', store: 'store-stockroom' }[location.id] || location.id) : location.id;
+      const title = location.id === 'store' ? `${location.name} · ${round === 0 ? '卖场' : '后仓'}` : location.name;
+      const fitted = location.id === 'store';
+      const room = mountRoom(bg, title, fitted ? '点选货架或冰柜拿取物资' : '点击现场物件翻找', 'prep',
+        containers.map(({ name, prop, place }) => spotButton(name, prop, place)).join(''),
+        '<div class="sc-banner" role="status"></div>', fitted);
+      const buttons = [...room.root.querySelectorAll('.sc-cont')];
+      let remaining = buttons.length, searching = false;
       Scav.open = true;
       combo = 0;
-      const root = h(`
-        <div class="scav ${def.theme}">
-          <div class="sc-room paper">
-            <div class="sc-hd">${I[L.id]}<b>${L.name}</b><span class="tag">第 ${roundIdx + 1}/2 次</span><span class="hint">点一点，把东西翻出来</span></div>
-            <div class="sc-stage">
-              <div class="sc-wall"></div><div class="sc-lamp"></div><div class="sc-floor"></div>
-              <div class="sc-row">${conts.map((c, i) => `
-                <button class="sc-cont" data-i="${i}" aria-label="翻找${c.name}">
-                  <div class="sc-art">${art(c.art, c.tint)}</div>
-                  <div class="sc-lbl"><b>${c.name}</b><span class="sc-peek">${Object.keys(c.items).map((k) => I[k]).join('')}</span></div>
-                </button>`).join('')}</div>
-              <div class="sc-banner">搜刮完成</div>
-            </div>
-            <div class="sc-ft"><span class="sc-count">还剩 <b>${conts.length}</b> 处</span><button class="btn ghost sm" data-a="all">全部翻找</button></div>
-          </div>
-        </div>`);
-      UI.el.ui.insertBefore(root, UI.el.flyLayer);
-      const contEls = [...root.querySelectorAll('.sc-cont')];
-      const countEl = root.querySelector('.sc-count b');
-      let left = conts.length, flying = 0, closing = false;
 
-      async function openOne(i) {
-        const c = conts[i], el = contEls[i];
-        if (c.opened) return;
-        c.opened = true;
-        left--;
-        countEl.textContent = left;
-        el.classList.add('busy');
-        // 0.00 tap: squash & stretch around the floor contact point
-        el.querySelector('.sc-art').animate([
-          { transform: 'scale(1,1)' }, { transform: 'scale(1.08,0.88)', offset: 0.25 },
-          { transform: 'scale(0.96,1.06)', offset: 0.6 }, { transform: 'scale(1,1)' },
-        ], { duration: 380, easing: 'ease-out' });
+      async function search(i) {
+        if (i < 0 || searching || containers[i].searched) return;
+        searching = true;
+        for (const b of buttons) b.disabled = true;
+        const c = containers[i], button = buttons[i];
+        button.classList.add('busy');
+        room.status.textContent = '前往' + c.name;
         sfx('thunk');
-        await wait(70);
-        // 0.07 open
-        el.classList.add('open');
-        sfx(c.art === 'drum' ? 'pop' : 'open', c.art === 'drum' ? 0.7 : 1);
-        const ar = el.querySelector('.sc-art').getBoundingClientRect();
-        const [mx, my0] = toUI(ar);
-        const my = my0 - (ar.height / UI.s) * 0.12;
-        puff(mx, my, 'rgba(220,206,180,0.9)', 6);
-        await wait(70);
-        // 0.14 pop: icons burst out of the opening and hang for a beat
-        const list = Object.entries(c.items).flatMap(([k, n]) => pieces(k, n));
-        const gap = 54; // icons are 46 px wide: keep them apart
-        const nodes = list.map((p, j) => {
-          const node = h(`<div class="sc-item">${I[p.k]}<i>+${p.n}</i></div>`);
-          UI.el.flyLayer.appendChild(node);
-          const tx = mx + (j - (list.length - 1) / 2) * gap;
-          const ty = my - 40 - (j % 2) * 16 - Math.random() * 6;
-          node._x = tx; node._y = ty;
-          node.animate([
-            { transform: `translate(${mx}px,${my}px) translate(-50%,-50%) scale(0.2) rotate(0deg)`, opacity: 0 },
-            { transform: `translate(${(mx + tx) / 2}px,${ty - 22}px) translate(-50%,-50%) scale(1.22) rotate(${(Math.random() - 0.5) * 24}deg)`, opacity: 1, offset: 0.6 },
-            { transform: `translate(${tx}px,${ty}px) translate(-50%,-50%) scale(1) rotate(0deg)`, opacity: 1 },
-          ], { duration: 420, delay: j * 70, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'forwards' });
-          setTimeout(() => { sfx('pop', comboRate()); if (j === 0) sparkle(tx, ty); }, j * 70 + 180);
-          return { node, p };
-        });
-        await wait(420 + list.length * 70 + 180);
-        // 0.65 fly into the real inventory chips
-        flying++;
-        await Promise.all(nodes.map(({ node, p }, j) => new Promise((res) => {
-          setTimeout(() => {
-            const chip = UI.chips[p.k];
-            const [x1, y1] = UI.center(chip);
-            const x0 = node._x, y0 = node._y;
-            const cx = (x0 + x1) / 2 + (Math.random() - 0.5) * 60, cy = Math.min(y0, y1) - 70 - Math.random() * 40;
-            const frames = [];
-            for (let s = 0; s <= 14; s++) {
-              const t = s / 14;
-              const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
-              const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1;
-              frames.push({ transform: `translate(${x}px,${y}px) translate(-50%,-50%) scale(${1 - t * 0.35})`, offset: t });
-            }
-            node.animate(frames, { duration: 480, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' }).onfinish = () => {
-              node.remove();
-              onGain(p.k, p.n);
-              sfx('tick', comboRate());
-              sparkle(x1, y1, '#fff1c4');
-              res();
-            };
-          }, j * 70);
-        })));
-        flying--;
-        const got = Object.entries(c.items).map(([k, n]) => `${D.MAT[k].name} +${n}`).join('　');
-        el.querySelector('.sc-lbl').innerHTML = `<b>✓ ${c.name}</b><span class="sc-got">${got}</span>`;
-        el.classList.remove('busy');
-        el.classList.add('done');
-        if (left === 0 && flying === 0) finish();
-      }
+        await room.actor.approach(button);
+        room.status.textContent = c.prop ? '翻找' + c.name + '中' : '正在从' + c.name + '取物资';
+        if (c.prop) {
+          room.actor.interact(button, 'open');
+          await YW.wait(0.22);
+          openProp(room, button);
+          room.actor.interact(button, 'rummage');
+        } else {
+          room.actor.interact(button, 'take');
+          await YW.wait(0.21);
+        }
+        await collect(room, button, splitLoot(c.items), UI.lootChip, onGain);
+        room.actor.pose('idle', Math.min(1, (buttons.length - remaining + 1) / buttons.length));
+        button.querySelector('.sc-lbl b').textContent = '✓ ' + c.name;
+        button.classList.remove('busy');
+        button.classList.add('done');
+        c.searched = true;
+        remaining--;
+        if (remaining > 0) {
+          room.status.textContent = `还有 ${remaining} 处可搜刮`;
+          searching = false;
+          buttons.forEach((b, index) => { b.disabled = containers[index].searched; });
+          return;
+        }
 
-      async function finish() {
-        if (closing) return;
-        closing = true;
-        root.querySelector('[data-a="all"]').disabled = true;
-        const b = root.querySelector('.sc-banner');
-        b.classList.add('show');
+        room.status.textContent = '正在离开';
+        const banner = room.root.querySelector('.sc-banner');
+        banner.textContent = '搜刮完成';
+        banner.classList.add('show');
         sfx('harvest');
-        await wait(1000);
-        root.classList.add('out');
-        await wait(280);
-        root.remove();
+        await room.actor.walk(7, 74);
+        room.root.classList.add('out');
+        await YW.wait(0.27);
+        room.close();
         Scav.open = false;
         Scav.next = null;
         resolve();
       }
 
-      contEls.forEach((el, i) => el.addEventListener('click', () => openOne(i)));
-      root.querySelector('[data-a="all"]').addEventListener('click', async (e) => {
-        e.currentTarget.disabled = true;
-        for (let i = 0; i < conts.length; i++) { if (!conts[i].opened) { openOne(i); await wait(360); } }
-      });
-      Scav.next = () => { const i = conts.findIndex((c) => !c.opened); if (i >= 0) openOne(i); };
-      // no auto-focus ring; Enter / Space opens the next container (handled in game.js)
+      buttons.forEach((button, i) => button.addEventListener('click', () => search(i)));
+      Scav.next = () => search(containers.findIndex((c) => !c.searched));
     });
+  };
+
+  let roadRoom = null;
+
+  function showBagItem(room, key, amount) {
+    let badge = room.bagItems.querySelector(`[data-item="${key}"]`);
+    if (badge) amount += Number(badge.dataset.amount);
+    else {
+      badge = html(`<span data-item="${key}">${I[key]}${key === 'radio' ? '' : '<b></b>'}</span>`);
+      room.bagItems.appendChild(badge);
+    }
+    badge.dataset.amount = amount;
+    badge.setAttribute('aria-label', `${D.MAT[key].name} ${amount}`);
+    if (key !== 'radio') badge.querySelector('b').textContent = amount;
+  }
+
+  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onLeave }) {
+    Scav.closeRoad();
+    const config = roadScenes[id];
+    const room = mountRoom(config.bg, config.title, config.prop ? '点选现场开始搜刮' : '点击货架拿取物资', 'road',
+      spotButton(config.action, config.prop, config.place, `<span class="sc-duration">${duration || config.duration} 秒</span>`),
+      `<div class="sc-road-controls">
+        <div class="sc-bag paper">${I.stack}<span>背包</span><small>带回车上才算到手</small><div class="sc-bag-items"></div></div>
+        <div class="sc-road-buttons">
+          <button class="btn ghost sc-return" type="button">返回站外</button>
+          <button class="btn green sc-board" type="button">回车出发</button>
+        </div>
+      </div>`, !config.prop);
+    const button = room.root.querySelector('.sc-cont');
+    const back = room.root.querySelector('.sc-return');
+    const leave = room.root.querySelector('.sc-board');
+    const progress = html('<progress class="sc-progress" max="1" value="0" aria-label="搜刮进度"></progress>');
+    const bag = room.root.querySelector('.sc-bag');
+    const bagItems = room.root.querySelector('.sc-bag-items');
+
+    Object.assign(room, {
+      button, progress, bag, bagItems, back, leave, key: config.key, prop: config.prop, working: false, complete: false,
+      async search() {
+        if (room.working || room.complete || !room.root.isConnected) return;
+        room.working = true;
+        button.disabled = true;
+        button.classList.add('busy');
+        back.textContent = '放弃搜刮';
+        room.status.textContent = '正在靠近';
+        sfx('thunk');
+        await room.actor.approach(button);
+        if (roadRoom !== room) return;
+        room.actor.interact(button, config.prop ? 'open' : 'take');
+        await YW.wait(0.22);
+        if (roadRoom !== room) return;
+        if (config.prop) {
+          openProp(room, button);
+          room.actor.interact(button, config.interaction || 'rummage');
+        }
+        button.querySelector('.sc-lbl b').textContent = config.doing;
+        button.querySelector('.sc-duration').replaceWith(progress);
+        room.status.textContent = '留意尸群倒计时';
+        onSearch();
+      },
+    });
+    button.addEventListener('click', () => room.search());
+    back.addEventListener('click', onAbort);
+    leave.addEventListener('click', onLeave);
+    for (const [key, amount] of Object.entries(carried)) showBagItem(room, key, amount);
+    roadRoom = room;
+    Scav.open = true;
+    combo = 0;
+  };
+
+  Scav.roadProgress = function (p) {
+    if (roadRoom) roadRoom.progress.value = clamp(p, 0, 1);
+  };
+
+  Scav.roadLoot = function (loot) {
+    const room = roadRoom;
+    if (!room || room.complete) return;
+    room.complete = true;
+    if (room.prop) {
+      room.actor.pose('idle', 0.9);
+      if (!room.button.classList.contains('open')) openProp(room, room.button);
+    } else {
+      room.actor.interact(room.button, 'take');
+    }
+    room.button.classList.remove('busy');
+    room.button.classList.add('done');
+    room.button.querySelector('.sc-lbl b').textContent = '已搜刮';
+    room.status.textContent = '物资已放进背包';
+    room.progress.remove();
+    room.back.textContent = '返回站外';
+    collect(room, room.button, Object.entries(loot), () => room.bag, (key, amount) => {
+      showBagItem(room, key, amount);
+    }, true, room.prop ? 0 : 0.16);
+  };
+
+  Scav.closeRoad = function () {
+    if (!roadRoom) return;
+    roadRoom.close();
+    roadRoom = null;
+    Scav.open = false;
+  };
+
+  Scav.handleRoadKey = function (e) {
+    const room = roadRoom;
+    if (!room) return false;
+    if ((e.key === 'Enter' || e.key === ' ') && e.target?.closest?.('button:not(:disabled)')) return true;
+    const key = e.key.toLowerCase();
+    if (key === 'e' || key === 'enter') room.leave.click();
+    else if (key === room.key && room.working && !room.complete) room.back.click();
+    else if (key === ' ' || key === room.key) room.search();
+    else return ['1', '2', '3'].includes(key);
+    e.preventDefault();
+    return true;
   };
 })();

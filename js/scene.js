@@ -363,6 +363,7 @@
     if (wx0 < 760 && wx1 > -760) drawTown(g, env);
     drawHorde(g, env);
     drawBus(g, env);
+    drawLifeShot(g);
     if (S.hero.space === 'world' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, S.hero.y);
     drawParticles(g, false);
 
@@ -562,9 +563,16 @@
       g.fillStyle = gr; g.fillRect(x - 90, y - 90, 180, 180);
     }
     for (const z of H.list) {
-      const zx = H.x + z.dx;
+      const down = H.down?.get(z), shot = S.bus.lifeShot;
+      const isHit = down !== undefined;
+      if (isHit && down !== shot?.at) continue;
+      const age = isHit ? S.t - down - lifeShotDuration(shot) : 0;
+      if (isHit && age >= 0.66) continue;
+      const fall = isHit ? Ease.outCubic(clamp(age / 0.4, 0, 1)) : 0;
       g.save();
-      g.translate(zx, W.GROUND + 6 + z.dy);
+      if (isHit) g.globalAlpha *= 1 - clamp((age - 0.33) / 0.33, 0, 1);
+      g.translate(isHit ? shot.to[0] - 18 * fall : H.x + z.dx, W.GROUND + 6 + z.dy);
+      if (fall) g.rotate(-1.37 * fall);
       Art.drawZombie(g, z, S.t, glow);
       g.restore();
     }
@@ -573,6 +581,25 @@
     const fg = g.createLinearGradient(fx - 300, 0, fx + 220, 0);
     fg.addColorStop(0, css(mix(env.hor, '#8a8f96', 0.5), 0.55)); fg.addColorStop(1, css('#8a8f96', 0));
     g.fillStyle = fg; g.fillRect(fx - 300, W.BASE - 120, 520, 260);
+    g.restore();
+  }
+
+  function lifeShotDuration({ from, to }) {
+    return clamp(Math.hypot(to[0] - from[0], to[1] - from[1]) / 2200, 0.16, 0.34);
+  }
+
+  function drawLifeShot(g) {
+    const shot = S.bus.lifeShot;
+    if (!shot) return;
+    const q = (S.t - shot.at) / lifeShotDuration(shot);
+    if (q < 0 || q > 1) return;
+    const { from, to } = shot;
+    const tail = Math.max(0, q - 0.09);
+    g.save();
+    g.lineCap = 'round';
+    g.strokeStyle = '#ffe1a7'; g.lineWidth = 1.8;
+    g.beginPath(); g.moveTo(lerp(from[0], to[0], tail), lerp(from[1], to[1], tail));
+    g.lineTo(lerp(from[0], to[0], q), lerp(from[1], to[1], q)); g.stroke();
     g.restore();
   }
 
@@ -597,7 +624,7 @@
     Art.drawBusInterior(g, b, S.t, env, (gg) => {
       if (S.hero.space === 'bus' && S.hero.alpha > 0) drawHeroAt(gg, S.hero.x, S.hero.y);
       // interior dust motes
-    });
+    }, S.hero.space === 'bus' && S.hero.alpha > 0 ? Art.bedRestAmount(S.hero) : 0);
     Art.drawBusBody(g, b, S.t, env);
     Art.drawBusRoof(g, b, S.t, env);
     if (S.hero.space === 'roof' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, BUS.roof - 14 + S.hero.y);

@@ -30,6 +30,7 @@
     const dt = Math.min(0.05, realDt);
     YW.Clock.update(dt, realDt);
     if (!YW.Clock.paused) S.update(dt);
+    YW.Cabin.frame(YW.Clock.paused ? 0 : dt);
     S.render();
     UI.frame(dt);
     YW.Audio && YW.Audio.frame(dt);
@@ -65,6 +66,8 @@
       if (b) G.goLocation(b.dataset.loc);
     });
     el.buildBtn.addEventListener('click', () => G.openBuild());
+    el.cabinToggle.addEventListener('click', () => G.enterCabin());
+    el.cabinSheetLink.addEventListener('click', () => G.enterCabin());
     el.goBtn.addEventListener('click', () => G.depart());
     el.sheetClose.addEventListener('click', () => G.closeBuild());
     el.pauseBtn.addEventListener('click', () => G.pause());
@@ -89,6 +92,7 @@
   function boot() {
     UI.init();
     S.init(canvas);
+    YW.Cabin.init();
     resize();
     wireInput();
     G.boot();

@@ -467,7 +467,7 @@
     }
     // sign box
     g.beginPath(); Art.rr(g, -86, -200, 172, 30, 4); g.fillStyle = '#f6eedb'; g.fill(); outline(g, 2);
-    Art.text(g, '街角便利店', 12, -185, 17, '#8a3326', { spacing: 1 });
+    Art.text(g, '街角超市', 12, -185, 17, '#8a3326', { spacing: 1 });
     // basket icon
     g.strokeStyle = '#8a3326'; g.lineWidth = 2; g.lineJoin = 'round';
     g.beginPath(); g.moveTo(-74, -190); g.lineTo(-56, -190); g.lineTo(-59, -179); g.lineTo(-71, -179); g.closePath(); g.stroke();
@@ -698,10 +698,128 @@
     g.beginPath(); g.moveTo(-7, 6); g.lineTo(0, -12); g.lineTo(7, 6); g.closePath(); g.fillStyle = '#e8803a'; g.fill(); outline(g, 1);
     g.restore();
   }
+
+  // The storm crossed the shop's threshold but left part of the loading ramp exposed.
+  function drawRoadMarket(g, st) {
+    const random = U.rng(1206);
+    g.fillStyle = '#515b4e';
+    g.fillRect(-157, 0, 314, 16);
+    g.beginPath(); g.rect(-143, -151, 285, 151);
+    g.fillStyle = Art.vgrad(g, -151, 0, '#d6ceac', '#938e76');
+    g.fill();
+    outline(g);
+    Art.grime(g, -143, -147, 285, 147, random, { n: 280 });
+    g.fillStyle = '#7a6253'; g.fillRect(-149, -155, 298, 9);
+    g.fillStyle = '#a96c54'; g.fillRect(-149, -120, 298, 9);
+    g.fillStyle = '#e0cfac'; g.fillRect(-149, -111, 298, 4);
+    g.beginPath(); Art.rr(g, -130, -143, 165, 25, 3);
+    g.fillStyle = '#576b57'; g.fill(); outline(g, 1.3);
+    Art.text(g, '临河超市', -47, -129, 16, '#f3e4ba', { spacing: 3 });
+    for (const x of [50, 78, 103]) {
+      g.fillStyle = '#766f5f'; g.fillRect(x, -140, 12, 15);
+      g.fillStyle = '#534e45'; g.fillRect(x + 2, -134, 8, 1);
+    }
+
+    // Entrance windows and the gap in the sliding doors.
+    g.beginPath(); g.rect(-133, -99, 150, 99);
+    g.fillStyle = Art.vgrad(g, -99, 0, '#8ea298', '#42595f');
+    g.fill(); outline(g, 2);
+    g.fillStyle = '#586154';
+    for (let y = -74; y < -20; y += 22) g.fillRect(-130, y, 116, 3);
+    if (!(st & 1)) {
+      g.fillStyle = '#bb9c71'; g.fillRect(-120, -65, 14, 12); g.fillRect(-99, -65, 12, 12);
+      g.fillStyle = '#a8c1b2'; g.fillRect(-123, -28, 26, 14);
+    }
+    g.fillStyle = 'rgba(224,234,212,.17)';
+    g.beginPath(); g.moveTo(-123, -98); g.lineTo(-105, -98); g.lineTo(-130, -45); g.lineTo(-130, -64); g.closePath(); g.fill();
+    g.fillStyle = '#636e61';
+    for (const x of [-84, -35, -5]) g.fillRect(x, -99, 3, 98);
+    g.fillStyle = '#353e3a'; g.fillRect(-80, -96, 45, 95);
+    g.fillStyle = 'rgba(221,181,118,.23)'; g.fillRect(-80, -94, 6, 39);
+    g.fillStyle = '#8c856e'; g.fillRect(-135, -3, 156, 5);
+
+    // Personnel door and the separate loading bay.
+    g.beginPath(); g.rect(25, -91, 41, 91);
+    g.fillStyle = st & 2 ? '#2d3938' : '#66766b'; g.fill(); outline(g, 2);
+    g.fillStyle = '#38433c'; g.fillRect(32, -81, 27, 18);
+    g.fillStyle = '#cdad77'; g.fillRect(56, -44, 5, 2);
+    g.beginPath(); g.rect(76, -101, 67, 101);
+    g.fillStyle = '#545e58'; g.fill(); outline(g, 2);
+    g.fillStyle = '#6a6e61';
+    for (let y = -96; y < -33; y += 6) g.fillRect(79, y, 61, 2);
+    g.fillStyle = '#303a38'; g.fillRect(79, -31, 61, 31);
+    if (!(st & 4)) {
+      g.fillStyle = '#98775c'; g.fillRect(103, -25, 15, 23);
+      g.fillStyle = '#b19a68'; g.fillRect(103, -20, 15, 3); g.fillRect(103, -10, 15, 3);
+    }
+    g.fillStyle = '#8b8370'; g.fillRect(75, -2, 70, 7);
+    g.fillStyle = '#e3b982'; g.fillRect(42, -103, 9, 4); g.fillRect(113, -106, 10, 4);
+
+    // The water line cuts across the facade, with small breaks around the ramp.
+    g.fillStyle = 'rgba(93,145,151,.58)';
+    g.beginPath(); g.moveTo(-158, 3); g.quadraticCurveTo(-134, -17, -104, -13);
+    g.quadraticCurveTo(-68, -5, -47, -12); g.quadraticCurveTo(-18, -18, 17, -8);
+    g.quadraticCurveTo(48, -12, 74, -3); g.lineTo(118, 6);
+    g.quadraticCurveTo(92, 20, 36, 18); g.lineTo(-151, 16); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(184,220,214,.41)'; g.lineWidth = 1;
+    for (const [x, y, width] of [[-145, 6, 39], [-112, -8, 28], [-72, 4, 34], [-23, -8, 34], [26, 5, 29], [47, 14, 31]]) {
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + width / 2, y - 2, x + width, y); g.stroke();
+    }
+  }
+
+  function drawCampShed(g, searched, maintenance) {
+    const structure = maintenance ? '#819594' : '#9e8a70';
+    const roof = maintenance ? '#42636a' : '#62594c';
+    g.beginPath(); g.rect(-88, -5, 176, 9);
+    g.fillStyle = '#898679'; g.fill(); outline(g, 1.6);
+    g.beginPath(); g.rect(-78, -108, 156, 106);
+    g.fillStyle = Art.vgrad(g, -108, -2, structure, '#5a594f'); g.fill(); outline(g, 2);
+    g.beginPath(); g.rect(-62, -80, 124, 76);
+    g.fillStyle = Art.vgrad(g, -80, -4, '#364949', '#4d4c40'); g.fill(); outline(g, 1.6);
+    g.beginPath(); g.moveTo(-88, -102); g.lineTo(-69, -126); g.lineTo(68, -126);
+    g.lineTo(89, -102); g.closePath();
+    g.fillStyle = roof; g.fill(); outline(g, 2);
+    for (let x = -68; x < 74; x += 12) {
+      g.beginPath(); g.moveTo(x * 0.84, -124); g.lineTo(x, -104);
+      g.strokeStyle = 'rgba(224, 215, 186, .22)'; g.lineWidth = 1; g.stroke();
+    }
+    Art.fillRR(g, -40, -100, 80, 16, 3, '#dfd0a7');
+    Art.text(g, maintenance ? '公路养护棚' : '营地检修棚', 0, -91, 11, '#4f483a');
+    for (const y of [-55, -36, -9]) {
+      g.fillStyle = '#776651'; g.fillRect(-61, y, 122, 3);
+      g.fillStyle = '#a39376'; g.fillRect(-61, y, 119, 1);
+    }
+    if (!searched) {
+      g.beginPath(); g.ellipse(-37, -42, 10, 5.2, 0.18, 0, TAU);
+      g.strokeStyle = '#bd8960'; g.lineWidth = 3.1; g.stroke();
+      g.beginPath(); g.ellipse(-37, -42, 7.3, 3.6, 0.18, 0, TAU);
+      g.strokeStyle = '#83634c'; g.lineWidth = 1.2; g.stroke();
+      Art.fillRR(g, -16, -52, 26, 15, 2, '#a37156');
+      Art.fillRR(g, -9, -54, 11, 3, 1, '#c29d76');
+      Art.fillRR(g, 24, -69, 23, 13, 2, '#91a49c');
+      Art.fillRR(g, 26, -58, 19, 2, 1, '#5f716c');
+      for (let i = 0; i < 3; i++) {
+        Art.fillRR(g, -5 + (i % 2) * 3, -14 - i * 4, 52, 4, 1, i % 2 ? '#ac8862' : '#bc9870');
+      }
+    }
+    for (const x of [-68, 67]) {
+      g.fillStyle = '#59584d'; g.fillRect(x - 2, -81, 3, 77);
+      g.fillStyle = '#a2a393'; g.fillRect(x - 2, -81, 1, 73);
+    }
+    Art.fillRR(g, -7, -83, 14, 4, 1.5, '#e0bb7d');
+  }
+
   Art.SITES = {
     roadGas: { w: 276, h: 222, draw: drawRoadGas,
       lights: [{ x: -50, y: -170, r: 60, c: '#fff0c4', i: 0.55, flicker: true }],
       spots: { pump: -36, office: 100 } },
+    roadMarket: { w: 300, h: 155, draw: drawRoadMarket,
+      lights: [{ x: -60, y: -78, r: 64, c: '#cbe1cb', i: 0.3 }, { x: 46, y: -100, r: 54, c: '#ebc98c', i: 0.42, flicker: true }],
+      spots: { shelves: -60, supply: 44, loading: 128 } },
+    campRepair: { draw: (g, searched) => drawCampShed(g, searched, false),
+      lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
+    campMaintenance: { draw: (g, searched) => drawCampShed(g, searched, true),
+      lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
   };
   const sCache = {};
   Art.site = function (id, st) {

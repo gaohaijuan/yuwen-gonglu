@@ -14,15 +14,38 @@
     cab: { x: 146, y: -148, w: 102, h: 118 },
     door: 104,               // where the hero climbs in (local x)
     hatch: { x: -270, y: -104, w: 40, h: 72 },
-    slots: { bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246, cargo: 66, idle: -36, driver: 180, hatchRoof: -30 },
+    slots: {
+      bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
+      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22,
+      idle: -36, driver: 177, hatchRoof: -30,
+    },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
-    cabWindow: [158, -126, 62, 40],
+    cabWindow: [158, -126, 62, 49],
+    driverSeat: { y: -54, booster: 7 },
+    bed: { pillowX: -192, pillowY: -46, mattressY: -42, footX: -106 },
     planters: [[-178, 92], [-76, 92]],
     barrel: { x: 58, w: 48 },
   });
 
   const OUT = 'rgba(46,52,52,0.85)';
   function stroke(g, w, c) { g.lineWidth = w || 2; g.strokeStyle = c || OUT; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
+
+  const STORAGE_BOUNDS = (Art.storageBounds = {
+    cabinet: [0, -64, 27, 64],
+    fridge: [27, -65, 26, 65],
+    wardrobe: [-136, -132, 30, 75],
+  });
+  const CABIN_FIXTURES = {
+    crossbow: { bounds: [-222, -94, 61, 42], anchorY: -68, draw: drawCrossbow },
+    shower: { bounds: [-104, -102, 53, 102], anchorY: 0, draw: drawShower },
+    table: { bounds: [-56, -57, 54, 57], anchorY: 0, draw: drawTable },
+    cabinet: { bounds: STORAGE_BOUNDS.cabinet, anchorY: 0, draw: drawCabinet },
+    fridge: { bounds: STORAGE_BOUNDS.fridge, anchorY: 0, draw: drawFridge },
+    wardrobe: { bounds: STORAGE_BOUNDS.wardrobe, anchorY: -94, draw: drawWardrobe },
+    stove: { bounds: [53, -75, 52, 75], anchorY: 0, draw: drawStove },
+    purifier: { bounds: [-49, -141, 55, 94], anchorY: -106, draw: drawPurifier },
+  };
+  const CABIN_FIXTURE_ENTRIES = Object.entries(CABIN_FIXTURES);
 
   function bodyPath(g) { Art.rr(g, BUS.rear, BUS.roof, BUS.front - BUS.rear, BUS.bottom - BUS.roof, [64, 86, 12, 12]); }
   function cabinPath(g) { const c = BUS.cabin; Art.rr(g, c.x, c.y, c.w, c.h, [18, 14, 6, 6]); }
@@ -54,9 +77,16 @@
     S.funnel = spr(-44, -70, 44, 2, 0, 0, drawFunnel);
     S.hatch = spr(0, 0, 36, 90, 0, 0, drawHatch);
     S.engine = spr(0, 0, 38, 90, 0, 0, drawEngine);
-    S.driverSeat = spr(150, -68, 198, 2, 0, 0, drawDriverSeat);
+    S.driverSeat = spr(150, -90, 198, 2, 0, 0, drawDriverSeat);
     S.pothos = spr(-16, -8, 18, 64, 0, 0, drawPothos);
     S.lantern = spr(-9, -1, 9, 30, 0, 0, drawLantern);
+    S.stock = Object.fromEntries(Object.entries(STOCK_ITEMS).map(([id, draw]) =>
+      [id, spr(-9, -16, 9, 2, 0, 0, draw)]));
+    S.fixtures = {};
+    for (const [id, f] of CABIN_FIXTURE_ENTRIES) {
+      const [x, y, w, h] = f.bounds;
+      S.fixtures[id] = spr(x, y, x + w, y + h, BUS.slots[id], f.anchorY, f.draw);
+    }
     return S;
   };
 
@@ -196,6 +226,13 @@
     g.fillStyle = '#8a5a34'; g.fillRect(-222, -60, 124, 4);
   }
 
+  const BED_STYLE = (Art.BED_STYLE = {
+    linen: '#fbf4e6', linenShade: '#e9dcc4',
+    quilt: '#f3e3c3', quiltShade: '#dcc39b',
+    rose: 'rgba(201,141,107,0.55)', blue: 'rgba(120,150,170,0.35)',
+    pillow: '#bccb9b', pillowShade: '#93a777', knob: '#e9d6a8',
+  });
+
   function drawBedBase(g) {
     // headboard
     g.beginPath(); Art.rr(g, -220, -64, 12, 64, [5, 5, 0, 0]); g.fillStyle = P.wood; g.fill(); stroke(g, 1.6);
@@ -204,11 +241,11 @@
     g.beginPath(); Art.rr(g, -212, -30, 106, 30, 3); g.fillStyle = Art.vgrad(g, -30, 0, P.woodHi, P.wood); g.fill(); stroke(g, 1.6);
     for (const dx of [-206, -158]) {
       g.beginPath(); Art.rr(g, dx, -24, 44, 18, 3); g.fillStyle = P.woodLo; g.fill(); stroke(g, 1.2, 'rgba(60,40,25,0.6)');
-      g.fillStyle = '#e9d6a8'; g.beginPath(); g.arc(dx + 22, -15, 2.2, 0, TAU); g.fill();
+      g.fillStyle = BED_STYLE.knob; g.beginPath(); g.arc(dx + 22, -15, 2.2, 0, TAU); g.fill();
     }
   }
   function drawMattress(g) {
-    g.beginPath(); Art.rr(g, -208, -42, 104, 14, 7); g.fillStyle = Art.vgrad(g, -42, -28, '#fbf4e6', '#e9dcc4'); g.fill(); stroke(g, 1.4);
+    g.beginPath(); Art.rr(g, -208, -42, 104, 14, 7); g.fillStyle = Art.vgrad(g, -42, -28, BED_STYLE.linen, BED_STYLE.linenShade); g.fill(); stroke(g, 1.4);
     g.strokeStyle = 'rgba(160,140,110,0.4)'; g.lineWidth = 1; g.setLineDash([2, 3]);
     g.beginPath(); g.moveTo(-202, -35); g.lineTo(-108, -35); g.stroke(); g.setLineDash([]);
   }
@@ -217,11 +254,11 @@
     g.moveTo(-176, -46); g.quadraticCurveTo(-140, -50, -104, -44); g.lineTo(-100, -20);
     g.quadraticCurveTo(-112, -24, -120, -20); g.quadraticCurveTo(-130, -26, -142, -22); g.lineTo(-170, -26); g.quadraticCurveTo(-182, -36, -176, -46);
     g.closePath();
-    g.fillStyle = Art.vgrad(g, -50, -20, '#f3e3c3', '#dcc39b'); g.fill();
+    g.fillStyle = Art.vgrad(g, -50, -20, BED_STYLE.quilt, BED_STYLE.quiltShade); g.fill();
     g.save(); g.clip();
-    g.fillStyle = 'rgba(201,141,107,0.55)';
+    g.fillStyle = BED_STYLE.rose;
     for (let x = -176; x < -96; x += 16) g.fillRect(x, -52, 4, 34);
-    g.fillStyle = 'rgba(120,150,170,0.35)';
+    g.fillStyle = BED_STYLE.blue;
     for (let y = -46; y < -18; y += 10) g.fillRect(-180, y, 84, 2.5);
     g.restore();
     g.beginPath();
@@ -230,7 +267,7 @@
     stroke(g, 1.4);
   }
   function drawPillow(g) {
-    g.beginPath(); g.ellipse(-192, -46, 15, 8, -0.08, 0, TAU); g.fillStyle = Art.vgrad(g, -54, -38, '#bccb9b', '#93a777'); g.fill(); stroke(g, 1.4);
+    g.beginPath(); g.ellipse(-192, -46, 15, 8, -0.08, 0, TAU); g.fillStyle = Art.vgrad(g, -54, -38, BED_STYLE.pillow, BED_STYLE.pillowShade); g.fill(); stroke(g, 1.4);
     g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-200, -49); g.quadraticCurveTo(-192, -52, -184, -49); g.stroke();
   }
   function drawCurtain(g, x, right) {
@@ -261,7 +298,18 @@
     g.beginPath(); g.moveTo(-45, -13); g.lineTo(45, -13); g.stroke();
     for (const x of [-15, 15]) { g.beginPath(); g.moveTo(x, -26); g.lineTo(x, 0); g.stroke(); }
     g.fillStyle = P.woodDk; g.fillRect(-45, -26, 5, 26); g.fillRect(40, -26, 5, 26);
-    g.beginPath(); g.ellipse(0, -26, 42, 4, 0, 0, TAU); g.fillStyle = P.soil; g.fill();
+    g.save();
+    g.beginPath(); g.ellipse(0, -26, 42, 4.4, 0, 0, TAU);
+    g.fillStyle = Art.vgrad(g, -30, -22, '#806146', P.soil);
+    g.fill(); g.clip();
+    const rnd = U.rng(892);
+    for (let i = 0; i < 44; i++) {
+      g.beginPath();
+      g.ellipse(-41 + rnd() * 82, -30 + rnd() * 8, 0.6 + rnd() * 1.8, 0.35 + rnd() * 0.6, 0, 0, TAU);
+      g.fillStyle = i % 3 ? 'rgba(48,34,26,0.48)' : 'rgba(227,167,108,0.34)';
+      g.fill();
+    }
+    g.restore();
   }
   function drawBarrel(g) {
     g.beginPath(); g.moveTo(-22, -44); g.quadraticCurveTo(-27, -22, -22, 0); g.lineTo(22, 0); g.quadraticCurveTo(27, -22, 22, -44); g.closePath();
@@ -297,9 +345,10 @@
     g.strokeStyle = '#2b2b2b'; g.lineWidth = 2; g.beginPath(); g.arc(18, 76, 6, 0, TAU); g.stroke();
   }
   function drawDriverSeat(g) {
-    g.beginPath(); Art.rr(g, 156, -30, 40, 12, 5); g.fillStyle = '#8a4f34'; g.fill(); stroke(g, 1.4);
-    g.beginPath(); Art.rr(g, 152, -66, 14, 44, 6); g.fillStyle = '#9a5a3c'; g.fill(); stroke(g, 1.4);
-    g.fillStyle = '#4a4d4f'; g.fillRect(172, -18, 6, 18);
+    const { y } = BUS.driverSeat;
+    g.fillStyle = '#4a4d4f'; g.fillRect(172, y + 12, 6, -y - 12);
+    g.beginPath(); Art.rr(g, 156, y, 34, 12, 5); g.fillStyle = '#8a4f34'; g.fill(); stroke(g, 1.4);
+    g.beginPath(); Art.rr(g, 152, y - 34, 14, 42, 6); g.fillStyle = '#9a5a3c'; g.fill(); stroke(g, 1.4);
   }
   function drawPothos(g) {
     g.strokeStyle = '#6b5a4a'; g.lineWidth = 1; g.beginPath(); g.moveTo(-8, 0); g.lineTo(0, -6); g.lineTo(8, 0); g.stroke();
@@ -319,7 +368,7 @@
   }
   function drawLantern(g) {
     g.strokeStyle = '#3a3a36'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 6); g.stroke();
-    g.beginPath(); Art.rr(g, -7, 6, 14, 20, 3); g.fillStyle = 'rgba(255,230,170,0.9)'; g.fill(); stroke(g, 1.6, '#3a3a36');
+    g.beginPath(); Art.rr(g, -7, 6, 14, 20, 3); g.fillStyle = '#caa576'; g.fill(); stroke(g, 1.6, '#3a3a36');
     g.fillStyle = '#3a3a36'; g.fillRect(-8, 5, 16, 3); g.fillRect(-8, 25, 16, 3);
   }
 
@@ -328,7 +377,8 @@
     const k = Ease.outBack(clamp(bus.decor.radio, 0, 1));
     if (k <= 0) return;
     g.save();
-    g.translate(62, -58);
+    const furnished = bus.built.cabinet > 0 || bus.built.stove > 0;
+    g.translate(furnished ? 25 : 62, bus.built.cabinet > 0 ? -72 : -58);
     g.scale(k, k);
     // shelf + brackets
     g.beginPath(); g.rect(-34, 0, 68, 5); g.fillStyle = P.woodHi; g.fill(); stroke(g, 1.2);
@@ -425,54 +475,436 @@
     }
   }
 
+  function fixturePanel(g, x, y, w, h, r, light, dark) {
+    g.beginPath(); Art.rr(g, x, y, w, h, r);
+    g.fillStyle = Art.vgrad(g, y, y + h, light, dark);
+    g.fill(); stroke(g, 1.25);
+    g.beginPath(); g.moveTo(x + r + 1, y + 1.6); g.lineTo(x + w - r - 1, y + 1.6);
+    stroke(g, 0.85, 'rgba(255,232,189,0.44)');
+  }
+
+  function fixtureShadow(g, x, w) {
+    g.save(); g.translate(x, -1); g.scale(w, 4);
+    const shadow = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shadow.addColorStop(0, 'rgba(28,23,23,0.5)');
+    shadow.addColorStop(1, 'rgba(28,23,23,0)');
+    g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fillStyle = shadow; g.fill();
+    g.restore();
+  }
+
+  function drawTable(g) {
+    fixtureShadow(g, -29, 25);
+    // Folding stool beside the dining table, placed behind whoever sits down.
+    g.beginPath();
+    g.moveTo(-52, -14); g.lineTo(-54, -1);
+    g.moveTo(-45, -14); g.lineTo(-42, -1);
+    stroke(g, 2.6, '#4d4942');
+    fixturePanel(g, -55, -18, 15, 5, 2, '#b78368', '#775043');
+    g.beginPath();
+    g.moveTo(-39, -33); g.lineTo(-10, -3); g.lineTo(-6, -3);
+    g.moveTo(-8, -33); g.lineTo(-38, -3); g.lineTo(-42, -3);
+    stroke(g, 4, '#443b35');
+    g.beginPath(); g.moveTo(-39, -33); g.lineTo(-10, -3);
+    stroke(g, 1, '#b68864');
+    g.beginPath(); g.arc(-24, -17, 2.1, 0, TAU); g.fillStyle = '#ddbe8f'; g.fill();
+    fixturePanel(g, -41, -36, 38, 7, 2, '#deb077', '#a36c43');
+    fixturePanel(g, -17, -41, 13, 4, 1.4, '#92b6a1', '#557d70');
+    g.beginPath(); g.moveTo(-5, -48); g.quadraticCurveTo(1, -48, -2, -43); g.lineTo(-5, -43);
+    stroke(g, 1.5, '#dcc995');
+    fixturePanel(g, -13, -50, 9, 10, 2.3, '#f2e3b9', '#bdaa84');
+  }
+
+  function drawCabinet(g) {
+    fixtureShadow(g, 13, 13);
+    fixturePanel(g, 0, -62, 27, 62, 2.5, '#ba8d62', '#76523c');
+    fixturePanel(g, 0, -64, 27, 6, 2, '#dac095', '#a87750');
+    fixturePanel(g, 3, -55, 21, 51, 1.5, '#43584b', '#2d3c37');
+  }
+
+  function drawFridge(g) {
+    fixtureShadow(g, 40, 13);
+    fixturePanel(g, 27.5, -64.5, 25, 64.5, 3, '#cfddd0', '#729091');
+    fixturePanel(g, 30.2, -60.5, 19.5, 52.5, 2, '#719a9c', '#46676c');
+    Art.fillRR(g, 34, -5.5, 12, 2.5, 1, '#69827a');
+    Art.fillRR(g, 46, -5.5, 3, 2, 0.8, '#adce93');
+  }
+
+  function drawWardrobe(g) {
+    fixturePanel(g, -135, -131, 28, 73, 3, '#b88a5f', '#815a45');
+    fixturePanel(g, -132, -127, 22, 65.5, 1.6, '#77594a', '#4c443c');
+    Art.fillRR(g, -131.5, -118, 21, 1.6, 0.6, '#cfac88');
+    Art.fillRR(g, -131.5, -78.5, 21, 2, 0.6, '#aa7d53');
+  }
+
+  const wardrobeClothes = [[-125.5, '#aec1ad', '#708c80'], [-117, '#dbae91', '#a87863']];
+
+  function drawWardrobeContents(g, bus, sprites) {
+    const { cargo, lifeActivity, cabinStockOpen } = bus;
+    const open = lifeActivity?.id === 'wardrobe'
+      ? Ease.inOutSine(clamp((lifeActivity.progress - 0.22) / 0.62, 0, 1))
+      : Number(cabinStockOpen === 'wardrobe');
+    if (open > 0.03 && cargo.cloth > 0) {
+      for (let i = 0; i < Math.min(cargo.cloth, wardrobeClothes.length); i++) {
+        const [x, color, shade] = wardrobeClothes[i];
+        g.beginPath(); g.moveTo(x, -119.3); g.bezierCurveTo(x + 2, -119.3, x + 2, -116, x, -115);
+        g.lineTo(x, -113); g.lineTo(x - 4.5, -110); g.lineTo(x + 4.5, -110); g.lineTo(x, -113);
+        stroke(g, 0.8, '#d7c9ad');
+        g.beginPath();
+        g.moveTo(x - 2.5, -112); g.lineTo(x - 5.3, -108); g.lineTo(x - 3.7, -102);
+        g.lineTo(x - 2.3, -104); g.lineTo(x - 2.6, -88); g.lineTo(x + 3.3, -88);
+        g.lineTo(x + 2.9, -104); g.lineTo(x + 4.2, -102); g.lineTo(x + 5.5, -108);
+        g.lineTo(x + 2.6, -112); g.quadraticCurveTo(x, -108, x - 2.5, -112); g.closePath();
+        g.fillStyle = Art.vgrad(g, -112, -88, color, shade); g.fill(); stroke(g, 0.65);
+      }
+      Art.blit(g, sprites.stock.cloth, -121, -63, 0.95, 0.95);
+    }
+    const face = lerp(23, 3.5, open);
+    g.save();
+    g.translate(-132, 0); g.scale(face / 23, 1);
+    fixturePanel(g, 0, -127, 23, 65, 1.5, '#d2aa7a', '#a47650');
+    fixturePanel(g, 2, -123, 19, 46, 1.2, '#bc976e', '#987353');
+    for (const y of [-116, -110, -104, -98, -92, -86]) {
+      Art.fillRR(g, 4, y, 15, 1.15, 0.55, '#80654f');
+    }
+    Art.fillRR(g, 17, -65, 3.4, 8.8, 1.4, '#775844');
+    Art.fillRR(g, 17.5, -65.5, 2.4, 2.5, 0.7, '#efca8f');
+    g.restore();
+  }
+
+  function drawStove(g) {
+    fixtureShadow(g, 78, 26);
+    fixturePanel(g, 56, -44, 44, 44, 2.6, '#7e9c9d', '#47646c');
+    fixturePanel(g, 54, -50, 48, 10, 2.4, '#b4c1b7', '#758985');
+    fixturePanel(g, 61, -30, 34, 24, 2, '#536c71', '#354d56');
+    g.beginPath(); g.moveTo(66, -26); g.lineTo(90, -26);
+    stroke(g, 1.5, '#8aa4a4');
+    for (const x of [64, 71, 89, 96]) {
+      g.beginPath(); g.arc(x, -36, 1.9, 0, TAU); g.fillStyle = '#d7c5a1'; g.fill();
+    }
+    g.beginPath(); g.ellipse(74, -49, 13, 2.8, 0, 0, TAU);
+    g.fillStyle = '#354348'; g.fill();
+    g.beginPath(); g.moveTo(67, -59); g.bezierCurveTo(66, -76, 82, -76, 83, -61);
+    stroke(g, 2.1, '#4f3c37');
+    g.beginPath(); g.moveTo(83, -58); g.lineTo(93, -63); g.lineTo(93, -58); g.lineTo(85, -54);
+    g.fillStyle = '#ae6354'; g.fill(); stroke(g, 1.1);
+    fixturePanel(g, 64, -62, 23, 12, 5, '#cb7f65', '#984b42');
+    Art.fillRR(g, 70, -65, 11, 3, 1.5, '#573b36');
+  }
+
+  function drawPurifier(g) {
+    Art.fillRR(g, -47, -134, 51, 57, 5, 'rgba(35,43,37,0.25)');
+    fixturePanel(g, -48, -139, 51, 6, 2, '#c7ad84', '#8a654a');
+    fixturePanel(g, -48, -88, 52, 7, 2, '#bcaa8b', '#776754');
+    fixturePanel(g, -45, -132, 42, 43, 4, '#a5aea0', '#637973');
+    fixturePanel(g, -40, -127, 12, 26, 3, '#b6a083', '#77634c');
+    fixturePanel(g, -21, -120, 13, 23, 2.5, '#a9c8bb', '#68948d');
+    Art.fillRR(g, -19.5, -107, 10, 8.5, 1.3, '#76b7be');
+    Art.fillRR(g, -19, -107, 9, 1.25, 0.6, '#c4dfd9');
+    g.beginPath(); g.moveTo(-34, -128); g.lineTo(-34, -133); g.quadraticCurveTo(-32, -136, -25, -134);
+    g.lineTo(-13, -134); g.lineTo(-13, -121);
+    stroke(g, 2.3, '#49554d');
+    g.beginPath(); g.moveTo(-34, -131); g.quadraticCurveTo(-33, -134, -29, -134); g.lineTo(-15, -134);
+    stroke(g, 0.8, '#c6ba90');
+    for (const x of [-41, -9]) {
+      g.beginPath(); g.arc(x, -95, 1.6, 0, TAU); g.fillStyle = '#d6c49d'; g.fill();
+    }
+    g.beginPath(); g.arc(-8, -129, 2.1, 0, TAU); g.fillStyle = '#c3db9c'; g.fill();
+    g.fillStyle = '#d8cbb1';
+    g.fillRect(-44, -88, 3, 8);
+    g.fillRect(-2, -88, 3, 8);
+    // A low outlet keeps the filter usable from the cabin floor.
+    g.beginPath(); g.moveTo(-16, -88); g.lineTo(-16, -65);
+    g.quadraticCurveTo(-16, -59, -23, -58); g.lineTo(-25, -53);
+    stroke(g, 2.7, '#4e675f');
+    g.beginPath(); g.moveTo(-16.5, -86); g.lineTo(-16.5, -67);
+    g.quadraticCurveTo(-17, -61, -22, -60);
+    stroke(g, 0.8, '#b4c6ae');
+    fixturePanel(g, -28, -56, 7, 5, 1.4, '#afbb9d', '#6b8074');
+  }
+
+  function drawShower(g) {
+    fixtureShadow(g, -78, 26);
+    fixturePanel(g, -102, -97, 48, 96, 5, '#a8b6b0', '#547775');
+    fixturePanel(g, -99, -92, 41, 83, 2.2, '#8cadad', '#557d80');
+    for (let y = -77; y < -9; y += 16) {
+      g.beginPath(); g.moveTo(-98, y); g.lineTo(-59, y);
+      stroke(g, 0.85, 'rgba(54,96,98,0.52)');
+    }
+    g.beginPath(); g.moveTo(-92, -43); g.lineTo(-92, -79); g.quadraticCurveTo(-92, -86, -83, -82);
+    stroke(g, 2.6, '#d7d4c1');
+    g.beginPath(); g.moveTo(-86, -82); g.lineTo(-79, -79);
+    stroke(g, 3.2, '#d7d4c1');
+    g.beginPath(); g.moveTo(-98, -93); g.lineTo(-57, -93); stroke(g, 2.3, '#cfc9aa');
+    g.beginPath();
+    g.moveTo(-73, -90); g.quadraticCurveTo(-63, -87, -58, -90);
+    g.lineTo(-58, -6); g.quadraticCurveTo(-69, -10, -79, -6);
+    g.quadraticCurveTo(-71, -34, -78, -55); g.closePath();
+    g.fillStyle = Art.vgrad(g, -90, -6, '#cb907f', '#8e575d');
+    g.fill(); stroke(g, 1.05);
+    g.beginPath(); g.moveTo(-64, -88); g.quadraticCurveTo(-68, -48, -63, -8);
+    stroke(g, 2, 'rgba(255,219,189,0.26)');
+    fixturePanel(g, -103, -10, 51, 10, 3, '#b4c3ba', '#7d9491');
+  }
+
+  function drawCrossbow(g) {
+    fixturePanel(g, -212, -71, 41, 10, 2.4, '#aebbb5', '#5b6c6b');
+    fixturePanel(g, -201, -78, 9, 14, 1.8, '#879995', '#4a575b');
+    g.beginPath();
+    g.moveTo(-217, -82); g.lineTo(-184, -82); g.lineTo(-164, -75);
+    g.lineTo(-165, -71); g.lineTo(-182, -74); g.lineTo(-189, -77); g.lineTo(-217, -77);
+    g.closePath();
+    g.fillStyle = Art.vgrad(g, -82, -71, '#ce9b6a', '#78523a');
+    g.fill(); stroke(g, 1.2);
+    g.beginPath(); g.moveTo(-204, -91); g.quadraticCurveTo(-224, -84, -210, -74);
+    stroke(g, 3.2, '#687f7c');
+    g.beginPath(); g.moveTo(-204, -91); g.lineTo(-203, -81); g.lineTo(-210, -74);
+    stroke(g, 0.9, '#e3dac3');
+    g.beginPath(); g.moveTo(-212, -84); g.lineTo(-192, -84);
+    stroke(g, 1.55, '#ded8c8');
+    g.beginPath(); g.moveTo(-195, -62); g.lineTo(-191, -55);
+    stroke(g, 2.2, '#657570');
+    fixturePanel(g, -195, -59, 7, 4, 1.8, '#c1936a', '#805e47');
+  }
+
   /* cargo pile shows what the inventory holds */
-  function drawCargo(g, inv) {
-    const any = inv.wood + inv.scrap + inv.wire + inv.cloth + inv.food + inv.water + inv.seed > 0;
-    if (!any && inv.fuel <= 0) return;
-    const base = BUS.slots.cargo;
-    // crate
-    if (any) {
-      g.beginPath(); Art.rr(g, base - 2, -30, 38, 30, 2); g.fillStyle = P.wood; g.fill(); stroke(g, 1.4);
-      g.strokeStyle = 'rgba(90,55,30,0.55)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(base, -28); g.lineTo(base + 34, -2); g.moveTo(base + 34, -28); g.lineTo(base, -2); g.stroke();
-    }
-    // planks leaning
-    for (let i = 0; i < Math.min(inv.wood, 5); i++) {
-      g.save(); g.translate(base - 10 - i * 4, 0); g.rotate(-0.16);
-      g.beginPath(); g.rect(-3, -58 + i * 2, 6, 58 - i * 2); g.fillStyle = i % 2 ? P.woodHi : P.wood; g.fill(); stroke(g, 1, 'rgba(70,45,25,0.7)');
-      g.restore();
-    }
-    // scrap
-    if (inv.scrap > 0) {
-      g.fillStyle = '#8f9a9f';
-      for (let i = 0; i < Math.min(inv.scrap, 5); i++) { g.beginPath(); g.moveTo(base + 40 + i * 5, 0); g.lineTo(base + 46 + i * 5, -6 - (i % 2) * 3); g.lineTo(base + 52 + i * 5, 0); g.closePath(); g.fill(); }
-    }
-    // food cans on crate
-    for (let i = 0; i < Math.min(inv.food, 6); i++) {
-      const cx = base + 2 + (i % 3) * 11, cy = -30 - Math.floor(i / 3) * 10;
-      g.beginPath(); Art.rr(g, cx, cy - 10, 9, 10, 2); g.fillStyle = '#d9553f'; g.fill(); stroke(g, 1, 'rgba(60,30,20,0.6)');
-      g.fillStyle = '#c4c9cc'; g.fillRect(cx, cy - 10, 9, 2);
-    }
-    // water bottles
-    for (let i = 0; i < Math.min(inv.water, 5); i++) {
-      const bx = base + 40 + i * 7;
-      g.beginPath(); Art.rr(g, bx, -24 - (i % 2) * 2, 6, 16, 2); g.fillStyle = 'rgba(150,205,235,0.95)'; g.fill(); stroke(g, 0.8, 'rgba(40,80,110,0.7)');
-      g.fillStyle = '#3f7fb0'; g.fillRect(bx + 1.5, -27 - (i % 2) * 2, 3, 3);
-    }
-    // wire coil
-    if (inv.wire > 0) { g.strokeStyle = '#d0573a'; g.lineWidth = 2.4; g.beginPath(); g.ellipse(base + 18, -34 - (inv.food > 0 ? 18 : 0), 8, 5, 0, 0, TAU); g.stroke(); }
-    // cloth
-    if (inv.cloth > 0) { g.beginPath(); Art.rr(g, base + 38, -36, 22, 8, 3); g.fillStyle = '#e59a80'; g.fill(); g.beginPath(); Art.rr(g, base + 40, -42, 18, 6, 3); g.fillStyle = '#f3e3c4'; g.fill(); }
-    // seeds
-    if (inv.seed > 0) { g.beginPath(); g.rect(base + 26, -40, 8, 10); g.fillStyle = '#f2e2bd'; g.fill(); stroke(g, 0.8); }
-    // jerrycan by the door
-    if (inv.fuel > 0) {
-      g.beginPath(); Art.rr(g, BUS.door + 6, -22, 16, 22, 2); g.fillStyle = '#d9533f'; g.fill(); stroke(g, 1.2);
-      g.fillStyle = '#2d2d2d'; g.fillRect(BUS.door + 9, -25, 6, 3);
+  // A handful of physical items represent each stack. Exact quantities are shown in the cabin HUD.
+  const STOCK_ITEMS = {
+    water(g) {
+      g.beginPath(); g.moveTo(-1.5, -12.5); g.lineTo(1.5, -12.5);
+      g.quadraticCurveTo(1.6, -10, 3.2, -9); g.lineTo(3.2, -1.5);
+      g.quadraticCurveTo(3, 0, 1.6, 0); g.lineTo(-1.6, 0);
+      g.quadraticCurveTo(-3.2, 0, -3.2, -1.5); g.lineTo(-3.2, -9);
+      g.quadraticCurveTo(-1.6, -10, -1.5, -12.5);
+      g.closePath();
+      g.fillStyle = Art.vgrad(g, -12, 0, '#d7f1f0', '#80b9ca'); g.fill();
+      stroke(g, 0.7, '#496c79');
+      Art.fillRR(g, -2, -14, 4, 2.3, 0.6, '#3c769d');
+      g.fillStyle = '#e2eee6'; g.fillRect(-2.8, -7.3, 5.7, 3.4);
+      g.fillStyle = '#6ba7bb'; g.fillRect(-2.8, -5.5, 5.7, 1);
+      g.fillStyle = 'rgba(251,255,246,.64)'; g.fillRect(-2, -10, 0.7, 6);
+    },
+    food(g) {
+      fixturePanel(g, -3.9, -9, 7.8, 9, 1, '#bc775a', '#905042');
+      Art.fillRR(g, -3.9, -9.7, 7.8, 1.7, 0.6, '#c7c9bc');
+      g.fillStyle = '#e3c998'; g.fillRect(-3.3, -5.9, 6.6, 2.4);
+    },
+    wood(g) {
+      fixturePanel(g, -8, -3.9, 16, 3.9, 0.6, '#d6a775', '#936b49');
+      fixturePanel(g, -6, -7.5, 13, 3.4, 0.55, '#bd8e5b', '#885f3d');
+    },
+    scrap(g) {
+      g.beginPath(); g.moveTo(-5, 0); g.lineTo(-6, -5); g.lineTo(-1, -6.5);
+      g.lineTo(1, -4); g.lineTo(5, -6); g.lineTo(5.5, 0); g.closePath();
+      g.fillStyle = '#82939a'; g.fill(); stroke(g, 0.8, '#495e67');
+      g.fillStyle = '#c0c6bb'; g.fillRect(-4, -3.5, 2.3, 1.2);
+    },
+    wire(g) {
+      g.beginPath(); g.ellipse(0, -3.25, 4.6, 3, 0, 0, TAU);
+      stroke(g, 2.3, '#7b4c3b'); stroke(g, 1, '#c48255');
+      g.beginPath(); g.moveTo(4.2, -3.4); g.quadraticCurveTo(5.5, -2.2, 6, -0.6); stroke(g, 0.8, '#dba37b');
+    },
+    cloth(g) {
+      fixturePanel(g, -5.2, -4, 10.4, 4, 1.2, '#cda68e', '#a37967');
+      fixturePanel(g, -4.4, -7, 9, 3, 1.1, '#e7d5b2', '#a9967d');
+    },
+    seed(g) {
+      fixturePanel(g, -3.5, -9.5, 7, 9.5, 0.8, '#e5cca0', '#c5a270');
+      Art.fillRR(g, -2.1, -6.8, 4.2, 3.3, 0.9, '#7b9b66');
+    },
+    veg(g) {
+      for (const [x, y, c] of [[-3, -3, '#77964c'], [2.6, -3.6, '#729456'], [0, -5.4, '#9eb973']]) {
+        g.beginPath(); g.ellipse(x, y, 3.6, 3.3, -0.5, 0, TAU);
+        g.fillStyle = c; g.fill(); stroke(g, 0.65, '#52754c');
+      }
+    },
+    meal(g) {
+      fixturePanel(g, -6, -5.8, 12, 5.8, 1.3, '#ba9869', '#8e704f');
+      Art.fillRR(g, -6.5, -7.2, 13, 2.8, 0.8, '#e3cda4');
+      g.fillStyle = '#8fa29a'; g.fillRect(-6, -4, 12, 1);
+    },
+    hardware(g) {
+      fixturePanel(g, -4.1, -6.7, 8.2, 6.7, 1, '#d7ae79', '#967247');
+      Art.fillRR(g, -0.9, -5.8, 1.8, 5.3, 0.6, '#f0d1a0');
+      g.fillStyle = '#786149'; g.fillRect(-3.3, -4.5, 1.2, 1.1); g.fillRect(2.1, -4.5, 1.2, 1.1);
+    },
+    cooler(g) {
+      g.beginPath(); g.moveTo(-2.5, -5); g.lineTo(-2.5, -8); g.lineTo(3.5, -8);
+      stroke(g, 1.2, '#bbc1b3');
+      fixturePanel(g, -4.1, -6, 8.2, 6, 1.5, '#7fa8ac', '#466d7b');
+    },
+    plumbing(g) {
+      g.beginPath(); g.ellipse(-0.4, -3.3, 3.1, 2.5, 0, 0, TAU); stroke(g, 2, '#4e6657');
+      stroke(g, 0.85, '#a2b88e');
+      Art.fillRR(g, 1.3, -5.8, 3, 1.8, 0.6, '#d1b38b');
+    },
+  };
+
+  const cabinetRows = [
+    ['wood', 13, -42, 1, 0, 1], ['scrap', 8.5, -25, 1, 0, 0.87], ['wire', 19, -25, 1, 0, 0.87],
+    ['cloth', 7.5, -7, 1, 0, 0.7], ['seed', 15, -7, 1, 0, 0.75], ['food', 21, -7, 1, 0, 0.8],
+  ];
+  const fridgeRows = [
+    ['water', 34, -40, 3, 6, 0.86], ['veg', 35, -22, 2, 8, 0.67], ['meal', 35, -9, 2, 8, 0.63],
+  ];
+  const crateRows = [
+    ['wood', 12, -17, 1, 0, 0.84], ['scrap', 20, -14, 1, 0, 0.65], ['wire', 17, -22, 1, 0, 0.65],
+    ['cloth', 8, -3, 1, 0, 0.65], ['seed', 14, -3, 1, 0, 0.65], ['food', 20, -3, 1, 0, 0.7],
+  ];
+  const pantryRows = [
+    ['water', 32, -4, 3, 5, 0.72], ['veg', 48, -2.8, 1, 0, 0.62], ['meal', 46, -13, 1, 0, 0.78],
+  ];
+  const wardrobeRows = [['cloth', -121, -63, 1, 0, 0.95]];
+  const partRows = YW.DATA.FURNISHING_PARTS.map((key, index) => [key, 5.5 + index * 8, -64, 1, 0, 0.85]);
+  const cratePartRows = partRows.map(([key, x, , cap, spacing, scale]) => [key, x, -23, cap, spacing, scale]);
+
+  Art.cargoSpot = function (bus, key) {
+    if (key === 'fuel') return [BUS.door + 18, -11];
+    if (key === 'rain') return bus.built.barrel
+      ? [BUS.slots.barrel, BUS.roof - 52] : [BUS.door + 6, -11];
+    const stock = YW.DATA.CABIN_STOCK;
+    let rows = bus.built.cabinet ? cabinetRows : crateRows;
+    if (stock.fridge.includes(key)) rows = bus.built.fridge ? fridgeRows : pantryRows;
+    else if (stock.wardrobe.includes(key) && bus.built.wardrobe) rows = wardrobeRows;
+    else if (stock.parts.includes(key)) rows = bus.built.cabinet ? partRows : cratePartRows;
+    const entry = rows.find(([id]) => id === key);
+    return entry ? [entry[1], entry[2] - 5] : null;
+  };
+
+  function renderStock(g, inv, sprites, rows, skip = '') {
+    for (const [key, x, y, cap, spacing, scale] of rows) {
+      if (key === skip) continue;
+      for (let n = 0, count = Math.min(inv[key] || 0, cap); n < count; n++) {
+        Art.blit(g, sprites.stock[key], x + n * spacing, y, scale, scale);
+      }
     }
   }
 
+  function drawStorage(g, bus, sprites) {
+    const { built, cargo } = bus;
+    const groupOpen = bus.cabinStockOpen;
+    const clothInWardrobe = built.wardrobe > 0.95 ? 'cloth' : '';
+    const hasParts = YW.DATA.FURNISHING_PARTS.some((key) => cargo[key] > 0);
+    if (clothInWardrobe) drawWardrobeContents(g, bus, sprites);
+    if (built.cabinet > 0.95) {
+      for (const y of [-42, -25, -7]) Art.fillRR(g, 3.5, y, 20, 2, 0.6, '#99704c');
+      renderStock(g, cargo, sprites, cabinetRows, clothInWardrobe);
+      if (hasParts) renderStock(g, cargo, sprites, partRows);
+      if (groupOpen !== 'cabinet') {
+        fixturePanel(g, 3, -55, 21, 16, 1.4, '#9bb0a0', '#67857b');
+        Art.fillRR(g, 10, -49, 7, 1.4, 0.6, '#e4c99d');
+        // Wired lower panels keep stored items visible in the cutaway.
+        g.fillStyle = 'rgba(92,125,109,0.27)'; g.fillRect(4, -38, 19, 32);
+        for (const x of [5, 13.5, 22.4]) Art.fillRR(g, x, -38, 1.4, 32, 0.5, '#9bb2a3');
+      } else {
+        fixturePanel(g, 0, -54, 4.1, 49, 1, '#a6bbab', '#627f73');
+      }
+    } else if (!built.cabinet && (hasParts || YW.DATA.CABIN_STOCK.cabinet.some((key) => key !== clothInWardrobe && cargo[key] > 0))) {
+      fixturePanel(g, 0, -16, 26, 16, 2, '#ba8e61', '#846145');
+      renderStock(g, cargo, sprites, crateRows, clothInWardrobe);
+      Art.fillRR(g, 0, -2, 26, 2, 0.5, '#75513b');
+      if (hasParts) {
+        fixturePanel(g, 1.5, -23, 24, 5.5, 1.4, '#a19678', '#716650');
+        renderStock(g, cargo, sprites, cratePartRows);
+      }
+    }
+
+    if (built.fridge > 0.95) {
+      for (const y of [-40, -22]) Art.fillRR(g, 31, y, 17.5, 1.65, 0.5, '#9ab6ad');
+      renderStock(g, cargo, sprites, fridgeRows);
+      if (groupOpen === 'fridge') {
+        fixturePanel(g, 49, -61, 3.3, 54, 0.9, '#e2e8d9', '#8eaba8');
+      } else {
+        g.beginPath(); Art.rr(g, 30, -61, 20, 54, 2);
+        g.fillStyle = 'rgba(182,217,211,0.13)'; g.fill(); stroke(g, 1, '#8aa9a7');
+        g.beginPath(); g.moveTo(32, -58); g.lineTo(36.5, -58); g.lineTo(32, -43); g.closePath();
+        g.fillStyle = 'rgba(228,242,226,0.35)'; g.fill();
+        Art.fillRR(g, 47, -39, 1.6, 10, 0.7, '#dce5d9');
+      }
+    } else if (!built.fridge && YW.DATA.CABIN_STOCK.fridge.some(key => cargo[key] > 0)) {
+      fixturePanel(g, 27.5, -8, 25, 8, 1.7, '#a6b4ac', '#6f8780');
+      renderStock(g, cargo, sprites, pantryRows);
+    }
+  }
+
+  function drawFuelCan(g, x, water = false) {
+    fixturePanel(g, x, -18, 11.7, 18, 1.5, water ? '#79a9bc' : '#ca644f', water ? '#466f85' : '#8d483f');
+    g.fillStyle = '#333b3b'; g.fillRect(x + 2, -20.4, 4.4, 2.5);
+    g.beginPath(); g.moveTo(x + 3.2, -13); g.lineTo(x + 9, -7); g.moveTo(x + 9, -13); g.lineTo(x + 3.2, -7);
+    stroke(g, 0.8, 'rgba(46,52,52,0.47)');
+  }
+
+  function drawSteam(g, x, y, t, alpha = 0.75) {
+    for (let i = 0; i < 3; i++) {
+      const age = (t * 0.95 + i / 3) % 1;
+      const px = x + (i - 1) * 4 + Math.sin(age * 9 + i) * 2, py = y - age * 18;
+      g.beginPath();
+      g.moveTo(px - 1, py + 3);
+      g.quadraticCurveTo(px + 3, py, px, py - 4);
+      stroke(g, 1.0 + age, `rgba(238,234,204,${alpha * Math.sin(age * Math.PI)})`);
+    }
+  }
+
+  function drawMeal(g, t, progress) {
+    const x = BUS.slots.table, y = -42;
+    if (progress < 0.9) drawSteam(g, x, y - 3, t, 0.4);
+    g.beginPath(); g.ellipse(x, -35.7, 9, 2.1, 0, 0, TAU);
+    g.fillStyle = 'rgba(52,40,28,0.35)'; g.fill();
+    g.beginPath(); g.moveTo(x - 8, y); g.quadraticCurveTo(x - 7, -35.9, x, -35.6);
+    g.quadraticCurveTo(x + 7, -35.9, x + 8, y);
+    g.fillStyle = Art.vgrad(g, y, -35.6, '#9dbeae', '#568675'); g.fill(); stroke(g, 0.85);
+    g.beginPath(); g.ellipse(x, y, 8, 2.7, 0, 0, TAU);
+    g.fillStyle = progress < 0.86 ? '#d7a86a' : '#adc4b4'; g.fill(); stroke(g, 0.85);
+    if (progress < 0.86) {
+      g.fillStyle = '#778e52'; g.fillRect(x - 2, y - 1, 2, 1.5);
+      g.fillStyle = '#e4cd92'; g.fillRect(x + 2, y, 2, 1);
+    }
+  }
+
+  function drawShowerInUse(g, t, progress) {
+    const closed = Ease.inOutSine(clamp(Math.min(progress / 0.18, (1 - progress) / 0.18), 0, 1));
+    if (closed <= 0) return;
+    const x0 = -58 - 43 * closed, x1 = -57, top = -91, bottom = -9;
+    if (closed > 0.75) {
+      for (let i = 0; i < 12; i++) {
+        const fall = (t * 2.75 + i * 0.129) % 1;
+        const x = -82.7 + (i % 5 - 2) * (0.55 + fall * 2.6);
+        const y = -77 + fall * 66;
+        g.beginPath(); g.moveTo(x, y);
+        g.lineTo(x + (i % 5 - 2) * 0.46, y + 3.7 + (i % 3));
+        stroke(g, 1.15, `rgba(194,232,229,${Math.sin(fall * Math.PI) * 0.78})`);
+      }
+    }
+    g.save();
+    // The foreground curtain keeps the pose in soft silhouette.
+    g.beginPath();
+    g.moveTo(x0, top); g.lineTo(x1, top);
+    g.lineTo(x1 + 1, bottom);
+    g.quadraticCurveTo(x1 - 10, bottom - 3, x1 - 16, bottom);
+    g.quadraticCurveTo(x0 + 5, bottom - 2, x0 - 1, bottom + 1);
+    g.quadraticCurveTo(x0 + 1, -54, x0, top); g.closePath();
+    g.fillStyle = Art.vgrad(g, top, bottom, 'rgba(231,173,155,0.61)', 'rgba(154,97,103,0.82)');
+    g.fill(); stroke(g, 1.15, 'rgba(84,62,59,0.9)');
+    g.clip();
+    for (let i = 0; i < 5; i++) {
+      const x = lerp(x0 + 4, x1 - 4, i / 4);
+      const wave = Math.sin(t * 4.5 + i) * closed;
+      g.beginPath();
+      g.moveTo(x, top + 2); g.bezierCurveTo(x - 1, -69, x + 2 + wave, -28, x + 1, bottom);
+      stroke(g, 1.5, i % 2 ? 'rgba(105,58,72,0.28)' : 'rgba(255,212,179,0.32)');
+    }
+    g.restore();
+    if (closed < 0.82) return;
+    for (let i = 0; i < 5; i++) {
+      const age = (t * 3.6 + i / 5) % 1;
+      const x = -97 + ((i * 11) % 37), y = -6 - Math.sin(age * Math.PI) * 5;
+      g.fillStyle = `rgba(180,219,218,${Math.sin(Math.PI * age) * 0.64})`;
+      g.fillRect(x + age * 3, y, 1.3, 2);
+    }
+    drawSteam(g, -77, -92, t, 0.39);
+  }
+
   /* ---------- main entry points (bus-local coordinates) ---------- */
-  Art.drawBusInterior = function (g, bus, t, env, inside) {
+  Art.drawBusInterior = function (g, bus, t, env, inside, bedOccupied = 0) {
     const s = Art.busSprites();
     g.save();
     g.beginPath(); Art.busOpenings(g); g.clip();
@@ -521,14 +953,40 @@
     if (b.bed < 0.12) { g.fillStyle = 'rgba(240,232,214,0.9)'; g.save(); g.translate(-80, -2); g.rotate(0.2); g.fillRect(-8, -3, 16, 3); g.restore(); }
     g.fillStyle = 'rgba(240,232,214,0.85)'; g.save(); g.translate(14, -2); g.rotate(-0.25); g.fillRect(-6, -2, 12, 2.5); g.restore();
     // bed
-    if (b.bed > 0.15) drawBed(g, s, b.bed);
-    // cargo
-    drawCargo(g, bus.cargo);
+    if (b.bed > 0.15) drawBed(g, s, b.bed, bedOccupied);
+    for (const [id, f] of CABIN_FIXTURE_ENTRIES) {
+      if (!(b[id] > 0)) continue;
+      const p = clamp(Number(b[id]), 0, 1);
+      const a = Math.min(p * 3, 1);
+      const y = f.anchorY - 18 * (1 - Ease.outCubic(p));
+      Art.blit(g, s.fixtures[id], BUS.slots[id], y, 1, 1, 0, a);
+    }
+    const activity = bus.lifeActivity;
+    drawStorage(g, bus, s);
+    if (b.table > 0.95 && activity?.id === 'eat') drawMeal(g, t, activity.progress);
+    if (b.stove > 0.95 && (activity?.id === 'cook' || activity?.id === 'cookVeg')) drawSteam(g, 76, -66, t);
+    if (b.purifier > 0.95 && activity?.id === 'purify') {
+      const a = (t * 4.8) % 1;
+      g.fillStyle = `rgba(146,211,202,${(1 - a) * 0.9})`;
+      g.fillRect(-25, -50 + a * 13, 1.4, 2.2);
+    }
+    // Keep fluid canisters by the door, with rainwater moving to the roof when a barrel is fitted.
+    if (!b.barrel && bus.cargo.rain > 0) drawFuelCan(g, BUS.door, true);
+    if (bus.cargo.fuel > 0) drawFuelCan(g, BUS.door + 12);
     if (bus.decor && bus.decor.radio > 0) drawRadio(g, bus, t);
     // driver seat + controls
     Art.blit(g, s.driverSeat, 0, 0);
+    if (Art.heroId() === 'kid' || !Art.heroRigReady()) {
+      const { y, booster } = BUS.driverSeat;
+      g.beginPath(); Art.rr(g, 163, y - booster, 26, booster + 1, 3);
+      g.fillStyle = P.woodHi; g.fill(); stroke(g, 1.4);
+      g.beginPath(); Art.rr(g, 187, -44, 23, 5, 2);
+      g.fillStyle = '#5b605c'; g.fill(); stroke(g, 1.2);
+      g.fillRect(194, -39, 4, 39);
+    }
     drawDash(g, bus, t);
     if (inside) inside(g);
+    if (b.shower > 0.95 && activity?.id === 'shower') drawShowerInUse(g, t, activity.progress);
     // string lights
     if (b.lamp > 0) drawLights(g, bus, t);
     // ghost preview
@@ -536,7 +994,7 @@
     g.restore();
   };
 
-  function drawBed(g, s, p) {
+  function drawBed(g, s, p, occupied) {
     const k1 = Ease.outBounce(clamp((p - 0.15) / 0.25, 0, 1));
     const k2 = clamp((p - 0.38) / 0.2, 0, 1);
     const k3 = clamp((p - 0.55) / 0.25, 0, 1);
@@ -546,11 +1004,11 @@
       const sq = 1 + Math.sin(k2 * Math.PI) * 0.18;
       Art.blit(g, s.mattress, -156, -28 - 30 * (1 - Ease.outCubic(k2)), sq, 2 - sq);
     }
-    if (k3 > 0) {
+    if (k3 > 0 && occupied < 1) {
       g.save(); g.beginPath(); g.rect(-180, -60, 84 * Ease.outCubic(k3), 50); g.clip();
-      Art.blit(g, s.blanket, -140, -20); g.restore();
+      Art.blit(g, s.blanket, -140, -20, 1, 1, 0, 1 - occupied); g.restore();
     }
-    if (k4 > 0) Art.blit(g, s.pillow, -192, -46, Ease.outBack(k4), Ease.outBack(k4));
+    if (k4 > 0) Art.blit(g, s.pillow, BUS.bed.pillowX, BUS.bed.pillowY, Ease.outBack(k4), Ease.outBack(k4));
   }
 
   function drawEBox(g, fixed, t) {
@@ -566,8 +1024,8 @@
 
   function drawDash(g, bus, t) {
     // steering wheel + column
-    g.strokeStyle = '#3a3c3e'; g.lineWidth = 3; g.beginPath(); g.moveTo(212, -58); g.lineTo(234, -36); g.stroke();
-    g.save(); g.translate(210, -62); g.rotate(-0.5 + (bus.steer || 0));
+    g.strokeStyle = '#3a3c3e'; g.lineWidth = 3; g.beginPath(); g.moveTo(205, -65); g.lineTo(234, -36); g.stroke();
+    g.save(); g.translate(203, -69); g.rotate(-0.5 + (bus.steer || 0));
     g.beginPath(); g.ellipse(0, 0, 5, 15, 0, 0, TAU); g.lineWidth = 3.4; g.strokeStyle = '#2f3133'; g.stroke();
     g.restore();
     // dash
@@ -605,11 +1063,11 @@
       const pop = Ease.outBack(clamp((p - bb.at) * 8, 0, 1));
       const sw = Math.sin(t * 2 + i) * 0.8 * (0.3 + bus.speed * 0.004);
       const [x, y] = bb.pos;
-      const lit = clamp(on * 1.4 - i * 0.03, 0, 1) * (bus.flicker ? bus.flicker(i) : 1);
+      const lit = on * (0.68 - i * 0.012) * (bus.flicker ? bus.flicker(i) : 1);
       g.save(); g.translate(x + sw, y + 2); g.scale(pop, pop);
       g.fillStyle = '#3a3a36'; g.fillRect(-1.6, 0, 3.2, 3);
       g.beginPath(); g.ellipse(0, 7, 3.6, 4.8, 0, 0, TAU);
-      g.fillStyle = lit > 0.05 ? css(mix('#d9cdb3', P.bulbHot, lit)) : '#d9cdb3';
+      g.fillStyle = css(mix('#b8a78b', '#efbd78', clamp(lit, 0, 1)));
       g.fill();
       g.lineWidth = 0.8; g.strokeStyle = 'rgba(80,60,30,0.6)'; g.stroke();
       g.restore();
@@ -626,6 +1084,7 @@
     if (id === 'bed') { Art.rr(g, -214, -64, 112, 64, 6); }
     else if (id === 'lamp') { g.moveTo(-214, -136); g.quadraticCurveTo(-162, -112, -110, -136); g.quadraticCurveTo(-58, -112, -6, -136); g.quadraticCurveTo(46, -112, 98, -136); }
     else if (id === 'engine') { Art.rr(g, -268, -108, 36, 80, 6); }
+    else if (CABIN_FIXTURES[id]) { Art.rr(g, ...CABIN_FIXTURES[id].bounds, 5); }
     if (id === 'lamp') g.stroke(); else { g.fill(); g.stroke(); }
     g.restore();
   }
@@ -706,19 +1165,26 @@
         const drop = (1 - Ease.outBounce(kk)) * -70;
         Art.blit(g, s.planter, x + w / 2, roofY + drop, 1, 1, 0, Math.min(1, kk * 4));
       });
-      if (b.garden > 0.5) {
-        const sprout = clamp((b.garden - 0.5) / 0.5, 0, 1);
-        const growth = Math.max(bus.plants.growth, 0.16 * Ease.outBack(sprout));
+      if (b.garden > 0.5 && (bus.plants.planted ?? bus.plants.growth > 0)) {
+        const { growth, thirsty, wet } = bus.plants;
         BUS.planters.forEach(([x], i) => {
+          g.save(); g.translate(0, roofY - 26);
           for (let j = 0; j < 3; j++) {
             const px = x + 18 + j * 28;
-            g.save(); g.translate(0, roofY - 26);
-            drawPlant(g, px, growth * (0.85 + ((i * 3 + j) % 3) * 0.08), 20 + i * 3 + j, t, bus.plants.wet, 0.5 + bus.speed * 0.006);
-            g.restore();
+            const index = i * 3 + j;
+            const plantGrowth = growth * (0.85 + (index % 3) * 0.08);
+            if (plantGrowth < 0.075) {
+              g.beginPath(); g.ellipse(px, -1, 3.1, 1.5, -0.32 + j * 0.2, 0, TAU);
+              g.fillStyle = '#c69b69'; g.fill();
+              g.beginPath(); g.ellipse(px - 0.45, -1.5, 1.35, 0.38, -0.32, 0, TAU);
+              g.fillStyle = '#e0bb83'; g.fill();
+            } else {
+              drawPlant(g, px, plantGrowth, 20 + index, t, wet, 0.5 + bus.speed * 0.006);
+            }
           }
+          g.restore();
         });
-        if (bus.plants.thirsty && bus.plants.growth < 1) {
-          // little dry indicator
+        if (thirsty && growth >= 0.075 && growth < 1) {
           g.fillStyle = 'rgba(160,120,80,0.6)';
           g.beginPath(); g.ellipse(-130, roofY - 26, 30, 2.5, 0, 0, TAU); g.ellipse(-30, roofY - 26, 30, 2.5, 0, 0, TAU); g.fill();
         }
@@ -757,10 +1223,10 @@
     const L = [];
     const on = bus.lampOn;
     if (on > 0.01) {
-      L.push({ x: -50, y: -70, r: 210, c: '#ffbf73', i: 0.95 * on, interior: true });
-      L.push({ x: -170, y: -60, r: 120, c: '#ffcf8a', i: 0.6 * on, interior: true });
-      for (const [x, y] of Art.bulbPositions()) L.push({ x, y: y + 9, r: 16, c: '#ffe2a6', i: 0.9 * on, bulb: true });
-      if (bus.built.lamp > 0.85) L.push({ x: -208, y: -96, r: 40, c: '#ffd58c', i: 0.8 * on, bulb: true });
+      L.push({ x: -50, y: -70, r: 185, c: '#f2bd82', i: 0.52 * on, interior: true });
+      L.push({ x: -170, y: -72, r: 96, c: '#efbd82', i: 0.24 * on, interior: true });
+      for (const [x, y] of Art.bulbPositions()) L.push({ x, y: y + 9, r: 12, c: '#efc58c', i: 0.37 * on, bulb: true });
+      if (bus.built.lamp > 0.85) L.push({ x: -208, y: -96, r: 27, c: '#edbe83', i: 0.36 * on, bulb: true });
     }
     if (bus.head > 0.01) L.push({ x: 262, y: 4, r: 26, c: '#fff4d0', i: bus.head, cone: true });
     if (bus.running) L.push({ x: -270, y: 5, r: 18, c: '#ff6a4a', i: 0.6 });

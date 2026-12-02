@@ -9,6 +9,17 @@
   let root, frame;
   const el = {};
   const anchored = new Set();
+  const compactStock = new Set(['veg', 'meal', ...D.FURNISHING_PARTS]);
+  const campStations = [
+    { id: 'garden', name: '车顶菜园' },
+    { id: 'barrel', name: '雨水桶' },
+    { id: 'purifier', name: '净水器' },
+    { id: 'stove', name: '灶台' },
+  ].map((station) => ({ ...station, cost: D.RECIPES.find((recipe) => recipe.id === station.id).cost }));
+  let campButtons;
+  let buildGroup = 'vehicle';
+  let sheetGroup;
+  let plantIcon;
 
   function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
   const fmtTime = (m) => `${Math.floor(m / 60)}:${String(Math.max(0, Math.round(m % 60))).padStart(2, '0')}`;
@@ -57,6 +68,26 @@
         <div class="track"><span class="mark" id="chaseMark" style="left:70%"></span></div>
         <span class="bico">${I.bus}</span>
       </div>
+      <button class="night-btn paper fx gone" id="nightBtn" aria-label="熄灯过夜">
+        ${I.lamp}<span><strong>熄灯过夜</strong><small id="nightStock"></small></span>
+      </button>
+      <section class="morning-departure fx gone" id="morningDeparture" aria-label="第二天行程">
+        <button class="day-go paper" id="dayGoBtn" aria-label="第二天出发" aria-describedby="dayGoStock">
+          ${I.wheel}<span><strong>第二天出发</strong><small id="dayGoStock" aria-live="polite"></small></span>
+        </button>
+      </section>
+      <section class="camp-production paper fx gone" id="campProduction" aria-labelledby="campProductionTitle">
+        <div class="camp-heading">
+          <h2 id="campProductionTitle">营地生活</h2>
+          <button id="campSupplyBtn" type="button">${I.wrench}<span>搜检修棚</span></button>
+        </div>
+        <div class="camp-stations">${campStations.map(({ id, name }) => `
+          <button data-camp-station="${id}" type="button">
+            ${I[id]}<span><b>${name}</b><small></small></span>
+          </button>`).join('')}
+        </div>
+      </section>
+      <button class="cabin-toggle paper fx gone" id="cabinToggle" aria-label="查看车厢生活" title="进入车厢（V）">${I.house}<span>进车厢</span></button>
       <button class="pause-btn paper fx gone" id="pauseBtn" aria-label="暂停">${I.pause}</button>
       <div class="toasts" id="toasts"></div>
       <div id="anchors"></div>
@@ -81,7 +112,12 @@
         <div class="head">
           <svg class="h" viewBox="0 0 32 32">${I.hammer.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
           <h3>建造</h3>
-          <span class="sub" id="sheetSub">建造会消耗材料与准备时间。床和灯是可选的，但它们会让这里像个家。</span>
+          <div class="sheet-tabs" role="group" aria-label="建造类别">
+            <button class="sheet-tab" data-group="vehicle" aria-pressed="true">车辆整备</button>
+            <button class="sheet-tab" data-group="cabin" aria-pressed="false">车内布置</button>
+          </div>
+          <span class="sub" id="sheetSub">消耗材料和准备时间</span>
+          <button class="cabin-sheet-link" id="cabinSheetLink">车厢生活</button>
           <button class="close" id="sheetClose" aria-label="关闭">${I.close}</button>
         </div>
         <div class="cards" id="cards"></div>
@@ -91,11 +127,23 @@
       <div class="rotate" id="rotate"><div>${I.rotate}<p>横过手机，体验会更好。</p><button class="btn ghost" id="rotateGo">继续竖屏</button></div></div>
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
-      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'pauseBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
-      'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
+      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'cabinToggle', 'pauseBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
+      'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'cabinSheetLink', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
     UI.el = el;
+    el.nightBtn.addEventListener('click', () => YW.Game.endNight());
+    el.dayGoBtn.addEventListener('click', () => YW.Game.departDayTwo());
+    el.campSupplyBtn.addEventListener('click', () => YW.Game.searchCampSupply());
+    campButtons = campStations.map(({ id, cost }) => {
+      const button = el.campProduction.querySelector(`[data-camp-station="${id}"]`);
+      button.addEventListener('click', () => YW.Game.openCampStation(id));
+      return { id, cost, button, status: button.querySelector('small') };
+    });
+    el.sheet.querySelector('.sheet-tabs').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-group]');
+      if (button) YW.Game.selectBuildGroup(button.dataset.group);
+    });
     el.ui = root;
     // goals panel: collapsed pill by default; tap toggles, completed goals peek it open for a moment
     el.goals.insertAdjacentHTML('beforeend', '<span class="toggle" id="goalsToggle">展开 ▾</span>');
@@ -108,7 +156,7 @@
       </button>`).join('');
     // inventory
     const keys = D.MAT_ORDER.concat(['rain']);
-    el.inv.innerHTML = keys.map((k) => `<div class="chip zero${k === 'rain' ? ' rain' : ''}" data-k="${k}"${k === 'rain' ? ' hidden' : ''}>${I[k]}<b>0</b><small>${D.MAT[k].name}</small></div>`).join('');
+    el.inv.innerHTML = keys.map((k) => `<div class="chip zero${k === 'rain' ? ' rain' : ''}${compactStock.has(k) ? ' extra' : ''}" data-k="${k}"${k === 'rain' || compactStock.has(k) ? ' hidden' : ''}>${I[k]}<b>0</b><small>${D.MAT[k].name}</small></div>`).join('');
     UI.chips = {};
     el.inv.querySelectorAll('.chip').forEach((c) => (UI.chips[c.dataset.k] = c));
     // ticker
@@ -226,13 +274,18 @@
         if (opts.spend && opts.spend[k]) { c.classList.remove('spend'); void c.offsetWidth; c.classList.add('spend'); }
       }
       c.classList.toggle('zero', v <= 0);
+      if (compactStock.has(k)) c.hidden = v <= 0;
       c.classList.toggle('need', !!(opts.need && opts.need[k]));
     }
   };
   UI.bumpChip = function (k, value) {
     const c = UI.chips[k];
     if (!c) return;
-    if (value !== undefined) { c.querySelector('b').textContent = value; c.classList.toggle('zero', value <= 0); }
+    if (value !== undefined) {
+      c.querySelector('b').textContent = value;
+      c.classList.toggle('zero', value <= 0);
+      if (compactStock.has(k)) c.hidden = value <= 0;
+    }
     c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
   };
 
@@ -265,15 +318,22 @@
   };
 
   /* ---------- fly loot from world to chip ---------- */
-  UI.fly = function (wx, wy, k, n, delay) {
+  UI.lootChip = function (key) {
+    const chip = UI.chips[key];
+    if (compactStock.has(key)) chip.hidden = false;
+    return chip;
+  };
+  UI.fly = function (wx, wy, k, n, delay, destination) {
     return new Promise((resolve) => {
       setTimeout(() => {
-        const chip = UI.chips[k];
+        if (!UI.chips[k] || el.inv.classList.contains('gone') || document.body.classList.contains('in-cabin')) { resolve(); return; }
+        const chip = UI.lootChip(k);
         const [x0, y0] = UI.worldToUI(wx, wy);
-        const [x1, y1] = UI.center(chip);
+        const [x1, y1] = destination ? UI.worldToUI(...destination) : UI.center(chip);
         const f = h(`<div class="fly">${I[k]}<i>+${n}</i></div>`);
         el.flyLayer.appendChild(f);
-        const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 80, my = Math.min(y0, y1) - 120 - Math.random() * 60;
+        const arc = destination ? 46 : 120 + Math.random() * 60;
+        const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 80, my = Math.min(y0, y1) - arc;
         const frames = [];
         for (let i = 0; i <= 16; i++) {
           const t = i / 16;
@@ -372,9 +432,10 @@
     setTimeout(() => unanchor(a), D2 + 50);
   };
 
-  UI.caption = function (text, sub, dur) {
+  UI.caption = function (text, sub, dur, position) {
     clearTimeout(UI._capT);
     el.caption.innerHTML = `${text}${sub ? `<small>${sub}</small>` : ''}`;
+    el.caption.classList.toggle('above-bus', position === 'above-bus');
     el.caption.classList.remove('hide');
     if (dur) UI._capT = setTimeout(() => el.caption.classList.add('hide'), dur * 1000);
   };
@@ -414,38 +475,63 @@
   UI.locCardOpen = () => !!UI._loc;
 
   /* ---------- build sheet ---------- */
+  UI.selectBuildGroup = function (group) {
+    buildGroup = group;
+    el.sheet.querySelectorAll('[data-group]').forEach((button) => {
+      button.setAttribute('aria-pressed', button.dataset.group === group);
+    });
+  };
   UI.renderSheet = function (st, handlers) {
-    el.cards.innerHTML = D.RECIPES.map((R) => {
+    const scroll = sheetGroup === buildGroup ? el.cards.scrollLeft : 0;
+    const focused = document.activeElement.closest('#cards button')?.dataset.id;
+    sheetGroup = buildGroup;
+    const atCamp = st.phase === 'camp' || st.phase === 'dawn';
+    el.sheetSub.textContent = atCamp ? '使用车上库存安装' : '消耗材料和准备时间';
+    const cabin = (R) => R.category === 'cabin' || R.id === 'bed' || R.id === 'lamp';
+    el.cards.innerHTML = D.RECIPES.filter((R) => cabin(R) === (buildGroup === 'cabin')).map((R) => {
       const done = st.built[R.id];
       const mats = Object.entries(R.cost).map(([k, v]) => {
         const have = st.inv[k] || 0;
         return `<span class="${have >= v ? 'ok' : 'lack'}" title="${D.MAT[k].name}">${I[k]}<em>${D.MAT[k].name}</em><b>${have}/${v}</b></span>`;
       }).join('');
       const lack = Object.entries(R.cost).filter(([k, v]) => (st.inv[k] || 0) < v).map(([k]) => D.MAT[k].name);
-      const timeShort = !done && st.remaining < R.t;
+      const timeShort = !atCamp && st.remaining < R.t;
       const why = done ? '' : lack.length ? `缺少${lack.join('、')}` : timeShort ? '准备时间不够了' : '';
-      const can = !done && !lack.length && !timeShort && !st.busy;
+      const can = !done && !lack.length && !timeShort && !st.busy && !(atCamp && R.required);
       return `
         <div class="rc ${done ? 'done' : ''}" data-id="${R.id}">
           <div class="top"><div class="art">${I[R.id]}</div><div class="name">${R.name}</div></div>
           ${done ? `<div class="eff">${R.eff}</div>` : `<div class="mats">${mats}</div>`}
-          <div class="meta"><span>${I.timer}${R.t} 分钟</span>${R.required ? '<span class="req">出发必需</span>' : `<span class="w">${I.house}+${R.warmth}</span>`}</div>
-          <div class="why">${why}</div>
-          <button class="btn primary" data-id="${R.id}" ${can ? '' : 'disabled'}>${done ? '✓ 已完成' : '建造'}</button>
+          <div class="meta"><span>${atCamp ? '营地安装' : `${I.timer}${R.t} 分钟`}</span>${R.required ? '<span class="req">出发必需</span>' : R.warmth ? `<span class="w">${I.house}+${R.warmth}</span>` : ''}</div>
+          <div class="why" title="${why}">${why}</div>
+          <div class="recipe-buttons">
+            ${done ? '' : `<button class="btn ghost" data-source="${R.id}" ${st.busy ? 'disabled' : ''}>找材料</button>`}
+            <button class="btn primary" data-id="${R.id}" ${can ? '' : 'disabled'}>${done ? '✓ 已完成' : '建造'}</button>
+          </div>
         </div>`;
     }).join('');
     el.cards.querySelectorAll('.rc').forEach((c) => {
       const id = c.dataset.id;
-      const btn = c.querySelector('button');
+      const btn = c.querySelector('button[data-id]');
+      const source = c.querySelector('button[data-source]');
       c.addEventListener('pointerenter', () => handlers.focus(id));
       c.addEventListener('pointerleave', () => handlers.focus(null));
       btn.addEventListener('focus', () => handlers.focus(id));
       btn.addEventListener('click', () => handlers.build(id));
-      c.addEventListener('click', (e) => { if (e.target === btn) return; handlers.focus(id, true); });
+      source?.addEventListener('click', () => {
+        handlers.focus(id, true);
+        handlers.source(id);
+      });
+      c.addEventListener('click', (e) => { if (!e.target.closest('button')) handlers.focus(id, true); });
     });
+    el.cards.scrollLeft = scroll;
+    if (focused) el.cards.querySelector(`button[data-id="${focused}"]:not(:disabled)`)?.focus({ preventScroll: true });
   };
   UI.focusCard = function (id) {
     el.cards.querySelectorAll('.rc').forEach((c) => c.classList.toggle('focus', c.dataset.id === id));
+  };
+  UI.revealBuildCard = function (id) {
+    el.cards.querySelector(`.rc[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
   UI.openSheet = function (on) { el.sheet.classList.toggle('open', on); };
 
@@ -465,47 +551,117 @@
     el.vWarm.textContent = warmth;
     el.vWarmBar.style.transform = `scaleX(${warmth / 100})`;
   };
+  UI.nightStock = function (inv) {
+    const food = (inv.meal || 0) + (inv.food || 0) + (inv.veg || 0);
+    const water = inv.water || 0;
+    return {
+      short: food < D.NIGHT.food || water < D.NIGHT.water,
+      text: `口粮 ${food}/${D.NIGHT.food} · 净水 ${water}/${D.NIGHT.water}`,
+    };
+  };
+  UI.nightLabel = (day) => day === 2 ? '第二晚' : '第一晚';
+  UI.setNight = function (inv, day = 1) {
+    const stock = UI.nightStock(inv);
+    const line = `${UI.nightLabel(day)} · ${stock.text}`;
+    if (el.nightStock.textContent !== line) el.nightStock.textContent = line;
+    el.nightBtn.classList.toggle('short', stock.short);
+  };
+  UI.dayFuel = function (inv) {
+    const fuel = inv.fuel || 0;
+    const minimum = D.RULES.dayTwoFuel;
+    return { fuel, minimum, reserve: Math.max(0, minimum - fuel) };
+  };
+  UI.setJourney = function (st) {
+    if (st.phase === 'camp') UI.setNight(st.inv, st.day);
+    const dawn = st.phase === 'dawn';
+    const title = dawn ? '第二天 · 营地准备'
+      : st.day === 2 ? '第二晚 · 营地生活' : '第一晚 · 营地生活';
+    if (el.campProductionTitle.textContent !== title) el.campProductionTitle.textContent = title;
+    if (!dawn) return;
+    const { fuel, minimum, reserve } = UI.dayFuel(st.inv);
+    const plan = YW.Game.dayTwoPlan?.();
+    const recommended = D.SITES.roadMarket?.spots.find((spot) => spot.id === plan?.id);
+    const label = reserve ? `燃油 ${fuel} / ${minimum} 升 · 可用应急油`
+      : `燃油 ${fuel} 升 · ${recommended ? '优先找' + recommended.name : '前往半淹超市'}`;
+    if (el.dayGoStock.textContent !== label) el.dayGoStock.textContent = label;
+    el.dayGoBtn.classList.toggle('reserve', reserve > 0);
+    el.dayGoBtn.disabled = st.busy;
+  };
+  UI.setCampSupply = function (supply, salvaged, busy) {
+    const button = el.campSupplyBtn;
+    const taken = !!salvaged[supply.id];
+    const label = taken ? `${supply.short}已搜刮` : `搜${supply.short}`;
+    if (button.lastElementChild.textContent !== label) button.lastElementChild.textContent = label;
+    button.title = taken ? label : UI.lootText(supply.loot);
+    button.disabled = taken || busy;
+  };
+  UI.setCampProduction = function (st) {
+    const { inv, built, life } = st;
+    const crop = life.crop;
+    const garden = !crop.planted ? (inv.seed ? '播种' : '缺种子')
+      : crop.growth >= 1 ? '收获生菜'
+      : crop.wateredBy ? `生长 ${Math.floor(crop.growth * 100)}%` : '浇水';
+    const statuses = {
+      garden,
+      barrel: `雨水 ${inv.rain || 0} 份`,
+      purifier: `净水 ${inv.water || 0} 份`,
+      stove: `热餐 ${inv.meal || 0} 份`,
+    };
+    for (const { id, cost, button, status } of campButtons) {
+      const missing = built[id] ? [] : Object.entries(cost).filter(([key, need]) => (inv[key] || 0) < need)
+        .map(([key, need]) => D.MAT[key].name + (need - (inv[key] || 0)));
+      const label = built[id] ? statuses[id] : missing.length ? `缺 ${missing.join('、')}` : '点击安装';
+      const state = built[id] ? 'ready' : missing.length ? 'missing' : 'build';
+      if (status.textContent !== label) status.textContent = label;
+      if (button.dataset.state !== state) button.dataset.state = state;
+      if (button.disabled !== st.busy) button.disabled = st.busy;
+    }
+  };
   UI.setPlant = function (o) {
-    el.plantPct.textContent = Math.round(o.growth * 100) + '%';
-    el.plantBar.style.transform = `scaleX(${o.growth})`;
-    el.plantName.textContent = o.name;
-    el.plantBtn.textContent = o.btn;
+    const growth = o.growth ?? 0;
+    const pct = o.growth == null ? '' : Math.round(growth * 100) + '%';
+    if (el.plantPct.textContent !== pct) el.plantPct.textContent = pct;
+    el.plantBar.parentElement.hidden = o.growth == null;
+    el.plantBar.style.transform = `scaleX(${growth})`;
+    if (el.plantName.textContent !== o.name) el.plantName.textContent = o.name;
+    if (el.plantBtn.textContent !== o.btn) el.plantBtn.textContent = o.btn;
     el.plantBtn.disabled = !o.enabled;
-    el.plantSub.textContent = o.sub;
-    el.plantIco.innerHTML = o.growth >= 1 ? I.lettuce : I.sprout;
+    if (el.plantSub.textContent !== o.sub) el.plantSub.textContent = o.sub;
+    const icon = o.growth == null ? 'seed' : growth >= 1 ? 'lettuce' : 'sprout';
+    if (plantIcon !== icon) { plantIcon = icon; el.plantIco.innerHTML = I[icon]; }
   };
 
-  /* ---------- roadside stop panel (M1) ---------- */
+  /* ---------- roadside stop panel ---------- */
   const lootIcons = (loot) => Object.entries(loot).map(([k, n]) => `<span title="${D.MAT[k].name}">${I[k]}${k === 'radio' ? '' : `<b>${n}</b>`}</span>`).join('');
   UI.lootText = (loot) => Object.entries(loot).map(([k, n]) => (k === 'radio' ? D.MAT[k].name : `${D.MAT[k].name} ${n}`)).join('、');
   UI.renderStop = function (v, handlers) {
     const spots = v.spots.map((p) => {
       const btn = p.done ? '<button class="btn sm" disabled>已搜完</button>'
-        : p.active ? '<button class="btn ghost sm" data-a="abort">放弃</button>'
-        : `<button class="btn primary sm" data-a="go" data-id="${p.id}" ${v.busy || v.leaving ? 'disabled' : ''}>搜刮</button>`;
+        : p.active ? `<button class="btn ghost sm" data-a="abort" ${v.leaving ? 'disabled' : ''}>放弃</button>`
+        : `<button class="btn primary sm" data-a="go" data-id="${p.id}" ${v.busy || v.leaving ? 'disabled' : ''}>前往</button>`;
       return `
-        <div class="spot ${p.done ? 'done' : ''} ${p.active ? 'active' : ''}" data-id="${p.id}">
-          <div class="l"><span class="k">${p.kind}</span><b>${p.name}</b><span class="loot">${lootIcons(p.loot)}</span></div>
+        <div class="spot ${p.done ? 'done' : ''} ${p.active ? 'active' : ''}${p.recommended && !p.done ? ' recommended' : ''}" data-id="${p.id}">
+          <div class="l"><span class="k">${p.recommended && !p.done ? '优先' : p.kind}</span><b>${p.name}</b><span class="loot">${lootIcons(p.loot)}</span></div>
           <div class="r"><span class="t">${I.timer}${p.dur} 秒</span>${btn}</div>
           <div class="prog"><i style="transform:scaleX(${p.progress || 0})"></i></div>
         </div>`;
     }).join('');
     const bag = Object.keys(v.bag).length ? lootIcons(v.bag) : '<em>空的</em>';
+    const returnLabel = v.spots.length === 3
+      ? `<span>回车出发</span><small>约 ${v.walkBack} 秒</small>`
+      : `回车出发 · 约 ${v.walkBack} 秒`;
+    el.stopx.dataset.spotCount = v.spots.length;
     el.stopx.innerHTML = `
-      <div class="hd">${I.gas}<b>${v.site.name}</b><span class="tag">停车中</span></div>
+      <div class="hd">${v.site.id === 'roadMarket' ? I.store : I.gas}<b>${v.site.name}</b><span class="tag">停车中</span>
+        ${v.spots.length === 3 ? '<span class="stop-keys">按 1–3 前往</span>' : ''}</div>
       <div class="spots">${spots}</div>
       <div class="bag"><span class="lb">背包<small>还没带回车上</small></span><span class="items">${bag}</span></div>
-      <button class="btn green" data-a="leave" ${v.leaving ? 'disabled' : ''}>${v.leaving ? '正在出发…' : v.heroOut ? `回车出发 · 约 ${v.walkBack} 秒` : '出发'}</button>`;
+      <button class="btn green" data-a="leave" ${v.leaving ? 'disabled' : ''}>${v.leaving ? '正在出发…' : v.heroOut ? returnLabel : '出发'}</button>`;
     el.stopx.querySelectorAll('[data-a="go"]').forEach((b) => (b.onclick = () => handlers.go(b.dataset.id)));
     const ab = el.stopx.querySelector('[data-a="abort"]');
     if (ab) ab.onclick = handlers.abort;
     el.stopx.querySelector('[data-a="leave"]').onclick = handlers.leave;
   };
-  UI.setStopProgress = function (id, p) {
-    const i = el.stopx.querySelector(`.spot[data-id="${id}"] .prog i`);
-    if (i) i.style.transform = `scaleX(${clamp(p, 0, 1)})`;
-  };
-
   /* ---------- modals ---------- */
   UI.modal = function (html, cls) {
     const v = h(`<div class="veil"><div class="modal paper ${cls || ''}">${html}</div></div>`);
@@ -532,8 +688,14 @@
     return new Promise((resolve) => {
       const label = () => `${I.speaker}声音：${YW.Audio.muted ? '关' : '开'}`;
       const mlabel = () => `♪ 音乐：${YW.Audio.musicOn ? '开' : '关'}`;
+      const { phase, m2Preview } = YW.Game.state();
+      const detail = road ? '追赶、天气和作物生长都停下来了。'
+        : m2Preview ? '试玩暂停了。原来的行程存档会保留。'
+        : phase === 'dawn' ? '清晨的营地是续玩起点，车上的设施、物资和作物都会保存。'
+        : phase === 'camp' ? '夜晚的作物生长和车厢活动都暂停了。'
+        : '准备时间只在搜刮和建造时消耗，打开菜单时不会流逝。进度会自动保存在这台设备上。';
       const v = UI.modal(`<div class="mh"><h2>${road ? '已暂停' : '菜单'}</h2></div><div class="mb">
-        <p>${road ? '追赶、天气和作物生长都停下来了。' : '准备时间只在搜刮和建造时消耗，打开菜单时不会流逝。进度会自动保存在这台设备上。'}</p>
+        <p>${detail}</p>
         <div class="menu-list">
           <button class="btn primary" data-a="go">继续</button>
           <button class="btn ghost" data-a="sound">${label()}</button>
@@ -612,16 +774,25 @@
   };
 
   UI.title = function (save) {
+    const dawn = save?.checkpoint === 'dawn' && save.day === 2;
     return new Promise((resolve) => {
       const v = h(`
         <div class="title" id="titleScreen">
-          <div class="eyebrow">序章 · 最后三小时</div>
+          <div class="eyebrow">${dawn ? '第二天 · 清晨' : '序章 · 最后三小时'}</div>
           <h1><span>余</span><span>温</span><span>公</span><span>路</span></h1>
           <div class="tagline">外面的世界越来越<em>危险</em>，车里却越来越<em>温暖</em>。</div>
           <div class="start">
-            ${save ? `<button class="btn primary" id="contBtn">继续准备</button><button class="btn ghost light" id="startBtn">重新开始</button>`
-              : '<button class="btn primary" id="startBtn">开始准备</button>'}
-            <div class="meta">${save ? `存档：距离封城 <b>${fmtTime(save.remaining)}</b> · 家的温度 <b>${save.warmth}</b>/100<br>继续会回到出发前的准备阶段` : '<b>序章试玩</b> · 约 4 分钟<br>点地点搜集物资 → 回车上修车、布置 → 出发'}</div>
+            <div class="campaign-start">
+              ${save ? `<button class="btn primary" id="contBtn">${dawn ? '继续第二天' : '继续准备'}</button><button class="btn ghost light" id="startBtn">重新开始</button>`
+                : '<button class="btn primary" id="startBtn">开始准备</button>'}
+              <div class="meta">${dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第二天清晨的营地`
+                : save ? `存档：距离封城 <b>${fmtTime(save.remaining)}</b> · 家的温度 <b>${save.warmth}</b>/100<br>继续会回到出发前的准备阶段`
+                : '<b>从离开小镇开始</b><br>搜集物资、布置大巴，带着你的家过两晚'}</div>
+            </div>
+            <div class="m2-start">
+              <button class="btn green" id="m2Btn" aria-describedby="m2StartNote">${I.sprout}<span>直接试玩 M2</span></button>
+              <div class="meta" id="m2StartNote">从第一晚营地起步 · 可玩到第二晚</div>
+            </div>
           </div>
           <div class="keys">键盘：1–4 前往地点 · B 打开建造 · Enter 确认 · Esc 菜单 · M 静音</div>
         </div>`);
@@ -635,6 +806,7 @@
       const b = v.querySelector('#contBtn') || v.querySelector('#startBtn');
       setTimeout(() => b.focus({ preventScroll: true }), 300);
       v.querySelector('#startBtn').addEventListener('click', () => go('new'));
+      v.querySelector('#m2Btn').addEventListener('click', () => go('m2'));
       const c = v.querySelector('#contBtn');
       if (c) c.addEventListener('click', () => go('continue'));
     });
