@@ -145,5 +145,6 @@
 
   const newDay = (st) => { st.survival.daily = DAILY(); };
   const freezing = (day) => !!YW.DATA.dayDef(day)?.freezing;
-  YW.Survival = { RULES, TRACKS, SIGNALS, create, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay, freezing };
+  const fatalCold = (st) => freezing(st.day) && !st.survival.coat && st.survival.cold + 1 >= RULES.cold;
+  YW.Survival = { RULES, TRACKS, SIGNALS, create, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay, freezing, fatalCold };
 })();

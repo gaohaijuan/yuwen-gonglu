@@ -280,6 +280,10 @@ svg { display: block; }
 .camp-stations button[data-state="build"] { border-color: #b98953; background: linear-gradient(#fff0d0, #eddec1); }
 .camp-stations button[data-state="missing"] { border-color: #b99b82; background: linear-gradient(#f5ecde, #ecdfcc); }
 .camp-stations button[data-state="missing"] small { color: #8b4e36; }
+.camp-stations #campCoatBtn.cold:not(:disabled) {
+  border-color: #a65e36; background: linear-gradient(#fff0cd, #edd09d);
+  box-shadow: inset 0 1px #fff7e4, 0 1px #a65e36;
+}
 @media (max-width: 620px) and (orientation: portrait) {
   .camp-production { --camp-width: min(440px, calc(100% - 32px)); top: 151px; left: 50%; }
   .night-btn, .morning-departure { top: 160px; }
@@ -402,6 +406,13 @@ svg { display: block; }
 .modal p b { color: var(--ink); }
 .modal .row { display: flex; gap: 10px; margin-top: 14px; }
 .modal .row .btn { flex: 1; }
+.coat-dialog .row { flex-wrap: wrap; }
+.coat-dialog .row .btn { min-width: max-content; }
+.coat-dialog .coat-warning {
+  padding: 8px 10px; border-left: 3px solid #ab5441; border-radius: 5px;
+  color: #852f20; background: #f4dbcb; font-weight: 800;
+}
+.coat-dialog .btn.danger { color: #872e24; border-color: #ae7c69; background: #f8e8d9; }
 .material-sources, .material-source ul { margin: 0; padding: 0; list-style: none; }
 .material-sources { display: grid; gap: 8px; }
 .material-source { padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 9px; background: #fbf6ea; }

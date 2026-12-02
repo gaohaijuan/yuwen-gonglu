@@ -83,7 +83,8 @@
     const eatText = d.ration ? '今天已吃 1 顿' : h.hunger ? `已饿 ${h.hunger} 天 · ${R.hunger} 天会死亡` : '每天至少吃 1 顿';
     const drinkText = d.drank ? '今天已喝 1 瓶' : h.thirst ? `已缺水 ${h.thirst} 天 · ${R.thirst} 天会死亡` : `每天喝 1 瓶 · 库存 ${inv.water}`;
     const wcText = d.relieved ? '今天已如厕' : h.toilet ? `已憋 ${h.toilet} 天 · ${R.toilet} 天会死亡` : built.toilet ? '车内可用' : '车外可能遇到僵尸';
-    const tempText = h.coat ? '已穿保暖棉衣' : p.freezing ? `今晚结霜 · 连续 ${R.cold} 晚会失温` : p.nextCold ? '明晚要降温' : '今晚气温平稳';
+    const forecast = Survival.fatalCold(st) ? '今晚会失温' : p.freezing ? '今晚降温' : p.nextCold ? '明晚要降温' : '气温平稳';
+    const tempText = h.coat ? '已穿保暖棉衣' : `${forecast} · 布料 ${inv.cloth}/${R.coatCloth}`;
     const age = Survival.freshRemaining(st);
     const freshText = built.fridge ? '生菜和热餐已自动冷藏' : age !== null ? `最早一批还有 ${age} 晚会变质` : '生菜和热餐常温放 5 晚会变质';
     const cleanText = h.wasteDays ? `已积 ${h.wasteDays} 晚 · ${R.waste} 晚会致命` : h.waste ? '用完后，请在停车时清空' : '污物箱干净';
@@ -92,11 +93,11 @@
       (built.toilet ? '' : btn('build-toilet', '装马桶', !mayPark));
     return `
       <div class="life-meter"><b>第${UI.dayName(st.day)}天 · 生命 ${h.hp}/100</b><progress aria-label="生命值" max="100" value="${h.hp}"></progress></div>
+      ${row('cloth', '防寒', tempText, h.coat ? '' : btn('coat', '制作棉衣', !mayPark), (p.freezing || p.nextCold) && !h.coat)}
       ${row('food', '吃饭', eatText, btn('eat', d.ration ? '已完成' : p.hasFood ? '吃一顿' : '缺口粮', !enabled || !!d.ration || !p.hasFood), !!h.hunger && !d.ration)}
       ${row('water', '喝水', drinkText, btn('drink', d.drank ? '已完成' : inv.water ? '喝一瓶' : '缺净水', !enabled || d.drank || !inv.water), !!h.thirst && !d.drank)}
       ${row('toilet', '如厕', wcText, toiletActions, !!h.toilet && !d.relieved)}
       ${built.toilet ? row('wrench', '车底污物箱', cleanText, btn('clean', '清空', !mayPark || !h.waste), !!h.waste) : ''}
-      ${row('cloth', '防寒', tempText, h.coat ? '' : btn('coat', '缝棉衣 · 布料 3', !mayPark || !p.canCoat), p.freezing && !h.coat)}
       ${row('fridge', '食物保鲜', freshText, built.fridge ? '' : btn('build-fridge', '装冰箱', !mayPark), !built.fridge && age === 1)}
       ${built.crossbow ? row('crossbow', '车尾弩', `弩箭 ${st.road.bolts} · 自动拦截攀车僵尸`,
         btn('bolts', '补 4 支 · 木板 1 废铁 1', !mayPark || !p.canBolts), !st.road.bolts) : ''}`;
@@ -180,11 +181,11 @@
     if (inCabin) el.toolbar.style.setProperty('--life-cabin-top', Math.max(102, YW.Cabin.stockBottom() + 7) + 'px');
     setHidden(el.radio, !p.hasRadio);
     const h = st.survival, d = h.daily;
-    const severe = (!d.drank && !st.inv.water && h.thirst >= R.thirst - 1) ||
+    const freezing = Survival.fatalCold(st);
+    const severe = freezing || (!d.drank && !st.inv.water && h.thirst >= R.thirst - 1) ||
       (!d.ration && !p.hasFood && h.hunger >= R.hunger - 1) ||
-      (p.freezing && !h.coat && h.cold >= R.cold - 1) ||
       (!d.relieved && h.toilet >= R.toilet - 1) || (h.waste && h.wasteDays >= R.waste - 1);
-    const need = severe ? '今晚有生命危险' : (p.freezing || p.nextCold) && !h.coat ? '降温 · 缝棉衣'
+    const need = freezing ? '失温危险 · 制作棉衣' : severe ? '今晚有生命危险' : (p.freezing || p.nextCold) && !h.coat ? '降温 · 制作棉衣'
       : !d.drank && !st.inv.water ? '缺净水' : !d.ration && !p.hasFood ? '缺口粮'
         : !d.relieved ? '今日待如厕' : h.waste ? '污物箱待清' : '身体状况';
     el.body.dataset.health = severe ? 'danger' : h.hp < 70 ? 'warn' : 'good';
