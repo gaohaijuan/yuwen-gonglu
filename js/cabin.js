@@ -3,24 +3,33 @@
   'use strict';
   const YW = window.YW;
   const { Art, DATA: D, Game: G, Scene: S, UI, U } = YW;
+  const { CLOTHES } = D;
   const C = (YW.Cabin = {});
   const stations = [
-    { id: 'window', item: 'crossbow', name: '车尾窗', bounds: [-222, -94, 61, 42], actions: ['defend'] },
-    { id: 'bed', item: 'bed', name: '小床', bounds: [-218, -63, 116, 63], actions: ['rest'] },
+    { id: 'window', item: 'crossbow', name: '车尾弩', bounds: Art.rearBowBounds, actions: ['defend'] },
+    { id: 'bed', item: 'bed', name: '小床', bounds: [-218, -63, 116, 63], actions: ['rest', 'bedRead', 'drawer'] },
     { id: 'wardrobe', item: 'wardrobe', name: '衣柜', bounds: Art.storageBounds.wardrobe, actions: ['wardrobe'] },
-    { id: 'shower', item: 'shower', name: '淋浴间', bounds: [-104, -102, 53, 102], actions: ['shower'] },
+    { id: 'shower', item: 'shower', name: '淋浴间', bounds: [-104, -114, 55, 114], actions: ['shower', 'washClothes'] },
     { id: 'table', item: 'table', name: '小餐桌', bounds: [-56, -57, 54, 57], actions: ['eat', 'read'] },
     { id: 'cabinet', item: 'cabinet', name: '储物柜', bounds: Art.storageBounds.cabinet, actions: ['storage'] },
     { id: 'fridge', item: 'fridge', name: '车载冰箱', bounds: Art.storageBounds.fridge, actions: ['fridge'] },
     { id: 'stove', item: 'stove', name: '小灶台', bounds: [53, -75, 52, 75], actions: ['cook', 'cookVeg'] },
     { id: 'purifier', item: 'purifier', name: '净水器', bounds: [-49, -141, 55, 66], actions: ['purify'] },
+    { id: 'screen', item: 'screen', name: '幕布', bounds: Art.screenBounds, actions: ['project'] },
+    { id: 'ac', item: 'ac', name: '空调', bounds: Art.powerBounds.ac, actions: ['climate'] },
+    { id: 'battery', item: 'battery', name: '蓄电池', bounds: Art.powerBounds.battery, actions: ['batteryCheck'] },
     { id: 'toilet', item: 'toilet', name: '马桶', bounds: [107, -49, 20, 49], actions: ['toilet'] },
+    { id: 'dryrack', item: 'dryrack', name: '晾衣架', bounds: Art.rackBounds, actions: ['dryrack'] },
   ];
   const activities = {
     eat: { label: '坐下吃饭', doing: '正在吃饭', duration: 2.8 },
     read: { label: '读几页书', doing: '正在看书', duration: 3.0, sound: 'page' },
+    bedRead: { label: '坐床上看书', doing: '坐在床上看书', duration: 5.2, sound: 'page' },
+    drawer: { label: '打开床底抽屉', doing: '拉开床底抽屉', duration: 0.82 },
     rest: { label: '躺一会儿', doing: '正在小睡', duration: 3.4 },
-    shower: { label: '洗澡 · 净水 1', doing: '正在洗澡', duration: 3.1, sound: 'shower' },
+    shower: { label: '洗澡 · 净水 1', doing: '拉上浴帘', duration: 4.5 },
+    washClothes: { label: '洗衣服' },
+    dryrack: { label: '管理屋顶衣服' },
     cook: { doing: '正在煮饭', sound: 'simmer' },
     cookVeg: { doing: '正在煮菜粥', sound: 'simmer' },
     purify: { doing: '正在滤水', sound: 'water' },
@@ -29,14 +38,19 @@
     fridge: { label: '打开冰箱', doing: '打开冰箱门', duration: 0.46 },
     wardrobe: { label: '打开衣柜', doing: '打开衣柜门', duration: 0.65 },
     toilet: { label: '使用马桶' },
+    climate: { label: '空调设置' },
+    batteryCheck: { label: '查看蓄电池' },
+    project: { label: '放下幕布 · 放映' },
   };
+  const serviceLabels = { toilet: '坐下如厕', dress: '正在换衣', wash: '正在搓洗' };
   const el = {};
   let selected, action, storageOpen = null, feedbackUntil = 0, entryShown = false;
   const sound = (name) => name && YW.Audio?.sfx(name);
   const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
   const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = hidden; };
   const setDisabled = (button, disabled) => { if (button.disabled !== disabled) button.disabled = disabled; };
-  const storageAction = (id) => id === 'storage' || id === 'fridge' || id === 'wardrobe';
+  const storageGroups = { storage: 'cabinet', fridge: 'fridge', wardrobe: 'wardrobe', drawer: 'bedDrawer' };
+  const storageAction = (id) => !!storageGroups[id];
   const stockCount = (st, key) => key === 'radio' ? Number(S.bus.decor?.radio > 0.5) : st.inv[key] || 0;
   const stockTitles = { cabinet: '储物柜', fridge: '冰箱', wardrobe: '衣柜', parts: '配件', util: '随车' };
   function stockTitle(st, id) {
@@ -94,7 +108,7 @@
       </div>`;
     UI.el.ui.insertBefore(root, UI.el.modals);
     el.root = root;
-    for (const id of ['leave', 'night', 'build', 'pause', 'exit', 'status', 'stock', 'marker', 'feedback', 'activity', 'inventory', 'controls', 'nav']) {
+    for (const id of ['leave', 'night', 'build', 'pause', 'exit', 'status', 'stock', 'marker', 'feedback', 'activity', 'inventory', 'controls', 'nav', 'bottom']) {
       el[id] = root.querySelector(`.cabin-${id}`);
     }
     el.doing = el.activity.querySelector('strong');
@@ -120,12 +134,30 @@
       el.inventory.append(row);
       return { key, row, value: row.querySelector('b') };
     });
+    el.wardrobe = document.createElement('div');
+    el.wardrobe.className = 'wardrobe-clothes';
+    el.wardrobe.hidden = true;
+    el.wardrobe.innerHTML = `<strong class="wardrobe-worn"></strong>` + Object.entries(CLOTHES.items).map(([id, item]) =>
+      `<div class="wardrobe-piece"><i style="--garment:${item.color}"></i><b>${item.name}</b><small></small>
+        <button type="button" data-wear="${id}">换上${item.name}</button></div>`).join('');
+    el.inventory.append(el.wardrobe);
+    el.drawer = document.createElement('div');
+    el.drawer.className = 'bed-drawer-stock';
+    el.drawer.hidden = true;
+    el.drawer.innerHTML = '<strong>床底抽屉</strong>' + D.BED_DRAWER.map(({ id, name, count }) =>
+      `<span class="cabin-item">${D.ICON[id]}<span>${name}</span><b>${count}</b></span>`).join('');
+    el.inventory.append(el.drawer);
+    el.worn = el.wardrobe.querySelector('.wardrobe-worn');
+    el.garments = [...el.wardrobe.querySelectorAll('[data-wear]')].map((button) => {
+      button.addEventListener('click', () => G.changeClothing(button.dataset.wear));
+      return { button, id: button.dataset.wear, status: button.parentElement.querySelector('small') };
+    });
     el.build.addEventListener('click', () => G.openBuild('cabin'));
     el.exit.addEventListener('click', () => C.close(true));
     el.pause.addEventListener('click', () => G.pause());
     el.leave.addEventListener('click', () => {
       if (G.state().phase === 'dawn') G.departDayTwo();
-      else G.stopLeave();
+      else G.routeAction();
     });
     el.night.addEventListener('click', () => G.endNight());
     el.stock.querySelector('.cabin-stock-seed').addEventListener('click', () => G.seedAction());
@@ -141,7 +173,10 @@
 
   C.active = () => !!el.root && !el.root.hidden;
   C.stationId = () => selected?.id;
+  C.acting = () => !!action;
+  C.showering = () => action?.id === 'shower';
   C.stockBottom = () => el.stock.offsetTop + el.stock.offsetHeight;
+  C.controlsTop = () => el.bottom.offsetTop;
   C.selectStation = (id) => { if (C.active()) select(id); };
   C.open = function () {
     if (C.active()) return;
@@ -157,6 +192,7 @@
     if (!C.active()) return;
     C.cancelActivity();
     setStorage(null);
+    G.stopProjection();
     el.root.hidden = true;
     document.body.classList.remove('in-cabin');
     G.restoreCabinHero();
@@ -181,7 +217,7 @@
   }
 
   function select(id) {
-    if (action) return;
+    if (action || G.state().busy) return;
     const station = stations.find((item) => item.id === id);
     if (!station || station === selected) return;
     selected = station;
@@ -214,11 +250,16 @@
     if (inputLocked() || action) return;
     const [bx, by] = S.busToWorld(0, 0);
     const x = wx - bx, y = wy - by;
-    const local = stations.find(({ bounds: [left, top, w, h] }) =>
-      x >= left && x <= left + w && y >= top && y <= top + h);
+    const contains = ([left, top, w, h]) => x >= left && x <= left + w && y >= top && y <= top + h;
+    const [sx, sy, sw, sh] = Art.screenBounds;
+    const projector = G.state().built.screen && contains([sx, sy, sw, sh + S.bus.projection.drop * 49]);
+    const local = projector ? stations.find(({ id }) => id === 'screen') : stations.find(({ bounds }) => contains(bounds));
     if (local) {
       select(local.id);
-      if (G.state().built[local.item] && (local.id === 'bed' || local.id === 'shower' || storageAction(local.actions[0]))) use(local.actions[0]);
+      if (G.state().built[local.item] && (['bed', 'shower', 'ac', 'battery', 'screen'].includes(local.id) ||
+          storageAction(local.actions[0]))) {
+        use(local.id === 'bed' && contains(Art.bedDrawerBounds) ? 'drawer' : local.actions[0]);
+      }
       return;
     }
     if (selected?.id === 'window' && x < Art.BUS.rear) {
@@ -253,14 +294,27 @@
     const st = G.state(), station = selected;
     if (!st.built[station.item]) {
       if (['prep', 'camp', 'dawn'].includes(st.phase)) {
-        await G.openBuild('cabin');
+        await G.openBuild(station.id === 'window' ? 'vehicle' : 'cabin');
         UI.revealBuildCard(station.item);
       }
       return;
     }
     if (!station.actions.includes(id)) return;
+    if (id === 'project') {
+      const result = G.toggleProjection();
+      note(result.text, result.tone);
+      updateControls();
+      return;
+    }
     if (id === 'toilet') { G.lifeAction(id); return; }
-    if (storageAction(id) && storageOpen === station.id) {
+    if (id === 'climate') { G.openClimate(); return; }
+    if (id === 'batteryCheck') {
+      note(`${powerStatus(st)} 格 · 开车时自动充电`);
+      sound('tick');
+      return;
+    }
+    if (id === 'washClothes' || id === 'dryrack') { G.openLaundry(id === 'dryrack'); return; }
+    if (storageAction(id) && storageOpen === storageGroups[id]) {
       setStorage(null);
       sound('thunk');
       updateControls();
@@ -268,8 +322,10 @@
     }
     const blocked = id === 'defend' ? defenseBlocked() : storageAction(id) ? '' : G.cabinActivityBlocked(id);
     if (blocked) { note(blocked, 'warn'); return; }
-    const job = { id, station: station.id, target, progress: 0, walking: true,
+    setStorage(null);
+    const job = { id, target, progress: 0, walking: true,
       duration: D.PRODUCTION[id]?.duration || activities[id].duration };
+    if (id === 'shower') job.garment = st.survival.clothing.worn;
     feedbackUntil = 0;
     action = job;
     setText(el.doing, `走向${station.name}`);
@@ -287,10 +343,22 @@
   function advanceAction(dt) {
     if (!action || action.walking || !dt || inputLocked()) return;
     action.progress = U.clamp(action.progress + dt / action.duration, 0, 1);
-    G.setCabinPose(action.id, action.progress);
+    if (action.id === 'shower') {
+      const p = action.progress, timing = CLOTHES.shower;
+      if (!action.showerStarted && p >= timing.waterOn) {
+        const blocked = G.startCabinShower();
+        if (blocked) { C.cancelActivity(); note(blocked, 'warn'); return; }
+        action.showerStarted = true;
+        sound('shower');
+      }
+      const running = !!action.showerStarted && p < timing.waterOff;
+      G.setCabinPose('shower', p, { garment: action.garment, running });
+      setText(el.doing, p < timing.undress ? '拉上浴帘' : p < timing.waterOn ? '脱下外衣'
+        : running ? '放水冲洗' : '关水，穿上打底衣');
+    } else G.setCabinPose(action.id, action.progress);
     if (storageAction(action.id)) {
       if (!storageOpen && action.progress >= 0.54) {
-        setStorage(action.station);
+        setStorage(storageGroups[action.id]);
         sound('open');
       }
     } else if (action.id === 'defend') {
@@ -303,7 +371,7 @@
         else note(defenseBlocked() || '附近暂时没有可以瞄准的目标。', 'warn');
       }
     } else if (action.progress >= 1) {
-      const result = G.completeCabinActivity(action.id);
+      const result = G.completeCabinActivity(action.id, action.showerStarted);
       note(result.text, result.tone);
     }
     if (action.progress >= 1) C.cancelActivity();
@@ -322,6 +390,8 @@
     if (el.marker.dataset.built !== built) el.marker.dataset.built = built;
   }
 
+  const powerStatus = (st) => `电量 ${Math.floor(st.survival.power.charge)}/${D.POWER.capacity}`;
+
   function updateControls() {
     const st = G.state(), camp = st.phase === 'camp', dawn = st.phase === 'dawn', defense = G.cabinDefense();
     const built = !!selected && !!st.built[selected.item];
@@ -329,21 +399,24 @@
     el.root.classList.toggle('is-building', st.sheet);
     setHidden(el.build, !canInstall || st.sheet);
     setDisabled(el.build, st.busy);
-    setHidden(el.leave, !dawn && !defense.parked);
-    setDisabled(el.leave, !!action || st.busy);
-    setText(el.leave, dawn ? '第二天出发' : '回车出发');
+    const travel = G.routeControl();
+    setHidden(el.leave, !dawn && !travel);
+    setDisabled(el.leave, !!action || st.busy || !!travel?.disabled);
+    setText(el.leave, dawn ? '第二天出发' : travel?.label || '');
     setHidden(el.night, !camp);
     setDisabled(el.night, st.busy || !!action);
     if (camp) setText(el.night, UI.nightAction(st.day));
     const nightStock = camp ? UI.nightStock(st) : null;
     const fuel = dawn ? UI.dayFuel(st.inv) : null;
-    setText(el.status, st.phase === 'prep' ? `距封城 ${UI.fmtTime(st.remaining)} · 家的温度 ${st.warmth}`
+    const status = st.phase === 'prep' ? `距封城 ${UI.fmtTime(st.remaining)} · 家的温度 ${st.warmth}`
       : nightStock ? `${UI.nightLabel(st.day)} · ${nightStock.text}`
       : fuel ? `第${UI.dayName(st.day)}天清晨 · 燃油 ${fuel.fuel} 升${fuel.reserve ? ' · 有应急油' : ''}`
-      : `${UI.el.chaseLbl.textContent} · ${UI.el.chaseState.textContent}`);
+      : st.road.pursuit ? `${UI.el.chaseLbl.textContent} · ${UI.el.chaseState.textContent}`
+      : defense.parked ? '车已停稳' : '沿路行驶';
+    setText(el.status, st.built.battery ? `${status} · ${powerStatus(st)}` : status);
     const level = st.phase === 'prep' ? (st.remaining <= 40 ? 'warn' : 'safe')
       : nightStock ? (nightStock.short ? 'warn' : 'safe')
-      : fuel ? (fuel.reserve ? 'warn' : 'safe') : UI.el.chaseState.classList[1] || 'safe';
+      : fuel ? (fuel.reserve ? 'warn' : 'safe') : st.road.pursuit ? UI.el.chaseState.classList[1] || 'safe' : 'safe';
     if (el.status.dataset.state !== level) el.status.dataset.state = level;
     const showControls = !!selected && !action && !st.sheet && (built || canInstall);
     setHidden(el.controls, !showControls);
@@ -352,17 +425,21 @@
       setHidden(button, !visible);
       if (!visible) continue;
       setDisabled(button, st.busy || (id === 'defend' && (camp || dawn)) ||
+        (['washClothes', 'dryrack', 'climate'].includes(id) && !G.lifeInfo().parked) ||
         (id === 'toilet' && (!G.lifeInfo().parked || st.survival.daily.relieved)));
-      if (id === 'defend') setText(button, st.phase === 'prep' ? `车窗弩 · ${defense.bolts} 支弩箭`
-        : camp ? '今晚可以安心休息' : dawn ? '营地暂时安全'
-        : defense.reload > 0 ? '装填中…' : `击退僵尸 · ${defense.bolts} 支弩箭`);
+      if (id === 'dryrack') setText(button, G.rackStatus());
+      if (id === 'climate') setText(button, `空调设置 · ${D.POWER.labels[YW.Survival.climateMode(st)]}`);
+      if (id === 'project') setText(button, S.bus.projection.playing ? '收起幕布' : '放下幕布 · 放映 1 格电');
+      if (id === 'defend') setText(button, camp ? '今晚可以安心休息' : dawn ? '营地暂时安全'
+        : defense.reload > 0 ? '装填中…'
+        : `${st.road.pursuit ? '击退僵尸' : '车尾弩'} · ${defense.bolts} 支弩箭`);
       if (storageAction(id)) {
-        const isOpen = storageOpen === selected.id;
+        const isOpen = storageOpen === storageGroups[id];
         setText(button, isOpen ? `关上${activities[id].label.slice(2)}` : activities[id].label);
         const expanded = String(isOpen);
         if (button.getAttribute('aria-expanded') !== expanded) button.setAttribute('aria-expanded', expanded);
       }
-      if (id === 'build') setText(button, `安装${selected.id === 'window' ? '车窗弩' : selected.name}`);
+      if (id === 'build') setText(button, `安装${selected.name}`);
       for (const { item, cell, key, need } of stock) {
         const count = st.inv[key] || 0;
         const quantity = `${count}/${need}`;
@@ -372,11 +449,16 @@
         setText(cell, quantity);
       }
     }
-    setHidden(el.feedback, S.t >= feedbackUntil || !!action);
-    setHidden(el.activity, !action);
+    const pose = S.bus.lifeActivity;
+    const service = !action && serviceLabels[pose?.id];
+    setHidden(el.feedback, S.t >= feedbackUntil || !!action || !!service);
+    setHidden(el.activity, !action && !service);
     if (action) {
       if (action.walking) el.progress.removeAttribute('value');
       else el.progress.value = action.progress;
+    } else if (service) {
+      setText(el.doing, service);
+      el.progress.value = pose.progress;
     }
     setHidden(el.stock, st.sheet);
     if (!st.sheet) for (const { group, id, title, counts } of el.stockGroups) {
@@ -399,8 +481,10 @@
       }
     }
     setHidden(el.inventory, !storageOpen || st.sheet);
+    setHidden(el.wardrobe, storageOpen !== 'wardrobe');
+    setHidden(el.drawer, storageOpen !== 'bedDrawer');
     if (!el.inventory.hidden) {
-      const top = C.stockBottom() + 6 + 'px';
+      const top = C.stockBottom() + (['wardrobe', 'bedDrawer'].includes(storageOpen) ? 47 : 6) + 'px';
       if (el.inventory.style.top !== top) el.inventory.style.top = top;
       for (const { key, row, value } of el.storedItems) {
         const inCabinet = storageOpen === 'cabinet';
@@ -408,9 +492,19 @@
         const belongs = inCabinet
           ? (D.CABIN_STOCK.cabinet.includes(key) && (key !== 'cloth' || !st.built.wardrobe) ||
             D.CABIN_STOCK.parts.includes(key) && amount > 0)
-          : D.CABIN_STOCK[storageOpen].includes(key);
+          : D.CABIN_STOCK[storageOpen]?.includes(key);
         setHidden(row, !belongs);
         if (belongs) setText(value, String(amount));
+      }
+      if (storageOpen === 'wardrobe') {
+        const clothing = st.survival.clothing;
+        setText(el.worn, `正在穿 ${(CLOTHES.items[clothing.worn] || CLOTHES.base).name}`);
+        for (const { id, button, status } of el.garments) {
+          const worn = clothing.worn === id, state = clothing.pieces[id].state;
+          setText(status, worn ? '正在穿' : CLOTHES.labels[state]);
+          setHidden(button, worn || state !== 'clean');
+          setDisabled(button, st.busy || !!action || !G.lifeInfo().parked);
+        }
       }
     }
     for (let i = 0; i < stations.length; i++) {
@@ -419,7 +513,7 @@
       if (button.getAttribute('aria-pressed') !== current) button.setAttribute('aria-pressed', current);
       const available = String(!!st.built[station.item]);
       if (button.dataset.built !== available) button.dataset.built = available;
-      setDisabled(button, !!action);
+      setDisabled(button, !!action || st.busy);
     }
     markStation(st);
   }

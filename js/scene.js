@@ -198,7 +198,7 @@
     for (let k = Math.max(0, k0); k <= k1; k++) {
       for (const it of chunk(k)) {
         if (S.look.coast && it.kind === 'tree') continue;
-        if (S.site && it.kind !== 'pole' && Math.abs(it.x - S.site.x) < 240) continue;
+        if (it.kind !== 'pole' && [S.site, S.routeCamp].some((site) => site && Math.abs(it.x - site.x) < 240)) continue;
         if (it.x < 780 || it.x < x0 - 200 || it.x > x1 + 200) { if (it.kind === 'pole' && it.x > 780) poles.push(it); continue; }
         if (it.kind === 'pole') { poles.push(it); Art.blit(g, Art.prop('pole', 0), it.x, W.BASE + 6, 1, 1, it.lean); }
         else if (it.kind === 'tree') Art.blit(g, Art.prop('tree', it.seed), it.x, W.BASE + 2, it.s, it.s);
@@ -340,12 +340,13 @@
       }
     }
     if (S.phase === 'road' || S.phase === 'depart') barricadeLights(L, S.t);
-    if (S.site) {
-      for (const l of Art.SITES[S.site.id].lights) {
-        if (l.state && !(S.site.state & l.state)) continue;
+    for (const site of [S.site, S.routeCamp]) {
+      if (!site) continue;
+      for (const l of Art.SITES[site.id].lights) {
+        if (l.state && !(site.state & l.state)) continue;
         let i = l.i * clamp(nightK + 0.25, 0, 1);
         if (l.flicker) i *= Math.sin(S.t * 19) > -0.2 ? 1 : 0.15;
-        L.push({ x: S.site.x + l.x, y: W.BASE + l.y, r: l.r, c: l.c, i });
+        L.push({ x: site.x + l.x, y: W.BASE + l.y, r: l.r, c: l.c, i });
       }
     }
     return L;
@@ -369,15 +370,20 @@
     setWorld();
     Art.drawRoad(g, wx0, wx1, env, S.t);
     drawProps(g, wx0, wx1, S.t);
-    const siteHalf = (Art.SITES[S.site?.id]?.w || 300) / 2 + 60;
-    if (S.site && S.site.x > wx0 - siteHalf && S.site.x < wx1 + siteHalf) Art.blit(g, Art.site(S.site.id, S.site.state), S.site.x, W.BASE);
+    for (const site of [S.site, S.routeCamp]) {
+      if (!site) continue;
+      const half = (Art.SITES[site.id].w || 300) / 2 + 60;
+      if (site.x > wx0 - half && site.x < wx1 + half) Art.blit(g, Art.site(site.id, site.state), site.x, W.BASE);
+    }
     if (wx0 < 760 && wx1 > -760) drawTown(g, env);
     drawHorde(g, env);
+    YW.VehicleDefense.draw(g, true);
+    YW.Bridge.draw(g, true);
     drawBus(g, env);
     YW.Roadside.draw(g, S.field, wx0, wx1);
     YW.VehicleDefense.draw(g);
     YW.Bridge.draw(g);
-    drawLifeShot(g);
+    for (const shot of Object.values(S.bus.bowShots || {})) drawLifeShot(g, shot);
     drawDogAt(g, 'world');
     if (S.hero.space === 'world' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, S.hero.y);
     drawParticles(g, false);
@@ -581,7 +587,7 @@
       g.fillStyle = gr; g.fillRect(x - 90, y - 90, 180, 180);
     }
     for (const z of H.list) {
-      const down = H.down?.get(z), shot = S.bus.lifeShot;
+      const down = H.down?.get(z), shot = S.bus.bowShots?.rear;
       const isHit = down !== undefined;
       if (isHit && down !== shot?.at) continue;
       const age = isHit ? S.t - down - lifeShotDuration(shot) : 0;
@@ -606,9 +612,7 @@
     return clamp(Math.hypot(to[0] - from[0], to[1] - from[1]) / 2200, 0.16, 0.34);
   }
 
-  function drawLifeShot(g) {
-    const shot = S.bus.lifeShot;
-    if (!shot) return;
+  function drawLifeShot(g, shot) {
     const q = (S.t - shot.at) / lifeShotDuration(shot);
     if (q < 0 || q > 1) return;
     const { from, to } = shot;
@@ -687,6 +691,7 @@
     }, S.hero.space === 'bus' && S.hero.alpha > 0 ? Art.bedRestAmount(S.hero) : 0);
     Art.drawBusBody(g, b, S.t, env);
     Art.drawWasteBox(g, b);
+    Art.drawVehicleBows(g, b, S.t);
     Art.drawBusRoof(g, b, S.t, env);
     if (S.hero.space === 'roof' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, BUS.roof - 14 + S.hero.y);
     g.restore();

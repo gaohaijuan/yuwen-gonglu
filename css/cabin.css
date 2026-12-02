@@ -103,6 +103,12 @@
   background: rgba(255, 222, 159, .08);
   box-shadow: none;
 }
+body.in-cabin .life-hotspot[data-world="waste"] .life-tag { top: auto; bottom: calc(50% + 10px); }
+body.in-cabin .life-hotspot[data-world="waste"] .life-tag::after {
+  top: auto;
+  bottom: -4px;
+  transform: translateX(-50%) rotate(45deg);
+}
 .cabin-stock {
   position: absolute;
   top: 61px;
@@ -143,13 +149,14 @@
   bottom: 14px;
   left: 50%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 6px;
   width: max-content;
   max-width: calc(100% - 16px);
   transform: translateX(-50%);
 }
-.cabin-controls { display: flex; gap: 7px; justify-content: center; }
+.cabin-controls { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; max-width: 100%; }
 .cabin-controls button {
   min-height: 42px;
   border-color: #ad8a52;
@@ -168,10 +175,11 @@
 .cabin-recipe [data-lack="true"] { color: #922f28; }
 
 .cabin-nav {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   width: max-content;
   max-width: 100%;
   padding: 3px;
@@ -181,19 +189,20 @@
   box-shadow: var(--cabin-shadow);
 }
 .cabin-nav button {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 40px;
-  padding: 3px 7px;
+  gap: 3px;
+  min-height: 37px;
+  padding: 3px 5px;
+  font-size: 12px;
   border-color: transparent;
   border-radius: 6px;
   background: transparent;
   box-shadow: none;
 }
-.cabin-nav button svg { width: 18px; height: 18px; }
+.cabin-nav button svg { width: 15px; height: 15px; }
 .cabin-nav button[data-built="false"] { color: var(--cabin-soft); }
 .cabin-nav button[data-built="false"] svg { opacity: .55; }
 .cabin-nav button[aria-pressed="true"] {
@@ -243,9 +252,21 @@
   color: var(--ink);
   font-size: 12px;
 }
+.wardrobe-clothes { grid-column: 1 / -1; display: grid; gap: 4px; padding: 4px 0 2px; }
+.wardrobe-clothes[hidden], .wardrobe-piece button[hidden] { display: none; }
+.wardrobe-worn { color: #38584e; padding-bottom: 3px; }
+.wardrobe-piece { display: grid; grid-template-columns: 12px max-content 1fr auto; align-items: center; gap: 5px; min-height: 34px; }
+.wardrobe-piece small { color: #665c4d; text-align: right; }
+.wardrobe-piece button {
+  min-height: 36px; padding: 3px 7px; border-radius: 6px; border: 1px solid #567469;
+  background: #e0e9d4; color: #2e5348; font-size: 11px; font-weight: 800;
+}
+.wardrobe-piece button:disabled { opacity: 0.6; }
 .cabin-item { display: flex; align-items: center; gap: 4px; }
 .cabin-item svg { width: 18px; height: 18px; }
 .cabin-item b { min-width: 1.2em; text-align: right; }
+.bed-drawer-stock { display: grid; gap: 5px; min-width: 122px; }
+.bed-drawer-stock .cabin-item b { margin-left: auto; }
 
 .cabin-view.is-building .cabin-bottom { visibility: hidden; }
 body.in-cabin :is(#timer, #radio, #goals, #vstat, #chase, #pauseBtn, #nightBtn, #anchors, #caption, #bottom, #flyLayer, .cabin-toggle) {

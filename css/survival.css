@@ -133,6 +133,8 @@ body.in-cabin .life-panel { max-height: min(320px, max(125px, calc(100dvh - 176p
 .life-hotspot[data-mode="danger"] .life-tag::after { border-color: #d49d76; }
 .life-hotspot:not([data-world="target"]) .life-tag { bottom: auto; top: calc(50% + 11px); }
 .life-hotspot:not([data-world="target"]) .life-tag::after { bottom: auto; top: -4px; transform: translateX(-50%) rotate(225deg); }
+.life-hotspot[data-world="dryrack"] .life-tag { top: auto; bottom: calc(50% + 13px); }
+.life-hotspot[data-world="dryrack"] .life-tag::after { top: auto; bottom: -4px; transform: translateX(-50%) rotate(45deg); }
 .life-hotspot:hover .life-tag, .life-hotspot:focus-visible .life-tag { filter: brightness(1.18); }
 .chip[data-k="seed"]:not(.zero) small { color: #397045; font-weight: 850; }
 .chip[data-k="seed"]:hover:not(.zero) { color: #397045; }

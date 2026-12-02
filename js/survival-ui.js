@@ -28,7 +28,7 @@
           <div class="life-content"></div>
         </section>
       </div>
-      ${['garden', 'barrel', 'waste', 'target'].map((id) =>
+      ${['garden', 'barrel', 'dryrack', 'waste', 'target'].map((id) =>
         `<button type="button" class="life-hotspot" data-world="${id}" hidden><span class="life-tag"></span></button>`).join('')}`;
     UI.el.ui.insertBefore(root, UI.el.modals);
     for (const id of ['toolbar', 'panel', 'hp', 'status', 'content']) el[id] = root.querySelector(`.life-${id}`);
@@ -84,22 +84,28 @@
     const drinkText = d.drank ? '今天已喝 1 瓶' : h.thirst ? `已缺水 ${h.thirst} 天 · ${R.thirst} 天会死亡` : `每天喝 1 瓶 · 库存 ${inv.water}`;
     const wcText = d.relieved ? '今天已如厕' : h.toilet ? `已憋 ${h.toilet} 天 · ${R.toilet} 天会死亡` : built.toilet ? '车内可用' : '车外可能遇到僵尸';
     const forecast = Survival.fatalCold(st) ? '今晚会失温' : p.freezing ? '今晚降温' : p.nextCold ? '明晚要降温' : '气温平稳';
-    const tempText = h.coat ? '已穿保暖棉衣' : `${forecast} · 布料 ${inv.cloth}/${R.coatCloth}`;
+    const heating = Survival.climateMode(st) === 'heat';
+    const tempText = heating ? '暖风已开启' : h.coat ? '已穿保暖棉衣' : `${forecast} · 布料 ${inv.cloth}/${R.coatCloth}`;
     const age = Survival.freshRemaining(st);
     const freshText = built.fridge ? '生菜和热餐已自动冷藏' : age !== null ? `最早一批还有 ${age} 晚会变质` : '生菜和热餐常温放 5 晚会变质';
-    const cleanText = h.wasteDays ? `已积 ${h.wasteDays} 晚 · ${R.waste} 晚会致命` : h.waste ? '用完后，请在停车时清空' : '污物箱干净';
+    const cleanText = h.waste
+      ? `已收集 ${h.waste} 份${h.wasteDays ? ` · 如厕废水积了 ${h.wasteDays} 晚，${R.waste} 晚会致命` : ' · 停车后可清空'}`
+      : '已清空 · 接收洗澡、洗衣和如厕废水';
     const mayPark = enabled && p.parked;
     const toiletActions = btn('toilet', d.relieved ? '已完成' : built.toilet ? '用马桶' : '去车外', !mayPark || d.relieved) +
       (built.toilet ? '' : btn('build-toilet', '装马桶', !mayPark));
     return `
       <div class="life-meter"><b>第${UI.dayName(st.day)}天 · 生命 ${h.hp}/100</b><progress aria-label="生命值" max="100" value="${h.hp}"></progress></div>
-      ${row('cloth', '防寒', tempText, h.coat ? '' : btn('coat', '制作棉衣', !mayPark), (p.freezing || p.nextCold) && !h.coat)}
+      ${row('cloth', '防寒', tempText, (h.coat ? '' : btn('coat', '制作棉衣', !mayPark)) +
+        (built.ac ? btn('climate', '空调', !mayPark) : ''), (p.freezing || p.nextCold) && !h.coat && !heating)}
       ${row('food', '吃饭', eatText, btn('eat', d.ration ? '已完成' : p.hasFood ? '吃一顿' : '缺口粮', !enabled || !!d.ration || !p.hasFood), !!h.hunger && !d.ration)}
       ${row('water', '喝水', drinkText, btn('drink', d.drank ? '已完成' : inv.water ? '喝一瓶' : '缺净水', !enabled || d.drank || !inv.water), !!h.thirst && !d.drank)}
       ${row('toilet', '如厕', wcText, toiletActions, !!h.toilet && !d.relieved)}
-      ${built.toilet ? row('wrench', '车底污物箱', cleanText, btn('clean', '清空', !mayPark || !h.waste), !!h.waste) : ''}
+      ${Survival.hasWasteTank(built) ? row('wrench', '车底污水箱', cleanText,
+        btn('clean', '下车清理', !mayPark || !h.waste), h.wasteHasSewage) : ''}
       ${row('fridge', '食物保鲜', freshText, built.fridge ? '' : btn('build-fridge', '装冰箱', !mayPark), !built.fridge && age === 1)}
-      ${built.crossbow ? row('crossbow', '车尾弩', `弩箭 ${st.road.bolts} · 自动拦截攀车僵尸`,
+      ${p.bows.length ? row('crossbow', '车外自动弩',
+        `已装${p.bows.map(({ side }) => side).join('、')} · 共用弩箭 ${st.road.bolts}/${p.boltCapacity}`,
         btn('bolts', '补 4 支 · 木板 1 废铁 1', !mayPark || !p.canBolts), !st.road.bolts) : ''}`;
   }
 
@@ -161,8 +167,11 @@
       cropLabel, ripe ? 'ripe' : '');
     place('barrel', enabled && st.built.barrel && S.bus.built.barrel > 0.6 ? S.busToWorld(BUS.slots.barrel, roof - 62) : null,
       `雨水桶 · ${st.inv.rain}`);
-    place('waste', enabled && st.built.toilet ? S.busToWorld(BUS.slots.waste, 40) : null,
-      h.waste ? '清理污物箱' : '污物箱', h.waste ? 'dirty' : '');
+    place('dryrack', enabled && p.parked && st.built.dryrack ? S.busToWorld(BUS.slots.dryrack, roof - 49) : null, G.rackStatus());
+    const tank = enabled && p.parked && Survival.hasWasteTank(st.built) ? S.busToWorld(BUS.slots.waste, 40) : null;
+    const tankOverControls = tank && YW.Cabin.active() && UI.worldToUI(...tank)[1] - 10 >= YW.Cabin.controlsTop();
+    place('waste', tankOverControls ? null : tank,
+      h.waste ? `污水箱 · ${h.waste} 份` : '污水箱', h.waste ? 'dirty' : '');
     const target = playing && !YW.Clock.paused && VehicleDefense.hint();
     place('target', target ? [target.x, target.y] : null, target?.text, 'danger');
   }
@@ -184,10 +193,11 @@
     const freezing = Survival.fatalCold(st);
     const severe = freezing || (!d.drank && !st.inv.water && h.thirst >= R.thirst - 1) ||
       (!d.ration && !p.hasFood && h.hunger >= R.hunger - 1) ||
-      (!d.relieved && h.toilet >= R.toilet - 1) || (h.waste && h.wasteDays >= R.waste - 1);
-    const need = freezing ? '失温危险 · 制作棉衣' : severe ? '今晚有生命危险' : (p.freezing || p.nextCold) && !h.coat ? '降温 · 制作棉衣'
+      (!d.relieved && h.toilet >= R.toilet - 1) || (h.wasteHasSewage && h.wasteDays >= R.waste - 1);
+    const need = freezing ? '失温危险 · 注意保暖' : severe ? '今晚有生命危险' : (p.freezing || p.nextCold) &&
+      !h.coat && Survival.climateMode(st) !== 'heat' ? '降温 · 注意保暖'
       : !d.drank && !st.inv.water ? '缺净水' : !d.ration && !p.hasFood ? '缺口粮'
-        : !d.relieved ? '今日待如厕' : h.waste ? '污物箱待清' : '身体状况';
+        : !d.relieved ? '今日待如厕' : h.wasteHasSewage ? '污水箱待清' : '身体状况';
     el.body.dataset.health = severe ? 'danger' : h.hp < 70 ? 'warn' : 'good';
     setText(el.hp, `生命 ${h.hp}`);
     setText(el.status, need);
@@ -202,6 +212,7 @@
   function useWorld(id) {
     if (id === 'target') VehicleDefense.attack();
     else if (id === 'garden') G.plantAction();
+    else if (id === 'dryrack') G.openLaundry(true);
     else G.lifeAction(id === 'waste' ? 'clean' : id);
   }
 
@@ -213,9 +224,12 @@
     const [rx, ry] = Art.radioPosition(S.bus);
     if (built.garden && x > -184 && x < 23 && y < BUS.roof + 2 && y > BUS.roof - 61) {
       useWorld('garden');
+    } else if (built.dryrack && G.lifeInfo().parked && x > BUS.slots.dryrack - 36 && x < BUS.slots.dryrack + 36 &&
+        y > BUS.roof - 66 && y < BUS.roof - 5) {
+      useWorld('dryrack');
     } else if (built.barrel && x > 32 && x < 132 && y < BUS.roof - 11 && y > BUS.roof - 110) {
       useWorld('barrel');
-    } else if (built.toilet && Math.abs(x - BUS.slots.waste) < 38 && y > 30 && y < 59) {
+    } else if (Survival.hasWasteTank(built) && G.lifeInfo().parked && Math.abs(x - BUS.slots.waste) < 38 && y > 30 && y < 59) {
       useWorld('waste');
     } else if (G.lifeInfo().hasRadio && x > rx - 22 && x < rx + 16 && y > ry - 23 && y < ry) {
       open('radio');

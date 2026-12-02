@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const YW = window.YW;
-  const { NIGHT } = YW.DATA;
+  const { NIGHT, CLOTHES, POWER } = YW.DATA;
   const RULES = { thirst: 3, hunger: 5, cold: 3, toilet: 4, waste: 3, freshness: 5, coatCloth: 3 };
   const FOODS = ['meal', 'veg', 'food'];
   const FRESH = ['veg', 'meal'];
@@ -31,17 +31,42 @@
   const FATAL = {
     thirst: '连续三天没喝净水，死于脱水。',
     hunger: '连续五天没吃东西，死于饥饿。',
-    cold: '连续三晚没穿棉衣，死于失温。',
+    cold: '连续三个寒夜没有保暖，死于失温。',
     toilet: '连续四天没有如厕，身体撑不住了。',
-    waste: '污物箱连续三晚没有清理，死于严重污染。',
+    waste: '污水箱的如厕废水连续三晚没有清理，死于严重污染。',
     condition: '饥饿、寒冷或卫生问题耗尽了生命值。',
   };
   const DAILY = () => ({ ration: '', drank: false, relieved: false, settled: false });
+  const GARMENT_STATES = ['clean', 'dirty', 'wet', 'hanging', 'dry'];
+
+  function createClothing(saved) {
+    const worn = saved?.worn === null || Object.hasOwn(CLOTHES.items, saved?.worn) ? saved.worn : CLOTHES.first;
+    const pieces = Object.fromEntries(Object.keys(CLOTHES.items).map((id) => {
+      const piece = saved?.pieces?.[id];
+      const state = id !== worn && GARMENT_STATES.includes(piece?.state) ? piece.state : 'clean';
+      const dry = state === 'dry' ? 1 : state === 'hanging' ? YW.U.clamp(Number(piece.dry) || 0, 0, 1) : 0;
+      return [id, { state, dry }];
+    }));
+    return { worn, pieces };
+  }
+
+  function takeOff(clothing) {
+    if (clothing.worn) Object.assign(clothing.pieces[clothing.worn], { state: 'dirty', dry: 0 });
+    clothing.worn = null;
+  }
 
   function create(saved) {
+    const power = saved?.power;
     return {
       hp: 100, thirst: 0, hunger: 0, cold: 0, toilet: 0, wasteDays: 0, waste: 0, coat: false,
       outdoorDay: 0, crew: '', delivery: 0, ...saved,
+      // Before the shared tank, all stored waste came from the toilet.
+      wasteHasSewage: !!saved?.waste && (saved.wasteHasSewage ?? true),
+      power: {
+        charge: YW.U.clamp(Number(power?.charge) || 0, 0, POWER.capacity),
+        mode: Object.hasOwn(POWER.labels, power?.mode) ? power.mode : 'off',
+      },
+      clothing: createClothing(saved?.clothing),
       daily: { ...DAILY(), ...saved?.daily },
       fresh: Object.fromEntries(FRESH.map((key) => [key, (saved?.fresh?.[key] || []).map((batch) => ({ ...batch }))])),
       radio: { station: 'rain', on: true, answered: {}, ...saved?.radio },
@@ -92,9 +117,21 @@
     const h = st.survival;
     if (h.daily.relieved || h.daily.settled) return false;
     h.daily.relieved = true;
-    if (st.built.toilet) h.waste++;
+    if (st.built.toilet) addWaste(st, true);
     return true;
   }
+
+  const hasWasteTank = (built) => !!(built.toilet || built.shower);
+  function addWaste(st, sewage = false) {
+    st.survival.waste++;
+    if (sewage) st.survival.wasteHasSewage = true;
+  }
+
+  const hasClimatePower = (st) => !!(st.built.battery && st.built.ac && st.survival.power.charge >= POWER.nightCost);
+  const climateMode = (st) => hasClimatePower(st) ? st.survival.power.mode : 'off';
+  const freezing = (day) => !!YW.DATA.dayDef(day)?.freezing;
+  const hot = (day) => !!YW.DATA.dayDef(day)?.hot;
+  const coldTonight = (st) => freezing(st.day) && !st.survival.coat && climateMode(st) !== 'heat';
 
   function spoil(st) {
     const lost = {};
@@ -116,12 +153,15 @@
     trackStock(st);
     const autoFood = eat(st), autoWater = drink(st);
     d.settled = true;
-    const cold = freezing && !h.coat;
+    const climate = climateMode(st);
+    if (climate !== 'off') h.power.charge -= POWER.nightCost;
+    if (!hasClimatePower(st)) h.power.mode = 'off';
+    const cold = freezing && !h.coat && climate !== 'heat';
     h.thirst = d.drank ? 0 : h.thirst + 1;
     h.hunger = d.ration ? 0 : h.hunger + 1;
     h.cold = cold ? h.cold + 1 : 0;
     h.toilet = d.relieved ? 0 : h.toilet + 1;
-    h.wasteDays = h.waste ? h.wasteDays + 1 : 0;
+    h.wasteDays = h.wasteHasSewage ? h.wasteDays + 1 : 0;
     const harms = [
       ['thirst', h.thirst, 12, '缺水'], ['hunger', h.hunger, 6, '饥饿'],
       ['cold', h.cold, 9, '寒冷'], ['toilet', h.toilet, 3, '未如厕'], ['waste', h.wasteDays, 5, '污物未清'],
@@ -131,9 +171,10 @@
     const lost = spoil(st);
     const before = h.hp;
     const damage = missing.reduce((sum, [, days, base]) => sum + base + (days - 1) * 2, 0);
-    h.hp = fatal ? 0 : Math.max(0, Math.min(100, h.hp + (damage ? -damage : 8)));
+    const rest = 8 + (climate === 'cool' && hot(st.day) ? POWER.coolRest : 0);
+    h.hp = fatal ? 0 : Math.max(0, Math.min(100, h.hp + (damage ? -damage : rest)));
     return {
-      ration: d.ration, drink: d.drank, autoFood, autoWater, lost, hp: h.hp, hpChange: h.hp - before,
+      ration: d.ration, drink: d.drank, autoFood, autoWater, lost, climate, hp: h.hp, hpChange: h.hp - before,
       harms: missing.map(([, , , label]) => label), death: h.hp ? '' : FATAL[fatal?.[0] || 'condition'],
     };
   }
@@ -144,7 +185,7 @@
   }
 
   const newDay = (st) => { st.survival.daily = DAILY(); };
-  const freezing = (day) => !!YW.DATA.dayDef(day)?.freezing;
-  const fatalCold = (st) => freezing(st.day) && !st.survival.coat && st.survival.cold + 1 >= RULES.cold;
-  YW.Survival = { RULES, TRACKS, SIGNALS, create, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay, freezing, fatalCold };
+  const fatalCold = (st) => coldTonight(st) && st.survival.cold + 1 >= RULES.cold;
+  YW.Survival = { RULES, TRACKS, SIGNALS, create, takeOff, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay,
+    hasWasteTank, addWaste, hasClimatePower, climateMode, hot, freezing, coldTonight, fatalCold };
 })();

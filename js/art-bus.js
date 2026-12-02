@@ -6,6 +6,7 @@
   const YW = window.YW;
   const U = YW.U, Art = YW.Art, P = Art.P;
   const { clamp, lerp, css, mix, TAU, Ease } = U;
+  const { CLOTHES, POWER, BOW_MOUNTS } = YW.DATA;
 
   const BUS = (Art.BUS = {
     rear: -270, front: 272, roof: -172, floor: 0, bottom: 34, ground: 62,
@@ -17,14 +18,36 @@
     slots: {
       bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
       crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22, toilet: 114, waste: -24,
-      idle: -36, driver: 177, hatchRoof: -30,
+      ac: 92, battery: 79, screen: 28, frontBow: 288, leftBow: -74, rightBow: 183,
+      idle: -36, driver: 177, hatchRoof: -30, dryrack: 151,
     },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
     cabWindow: [158, -126, 62, 49],
     driverSeat: { y: -60, booster: 7 },   // booster: cushion for the procedural fallback kid (rigged heroes compute theirs from eye height)
+    toiletSeat: { x: 114, y: -23, footY: -7 },
     bed: { pillowX: -192, pillowY: -46, mattressY: -42, footX: -106 },
     planters: [[-178, 92], [-76, 92]],
     barrel: { x: 58, w: 48 },
+  });
+  Art.rackBounds = [BUS.slots.dryrack - 36, BUS.roof - 61, 72, 50];
+  Art.rearBowBounds = [-338, -105, 72, 47];
+  Art.screenBounds = [-8, -146, 73, 12];
+  Art.bedDrawerBounds = [-208, -25, 94, 23];
+  const bowMounts = (Art.bowMounts = {
+    rear: { muzzle: [-330, -82], workAt: [-288, -75] },
+    front: { muzzle: [330, -82], workAt: [288, -75] },
+    left: { muzzle: [-69, 31], workAt: [-74, 9] },
+    right: { muzzle: [208, -181], workAt: [183, -166] },
+  });
+  // Side-on camera. The far-side lane approaches behind the bus, the near lane from the foreground.
+  Art.sideApproach = function (direction, t) {
+    const { BASE, GROUND } = Art.W;
+    if (direction === 'left') return [lerp(-8, -74, t), lerp(GROUND + 77, GROUND + 13, t)];
+    return [lerp(427, 184, t), lerp(BASE - 12, BASE + 9, t)];
+  };
+  const POWER_BOUNDS = (Art.powerBounds = {
+    ac: [68, -141, 49, 17],
+    battery: [55, 6, 48, 26],
   });
 
   const OUT = 'rgba(46,52,52,0.85)';
@@ -36,7 +59,6 @@
     wardrobe: [-136, -132, 30, 75],
   });
   const CABIN_FIXTURES = {
-    crossbow: { bounds: [-222, -94, 61, 42], anchorY: -68, draw: drawCrossbow },
     shower: { bounds: [-104, -102, 53, 102], anchorY: 0, draw: drawShower },
     table: { bounds: [-56, -57, 54, 57], anchorY: 0, draw: drawTable },
     cabinet: { bounds: STORAGE_BOUNDS.cabinet, anchorY: 0, draw: drawCabinet },
@@ -44,7 +66,8 @@
     wardrobe: { bounds: STORAGE_BOUNDS.wardrobe, anchorY: -94, draw: drawWardrobe },
     stove: { bounds: [53, -75, 52, 75], anchorY: 0, draw: drawStove },
     purifier: { bounds: [-49, -141, 55, 94], anchorY: -106, draw: drawPurifier },
-    toilet: { bounds: [103, -49, 24, 49], anchorY: 0, draw: drawToilet },
+    ac: { bounds: POWER_BOUNDS.ac, anchorY: -132, draw: drawAirConditioner },
+    toilet: { bounds: [93, -49, 34, 49], anchorY: 0, draw: drawToilet },
   };
   const CABIN_FIXTURE_ENTRIES = Object.entries(CABIN_FIXTURES);
 
@@ -244,6 +267,45 @@
       g.beginPath(); Art.rr(g, dx, -24, 44, 18, 3); g.fillStyle = P.woodLo; g.fill(); stroke(g, 1.2, 'rgba(60,40,25,0.6)');
       g.fillStyle = BED_STYLE.knob; g.beginPath(); g.arc(dx + 22, -15, 2.2, 0, TAU); g.fill();
     }
+  }
+  function drawBedDrawer(g, open) {
+    if (open <= 0) return;
+    const depth = 11 * open;
+    g.save();
+    g.globalAlpha *= Math.min(1, open * 3);
+    for (const x of [-206, -158]) {
+      fixturePanel(g, x, -25, 44, 21, 3, '#624a36', '#48362d');
+      g.beginPath();
+      g.moveTo(x + 2, -24); g.lineTo(x + 42, -24);
+      g.lineTo(x + 44, -15 + depth * 0.65); g.lineTo(x, -15 + depth * 0.65);
+      g.closePath(); g.fillStyle = Art.vgrad(g, -24, -8, '#a87952', '#7c583b'); g.fill(); stroke(g, 1);
+    }
+    g.save();
+    g.globalAlpha *= open;
+    const shift = depth * 0.27;
+    // Blow dryer and flashlight are kept in the left drawer, books in the right.
+    g.save(); g.translate(-194, -19 + shift); g.rotate(-0.17);
+    fixturePanel(g, -8, -3.8, 15, 6.5, 2, '#c77c6f', '#92554b');
+    Art.fillRR(g, -10, -2.4, 4, 4, 1, '#76726c');
+    Art.fillRR(g, 1, 1, 3.5, 6, 1, '#a0665a');
+    g.restore();
+    g.save(); g.translate(-171, -17.8 + shift); g.rotate(0.18);
+    fixturePanel(g, -8, -2.5, 15, 5.5, 2, '#8d9b80', '#566e61');
+    fixturePanel(g, 3.5, -3.7, 5.5, 7.2, 1.7, '#c2ba94', '#737960');
+    g.restore();
+    for (const [x, angle, color] of [[-146, 0.09, '#859a89'], [-128, -0.18, '#b48668']]) {
+      g.save(); g.translate(x, -18 + shift); g.rotate(angle);
+      fixturePanel(g, -7, -4.2, 14, 8.4, 1, '#dac4a1', '#ad9672');
+      Art.fillRR(g, -7.5, -5.2, 14.5, 7.7, 0.9, color);
+      Art.fillRR(g, -5, -3.4, 2.8, 2, 0.6, '#dec9a0');
+      g.restore();
+    }
+    g.restore();
+    for (const x of [-206, -158]) {
+      fixturePanel(g, x, -26 + depth * 1.32, 44, 12, 2, '#aa815e', '#745138');
+      Art.fillRR(g, x + 19.8, -21 + depth * 1.32, 4.4, 3.1, 1.5, BED_STYLE.knob);
+    }
+    g.restore();
   }
   function drawMattress(g) {
     g.beginPath(); Art.rr(g, -208, -42, 104, 14, 7); g.fillStyle = Art.vgrad(g, -42, -28, BED_STYLE.linen, BED_STYLE.linenShade); g.fill(); stroke(g, 1.4);
@@ -498,6 +560,99 @@
     g.restore();
   }
 
+  function drawAirConditioner(g) {
+    const [x, y, w, h] = POWER_BOUNDS.ac;
+    Art.fillRR(g, x + 1.2, y + 2.5, w, h, 4, 'rgba(31,40,37,.28)');
+    fixturePanel(g, x, y, w, h, 4, '#e5ddc8', '#a6b4a8');
+    Art.fillRR(g, x + 4, y + 10.5, w - 8, 4.4, 1.4, '#526769');
+    Art.fillRR(g, x + 5, y + 11.8, w - 10, 1.2, 0.6, '#849892');
+    Art.fillRR(g, x + w - 15, y + 4, 10, 4, 1.4, '#687770');
+    g.fillStyle = '#a3967c'; g.fillRect(x + 7, y + 5, 9, 1);
+  }
+
+  function drawProjection(g, bus, t) {
+    const built = bus.built.screen || 0;
+    if (!built) return;
+    const [x, y, w] = Art.screenBounds, screen = bus.projection;
+    const drop = (screen?.drop || 0) * 49;
+    const down = y + 8;
+    g.save();
+    g.globalAlpha *= clamp(built * 1.5, 0, 1);
+    if (drop > 1) {
+      fixturePanel(g, x + 3, down, w - 6, drop, 1.4, '#e2ddc7', '#c2bb9f');
+      if (screen.playing && drop > 2) {
+        const room = w - 12, h = 42, left = x + 6, top = down + 3;
+        const phase = t - screen.started;
+        g.save();
+        g.beginPath(); g.rect(left, top, room, Math.min(drop - 1, h)); g.clip();
+        g.globalAlpha *= clamp((drop - 10) / 35, 0, 1);
+        g.fillStyle = Art.vgrad(g, top, top + h, '#8396ab', '#e4be93');
+        g.fillRect(left, top, room, h);
+        g.fillStyle = '#f6d6a0'; g.beginPath(); g.arc(left + 45 - Math.sin(phase * 0.47) * 6, top + 11, 4.6, 0, TAU); g.fill();
+        for (const [i, color] of ['#859c99', '#5c807a', '#526963'].entries()) {
+          g.beginPath(); g.moveTo(left, top + h);
+          for (let j = 0; j <= 10; j++) {
+            const xx = left + room * j / 10;
+            g.lineTo(xx, top + 19 + i * 6 + Math.sin(j * 1.6 + i + phase * (0.33 + i * 0.23)) * (5 + i));
+          }
+          g.lineTo(left + room, top + h); g.closePath(); g.fillStyle = color; g.fill();
+        }
+        g.beginPath(); g.moveTo(left + 23, top + h); g.lineTo(left + 34, top + 31); g.lineTo(left + 38, top + 31); g.lineTo(left + 49, top + h);
+        g.closePath(); g.fillStyle = '#9c8c76'; g.fill();
+        const movieBus = left + 26 + (phase * 5 % 25);
+        Art.fillRR(g, movieBus, top + 33, 11, 5.5, 1.4, '#ddd2ae');
+        Art.fillRR(g, movieBus + 2, top + 34, 6, 2.1, 0.5, '#627e7d');
+        g.fillStyle = '#414745'; g.fillRect(movieBus + 2, top + 38.2, 2, 1.5); g.fillRect(movieBus + 8, top + 38.2, 2, 1.5);
+        g.restore();
+      }
+      fixturePanel(g, x + 1, down + drop - 1, w - 2, 3.6, 1.5, '#9d9c8b', '#586762');
+    }
+    fixturePanel(g, x, y, w, 8.8, 3, '#c4b497', '#666f61');
+    Art.fillRR(g, x + 5, y + 5.8, w - 10, 1.7, 0.8, '#4f5d55');
+    fixturePanel(g, x + w - 17, y + 0.8, 11, 5.8, 1.5, '#75857b', '#505c58');
+    if (screen?.playing) Art.fillRR(g, x + w - 13, y + 2.7, 3.2, 1.5, 0.7, '#c3d591');
+    g.restore();
+  }
+
+  function drawClimateAir(g, bus, t) {
+    const mode = bus.power?.mode;
+    if (!mode || mode === 'off' || bus.speed > 5 || bus.built.ac < 0.95 ||
+        bus.built.battery < 0.95 || bus.power.charge < POWER.nightCost) return;
+    const [x, y, w, h] = POWER_BOUNDS.ac;
+    const color = mode === 'heat' ? '#eac481' : '#9bd0d2';
+    g.save();
+    Art.fillRR(g, x + w - 12.5, y + 5, 5.6, 1.9, 0.9, color);
+    g.strokeStyle = color; g.lineCap = 'round'; g.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * 0.85 + i / 3) % 1;
+      const top = y + h + 12 * phase;
+      const left = x + 11 + 11 * i - 3 * phase;
+      g.save();
+      g.globalAlpha *= Math.sin(Math.PI * phase) * 0.55;
+      g.beginPath();
+      g.moveTo(left, top);
+      g.quadraticCurveTo(left - 5, top + 3, left - 5, top + 9);
+      g.stroke();
+      g.restore();
+    }
+    g.restore();
+  }
+
+  function drawBattery(g, bus) {
+    if (!bus.built.battery) return;
+    const [x, y, w, h] = POWER_BOUNDS.battery;
+    g.save();
+    g.globalAlpha *= bus.built.battery;
+    fixturePanel(g, x, y, w, h, 3.5, '#486b67', '#354946');
+    fixturePanel(g, x + 4, y + 4, w - 8, h - 8, 2.5, '#8e9f8c', '#586d61');
+    Art.fillRR(g, x + 8, y + 8, w - 16, 10, 1.5, '#2c433e');
+    const count = Math.floor(bus.power?.charge || 0);
+    for (let i = 0; i < POWER.capacity; i++) {
+      Art.fillRR(g, x + 10 + i * 4.8, y + 10, 3.3, 6, 0.6, i < count ? '#c4cd86' : '#597060');
+    }
+    g.restore();
+  }
+
   function drawTable(g) {
     fixtureShadow(g, -29, 25);
     // Folding stool beside the dining table, placed behind whoever sits down.
@@ -542,27 +697,39 @@
     Art.fillRR(g, -131.5, -78.5, 21, 2, 0.6, '#aa7d53');
   }
 
-  const wardrobeClothes = [[-125.5, '#aec1ad', '#708c80'], [-117, '#dbae91', '#a87863']];
+  function drawGarment(g, x, y, id, size, sway = 0, wet = false) {
+    const item = CLOTHES.items[id];
+    if (!item) return;
+    g.save(); g.translate(x, y); g.scale(size, size); g.transform(1, 0, sway / 28, 1, 0, 0);
+    g.beginPath();
+    g.moveTo(-5, 0); g.lineTo(-10, 2); g.lineTo(-15, 10); g.lineTo(-10, 13);
+    g.lineTo(-7, 9); g.lineTo(-8, 27);
+    g.quadraticCurveTo(0, 29, 8, 27);
+    g.lineTo(7, 9); g.lineTo(10, 13); g.lineTo(15, 10);
+    g.lineTo(10, 2); g.lineTo(5, 0); g.quadraticCurveTo(0, 6, -5, 0); g.closePath();
+    g.fillStyle = Art.vgrad(g, 0, 28, wet ? item.shade : item.color, item.shade);
+    g.fill(); stroke(g, 1.45, '#4a5150');
+    g.beginPath(); g.moveTo(0, 4); g.lineTo(0, 27); g.moveTo(2, 11); g.lineTo(6, 11);
+    stroke(g, 1.2, 'rgba(250,233,197,0.46)');
+    g.restore();
+  }
+  Art.drawGarment = drawGarment;
 
   function drawWardrobeContents(g, bus, sprites) {
     const { cargo, lifeActivity, cabinStockOpen } = bus;
     const open = lifeActivity?.id === 'wardrobe'
       ? Ease.inOutSine(clamp((lifeActivity.progress - 0.22) / 0.62, 0, 1))
       : Number(cabinStockOpen === 'wardrobe');
-    if (open > 0.03 && cargo.cloth > 0) {
-      for (let i = 0; i < Math.min(cargo.cloth, wardrobeClothes.length); i++) {
-        const [x, color, shade] = wardrobeClothes[i];
-        g.beginPath(); g.moveTo(x, -119.3); g.bezierCurveTo(x + 2, -119.3, x + 2, -116, x, -115);
-        g.lineTo(x, -113); g.lineTo(x - 4.5, -110); g.lineTo(x + 4.5, -110); g.lineTo(x, -113);
-        stroke(g, 0.8, '#d7c9ad');
-        g.beginPath();
-        g.moveTo(x - 2.5, -112); g.lineTo(x - 5.3, -108); g.lineTo(x - 3.7, -102);
-        g.lineTo(x - 2.3, -104); g.lineTo(x - 2.6, -88); g.lineTo(x + 3.3, -88);
-        g.lineTo(x + 2.9, -104); g.lineTo(x + 4.2, -102); g.lineTo(x + 5.5, -108);
-        g.lineTo(x + 2.6, -112); g.quadraticCurveTo(x, -108, x - 2.5, -112); g.closePath();
-        g.fillStyle = Art.vgrad(g, -112, -88, color, shade); g.fill(); stroke(g, 0.65);
-      }
-      Art.blit(g, sprites.stock.cloth, -121, -63, 0.95, 0.95);
+    if (open > 0.03 && bus.clothing) {
+      Object.entries(bus.clothing.pieces).forEach(([id, piece], i) => {
+        if (id !== bus.clothing.worn && piece.state === 'clean') {
+          const x = -126 + i * 10;
+          g.beginPath(); g.moveTo(x + 1, -118); g.quadraticCurveTo(x - 3, -119, x, -114); g.lineTo(x, -111);
+          stroke(g, 0.85, '#d8ccaf');
+          drawGarment(g, x, -111, id, 0.38);
+        }
+      });
+      if (cargo.cloth > 0) Art.blit(g, sprites.stock.cloth, -121, -63, 0.95, 0.95);
     }
     const face = lerp(23, 3.5, open);
     g.save();
@@ -653,6 +820,7 @@
   }
 
   function drawToilet(g) {
+    fixturePanel(g, 94, -6, 14, 5, 1.6, '#a98e66', '#705d46');
     g.save(); g.translate(103, -49);
     fixturePanel(g, 8, 5, 14, 22, 3, '#b6c9bd', '#708e86');
     fixturePanel(g, 1, 25, 21, 5, 2, '#f1efdb', '#b8c8b6');
@@ -664,11 +832,20 @@
   }
 
   Art.drawWasteBox = function (g, bus) {
-    const p = bus.built.toilet;
+    const p = Math.max(bus.built.toilet || 0, bus.built.shower || 0);
     if (!p) return;
+    const prog = bus.lifeActivity?.id === 'cleanWaste' ? bus.lifeActivity.progress : 0;
+    const out = Ease.inOutSine(clamp((prog - 0.16) / 0.22, 0, 1)) * (1 - Ease.inOutSine(clamp((prog - 0.78) / 0.20, 0, 1)));
+    const pour = Math.sin(Math.PI * clamp((prog - 0.41) / 0.40, 0, 1));
     g.save();
     g.translate(BUS.slots.waste, 40);
     g.globalAlpha *= clamp(p, 0, 1);
+    if (out > 0) {
+      fixturePanel(g, -32, -10, 63, 9, 2, '#475853', '#283a37');
+      Art.fillRR(g, -66, 24, 39, 7, 2, '#798078');
+    }
+    g.translate(-35 * out, 16 * out);
+    g.rotate(-pour * 0.35);
     fixturePanel(g, -30, -9, 60, 20, 4, '#647971', '#354740');
     fixturePanel(g, -24, -5, 25, 12, 2, '#354540', '#24302b');
     const fill = Math.min(3, bus.wasteLevel || 0);
@@ -676,7 +853,7 @@
       g.fillStyle = fill > 1 ? '#d9935d' : '#a9ab69';
       g.fillRect(-22, 4 - fill * 2, 21, fill * 2);
     }
-    fixturePanel(g, 8, -3, 16, 6, 2, '#b3b5a7', '#7b8175');
+    fixturePanel(g, -25, -6, 13, 5, 2, '#b3b5a7', '#7b8175');
     g.restore();
   };
 
@@ -699,6 +876,48 @@
     stroke(g, 2.2, '#657570');
     fixturePanel(g, -195, -59, 7, 4, 1.8, '#c1936a', '#805e47');
   }
+
+  function drawEndBow(g, recoil) {
+    fixturePanel(g, -277, -105, 13, 48, 3, '#9ba29b', '#596e6c');
+    fixturePanel(g, -299, -74, 31, 8, 2, '#aeb3a9', '#566b69');
+    g.beginPath();
+    g.moveTo(-295, -66); g.lineTo(-274, -56);
+    stroke(g, 3.5, '#677d79');
+    for (const y of [-98, -62]) Art.fillRR(g, -272, y, 3, 3, 1, '#ded8b6');
+    g.translate(-495 + 3 * recoil, 0);
+    g.scale(-1, 1);
+    drawCrossbow(g);
+  }
+
+  function drawSideBow(g, mount, recoil) {
+    const [x, y] = mount.workAt, [tipX, tipY] = mount.muzzle;
+    fixturePanel(g, x - 10, y - 5, 20, 10, 3, '#a3afa5', '#5d6c67');
+    g.translate(tipX, tipY);
+    g.rotate(Math.atan2(tipY - y, tipX - x));
+    g.translate(-3 * recoil, 0);
+    fixturePanel(g, -26, -4, 24, 7, 2, '#ad8764', '#735644');
+    g.beginPath(); g.moveTo(-13, -12); g.quadraticCurveTo(0, 0, -13, 12);
+    stroke(g, 3.2, '#77908b');
+    g.beginPath(); g.moveTo(-13, -12); g.lineTo(-19, 0); g.lineTo(-13, 12);
+    stroke(g, 0.9, '#e3dac3');
+    g.beginPath(); g.moveTo(-19, 0); g.lineTo(1, 0); stroke(g, 1.8, '#d2c4aa');
+  }
+
+  Art.drawVehicleBows = function (g, bus, t) {
+    for (const [direction, { id }] of Object.entries(BOW_MOUNTS)) {
+      const p = clamp(bus.built[id] || 0, 0, 1);
+      if (!p && bus.ghost !== id) continue;
+      const shot = bus.bowShots?.[direction];
+      const recoil = shot ? clamp(1 - (t - shot.at) * 12, 0, 1) : 0;
+      g.save();
+      g.globalAlpha *= p || (0.46 + 0.14 * Math.sin(t * 6));
+      if (direction === 'rear' || direction === 'front') {
+        if (direction === 'front') g.scale(-1, 1);
+        drawEndBow(g, recoil);
+      } else drawSideBow(g, bowMounts[direction], recoil);
+      g.restore();
+    }
+  };
 
   /* cargo pile shows what the inventory holds */
   // A handful of physical items represent each stack. Exact quantities are shown in the cabin HUD.
@@ -771,6 +990,16 @@
       stroke(g, 0.85, '#a2b88e');
       Art.fillRR(g, 1.3, -5.8, 3, 1.8, 0.6, '#d1b38b');
     },
+    batteryCell(g) {
+      Art.fillRR(g, -2.9, -8.1, 1.5, 2.3, 0.5, '#b6bca0');
+      Art.fillRR(g, 1.4, -8.1, 1.5, 2.3, 0.5, '#b6bca0');
+      fixturePanel(g, -4, -6.6, 8, 6.6, 1, '#819882', '#53685a');
+      Art.fillRR(g, -2, -4.2, 4, 1.1, 0.5, '#d1cc98');
+    },
+    acCore(g) {
+      fixturePanel(g, -4.8, -6.2, 9.6, 6.2, 1.1, '#b8beb0', '#738887');
+      Art.fillRR(g, -3.5, -3.3, 7, 1.6, 0.7, '#536869');
+    },
   };
 
   const cabinetRows = [
@@ -788,13 +1017,14 @@
     ['water', 32, -4, 3, 5, 0.72], ['veg', 48, -2.8, 1, 0, 0.62], ['meal', 46, -13, 1, 0, 0.78],
   ];
   const wardrobeRows = [['cloth', -121, -63, 1, 0, 0.95]];
-  const partRows = YW.DATA.FURNISHING_PARTS.map((key, index) => [key, 5.5 + index * 8, -64, 1, 0, 0.85]);
+  const partRows = YW.DATA.FURNISHING_PARTS.map((key, index) => [key, 4 + index * 4.6, -64, 1, 0, 0.58]);
   const cratePartRows = partRows.map(([key, x, , cap, spacing, scale]) => [key, x, -23, cap, spacing, scale]);
 
+  const supplyCanX = (bus) => bus.built.toilet > 0.5 ? -38 : BUS.door;
   Art.cargoSpot = function (bus, key) {
-    if (key === 'fuel') return [BUS.door + 18, -11];
+    if (key === 'fuel') return [supplyCanX(bus) + 18, -11];
     if (key === 'rain') return bus.built.barrel
-      ? [BUS.slots.barrel, BUS.roof - 52] : [BUS.door + 6, -11];
+      ? [BUS.slots.barrel, BUS.roof - 52] : [supplyCanX(bus) + 6, -11];
     const stock = YW.DATA.CABIN_STOCK;
     let rows = bus.built.cabinet ? cabinetRows : crateRows;
     if (stock.fridge.includes(key)) rows = bus.built.fridge ? fridgeRows : pantryRows;
@@ -894,11 +1124,12 @@
     }
   }
 
-  function drawShowerInUse(g, t, progress) {
+  function drawShowerInUse(g, t, pose) {
+    const { progress, running, garment } = pose;
     const closed = Ease.inOutSine(clamp(Math.min(progress / 0.18, (1 - progress) / 0.18), 0, 1));
     if (closed <= 0) return;
     const x0 = -58 - 43 * closed, x1 = -57, top = -91, bottom = -9;
-    if (closed > 0.75) {
+    if (running && closed > 0.75) {
       for (let i = 0; i < 12; i++) {
         const fall = (t * 2.75 + i * 0.129) % 1;
         const x = -82.7 + (i % 5 - 2) * (0.55 + fall * 2.6);
@@ -927,7 +1158,11 @@
       stroke(g, 1.5, i % 2 ? 'rgba(105,58,72,0.28)' : 'rgba(255,212,179,0.32)');
     }
     g.restore();
-    if (closed < 0.82) return;
+    if (garment && progress >= CLOTHES.shower.undress && progress < 0.97) {
+      g.beginPath(); g.moveTo(-106, -67); g.lineTo(-106, -61); stroke(g, 1.5, '#806b5b');
+      drawGarment(g, -106, -60, garment, 0.65, 1.1 * Math.sin(t * 5));
+    }
+    if (!running || closed < 0.82) return;
     for (let i = 0; i < 5; i++) {
       const age = (t * 3.6 + i / 5) % 1;
       const x = -97 + ((i * 11) % 37), y = -6 - Math.sin(age * Math.PI) * 5;
@@ -935,6 +1170,24 @@
       g.fillRect(x + age * 3, y, 1.3, 2);
     }
     drawSteam(g, -77, -92, t, 0.39);
+  }
+
+  function drawLaundryBasin(g, bus, t) {
+    const washing = bus.lifeActivity?.id === 'wash';
+    const x = -53, y = -10;
+    fixturePanel(g, x - 12, y - 1, 24, 11, 3, '#92b3b1', '#4b716f');
+    g.fillStyle = washing ? '#89bbc6' : '#496b6d';
+    g.beginPath(); g.ellipse(x, y, 10.5, 3, 0, 0, TAU); g.fill();
+    const pieces = bus.clothing?.pieces;
+    const loose = washing ? bus.lifeActivity.garment
+      : Object.keys(pieces || {}).find((id) => ['dirty', 'wet'].includes(pieces[id].state));
+    if (!loose) return;
+    drawGarment(g, x, y - 6.5, loose, 0.32, washing ? Math.sin(t * 17) * 2.4 : 0, washing || pieces[loose].state === 'wet');
+    if (washing) for (let i = 0; i < 5; i++) {
+      const age = (t * 2.7 + i * 0.17) % 1;
+      g.fillStyle = css('#bce8e8', Math.sin(age * Math.PI) * 0.9);
+      g.fillRect(x - 11 + i * 5, y - 3 - Math.sin(age * Math.PI) * 7, 1.2, 2.7);
+    }
   }
 
   /* ---------- main entry points (bus-local coordinates) ---------- */
@@ -987,7 +1240,10 @@
     if (b.bed < 0.12) { g.fillStyle = 'rgba(240,232,214,0.9)'; g.save(); g.translate(-80, -2); g.rotate(0.2); g.fillRect(-8, -3, 16, 3); g.restore(); }
     g.fillStyle = 'rgba(240,232,214,0.85)'; g.save(); g.translate(14, -2); g.rotate(-0.25); g.fillRect(-6, -2, 12, 2.5); g.restore();
     // bed
-    if (b.bed > 0.15) drawBed(g, s, b.bed, bedOccupied);
+    if (b.bed > 0.15) {
+      drawBed(g, s, b.bed, bedOccupied);
+      if (b.bed > 0.95) drawBedDrawer(g, bus.drawerOpen || 0);
+    }
     for (const [id, f] of CABIN_FIXTURE_ENTRIES) {
       if (!(b[id] > 0)) continue;
       const p = clamp(Number(b[id]), 0, 1);
@@ -1004,9 +1260,9 @@
       g.fillStyle = `rgba(146,211,202,${(1 - a) * 0.9})`;
       g.fillRect(-25, -50 + a * 13, 1.4, 2.2);
     }
-    // Keep fluid canisters by the door, with rainwater moving to the roof when a barrel is fitted.
-    if (!b.barrel && bus.cargo.rain > 0) drawFuelCan(g, BUS.door, true);
-    if (bus.cargo.fuel > 0) drawFuelCan(g, BUS.door + 12);
+    const cans = supplyCanX(bus);
+    if (!b.barrel && bus.cargo.rain > 0) drawFuelCan(g, cans, true);
+    if (bus.cargo.fuel > 0) drawFuelCan(g, cans + 12);
     if (bus.decor && bus.decor.radio > 0) drawRadio(g, bus, t);
     // driver seat + controls
     Art.blit(g, s.driverSeat, 0, 0);
@@ -1024,11 +1280,16 @@
     }
     drawDash(g, bus, t);
     if (inside) inside(g);
-    if (b.shower > 0.95 && activity?.id === 'shower') drawShowerInUse(g, t, activity.progress);
+    if (b.shower > 0.95) {
+      drawLaundryBasin(g, bus, t);
+      if (activity?.id === 'shower') drawShowerInUse(g, t, activity);
+    }
     // string lights
     if (b.lamp > 0) drawLights(g, bus, t);
+    drawClimateAir(g, bus, t);
+    drawProjection(g, bus, t);
     // ghost preview
-    if (bus.ghost) drawGhost(g, bus.ghost, t);
+    if (bus.ghost && bus.ghost !== 'battery') drawGhost(g, bus.ghost, t);
     g.restore();
   };
 
@@ -1122,6 +1383,8 @@
     if (id === 'bed') { Art.rr(g, -214, -64, 112, 64, 6); }
     else if (id === 'lamp') { g.moveTo(-214, -136); g.quadraticCurveTo(-162, -112, -110, -136); g.quadraticCurveTo(-58, -112, -6, -136); g.quadraticCurveTo(46, -112, 98, -136); }
     else if (id === 'engine') { Art.rr(g, -268, -108, 36, 80, 6); }
+    else if (id === 'battery') { Art.rr(g, ...POWER_BOUNDS.battery, 4); }
+    else if (id === 'screen') { Art.rr(g, ...Art.screenBounds, 3); }
     else if (CABIN_FIXTURES[id]) { Art.rr(g, ...CABIN_FIXTURES[id].bounds, 5); }
     if (id === 'lamp') g.stroke(); else { g.fill(); g.stroke(); }
     g.restore();
@@ -1173,6 +1436,8 @@
       Art.text(g, '余 温 号', -10, 14, 20, 'rgba(250,244,228,0.92)', { family: '"ZCOOL XiaoWei","Noto Serif SC",serif', weight: 400, shadow: 'rgba(30,50,50,0.5)' });
       g.restore();
     }
+    drawBattery(g, bus);
+    if (bus.ghost === 'battery') drawGhost(g, bus.ghost, t);
   };
 
   function drawWheel(g, x, y, rot, speed) {
@@ -1245,8 +1510,27 @@
         Art.blit(g, s.funnel, bx, roofY, kf, 1);
       }
     }
+    if (b.dryrack > 0) {
+      const x = BUS.slots.dryrack;
+      g.save(); g.translate(x, roofY + 8); g.scale(1, Math.max(0.05, b.dryrack));
+      for (const pole of [-33, 33]) {
+        fixturePanel(g, pole - 5, -3, 10, 5, 1.5, '#ad8f69', '#685a47');
+        fixturePanel(g, pole - 2, -46, 4, 45, 1.4, '#a49077', '#685c51');
+        Art.fillRR(g, pole - 2.8, -46.5, 5.6, 3, 1, '#e0d4ad');
+      }
+      g.beginPath(); g.moveTo(-33, -42); g.quadraticCurveTo(0, -38, 33, -42); stroke(g, 1.8, '#d1b790');
+      Object.entries(bus.clothing?.pieces || {}).forEach(([id, piece], i) => {
+        if (piece.state !== 'hanging' && piece.state !== 'dry') return;
+        const offset = -15 + i * 30;
+        drawGarment(g, offset, -39, id, 0.94, Math.sin(t * 4 + i * 1.9) * (2.6 + bus.speed / 80), piece.state === 'hanging');
+        Art.fillRR(g, offset - 6, -43, 3, 6, 0.8, '#d7a45b');
+        Art.fillRR(g, offset + 3, -43, 3, 6, 0.8, '#d7a45b');
+      });
+      g.restore();
+    }
     if (bus.ghost === 'garden') ghostRoof(g, t, [[-178, roofY - 26, 194, 26]]);
     if (bus.ghost === 'barrel') ghostRoof(g, t, [[BUS.barrel.x - 8, roofY - 110, 64, 110]]);
+    if (bus.ghost === 'dryrack') ghostRoof(g, t, [Art.rackBounds]);
   };
   function ghostRoof(g, t, rects) {
     const a = 0.55 + 0.25 * Math.sin(t * 5);

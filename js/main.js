@@ -29,12 +29,15 @@
     last = now;
     const dt = Math.min(0.05, realDt) * (YW.Clock.speed || 1);   // speed: fast-forward (build-all montage, automated runs)
     YW.Clock.update(dt, realDt);
-    if (!YW.Clock.paused) S.update(dt);
-    YW.Cabin.frame(YW.Clock.paused ? 0 : dt);
-    YW.SurvivalUI.frame();
-    YW.Roadside.frame();
-    YW.Bridge.frame();
-    S.render();
+    if (YW.Winter.active()) YW.Winter.frame(YW.Clock.paused ? 0 : dt);
+    else {
+      if (!YW.Clock.paused) S.update(dt);
+      YW.Cabin.frame(YW.Clock.paused ? 0 : dt);
+      YW.SurvivalUI.frame();
+      YW.Roadside.frame();
+      YW.Bridge.frame();
+      S.render();
+    }
     UI.frame(dt);
     YW.Audio && YW.Audio.frame(dt);
     requestAnimationFrame(frame);

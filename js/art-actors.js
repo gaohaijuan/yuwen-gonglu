@@ -4,6 +4,7 @@
   const YW = window.YW;
   const U = YW.U, Art = YW.Art, P = Art.P;
   const { TAU, clamp, lerp, Ease } = U;
+  const { CLOTHES } = YW.DATA;
   const OUT = 'rgba(46,38,32,0.9)';
 
   function limb(g, x0, y0, len, ang, w, color) {
@@ -85,7 +86,34 @@
   Art.heroScale = (id) => { const hs = Object.values(HEROES).map((x) => x.meta._height || 67); return HEROES[id] ? (HEROES[id].meta._height || 67) / Math.max(...hs) : 1; };
   Art.heroPortrait = (id) => (HEROES[id] ? `${HEROES[id].meta._dir}/full.png` : '');
   Art.heroPart = (n) => (cur && cur.ready ? { img: cur.parts[n], meta: cur.meta[n], upp: cur.rig.upp } : null);
-  let RIG = KID_RIG, rigMeta = null, PARTS = null;
+  let RIG = KID_RIG, rigMeta = null, PARTS = null, outfit = null;
+  const tintedParts = new WeakMap();
+
+  function clothingStyle(h) {
+    const pose = h.lifeActivity;
+    if (pose?.id === 'shower' && pose.progress >= CLOTHES.shower.undress) return CLOTHES.base;
+    if (pose?.id === 'dress' && pose.progress > 0.65) return CLOTHES.items[pose.garment];
+    if (h.outfit === null) return CLOTHES.base;
+    return h.outfit === CLOTHES.first ? null : CLOTHES.items[h.outfit];
+  }
+
+  function tintedPart(part, color) {
+    if (!color) return part;
+    let variants = tintedParts.get(part);
+    if (!variants) { variants = new Map(); tintedParts.set(part, variants); }
+    if (!variants.has(color)) {
+      const c = Art.canvas(part.naturalWidth || part.width, part.naturalHeight || part.height);
+      const x = c.getContext('2d');
+      x.drawImage(part, 0, 0);
+      x.globalCompositeOperation = 'color';
+      x.fillStyle = color;
+      x.fillRect(0, 0, c.width, c.height);
+      x.globalCompositeOperation = 'destination-in';
+      x.drawImage(part, 0, 0);
+      variants.set(color, c);
+    }
+    return variants.get(color);
+  }
 
   function part(g, n, x, y, rot, sx, sy) {
     const m = rigMeta[n], u = RIG.upp;
@@ -93,7 +121,8 @@
     g.translate(x, y);
     if (rot) g.rotate(rot);
     if ((sx || 1) !== 1 || (sy || 1) !== 1) g.scale(sx || 1, sy || 1);
-    g.drawImage(PARTS[n], -m.pivot[0] * u, -m.pivot[1] * u, m.w * u, m.h * u);
+    const sprite = n === 'torso' ? tintedPart(PARTS[n], outfit?.color) : PARTS[n];
+    g.drawImage(sprite, -m.pivot[0] * u, -m.pivot[1] * u, m.w * u, m.h * u);
     g.restore();
   }
   function handAt(n, x, y, rot) {
@@ -146,8 +175,8 @@
   }
   /* forward kinematics: a = upper angle, b = elbow/knee bend, f = absolute foot angle (canvas rotation:
      the hanging limb turns toward (-sin r, cos r), negative = forward when facing right) */
-  function limbFK(g, n, x, y, a, b, f) { return limbFKc(g, cur, RIG, n, x, y, a, b, f); }
-  function limbFKc(g, H, rig, n, x, y, a, b, f) {
+  function limbFK(g, n, x, y, a, b, f) { return limbFKc(g, cur, RIG, n, x, y, a, b, f, n[0] === 'a' ? outfit?.shade : null); }
+  function limbFKc(g, H, rig, n, x, y, a, b, f, shade) {
     const S = segments(H, n), m = H.meta[n], u = rig.upp;
     const U = (S.split - m.pivot[1]) * u, L = (S.grip - S.split) * u;
     const ex = x - Math.sin(a) * U, ey = y + Math.cos(a) * U;
@@ -160,7 +189,7 @@
     };
     if (S.foot) blit(S.foot, kx, ky, f || 0, S.ankle);
     blit(S.lower, ex, ey, a2, S.split);
-    blit(S.upper, x, y, a, m.pivot[1]);
+    blit(tintedPart(S.upper, shade), x, y, a, m.pivot[1]);
     return [kx, ky, a2];
   }
   /* hip → sole height of a leg pose (keeps the planted foot on the ground) */
@@ -279,10 +308,14 @@
     const p = clamp(activity.progress || 0, 0, 1);
     const amount = enterAndLeave(p);
     const { id } = activity;
-    if (id === 'read') {
+    if (id === 'read' || id === 'bedRead') {
       const phase = (p * 2.35 + 0.08) % 1;
       const page = ramp(phase, 0.54, 0.67) * (1 - ramp(phase, 0.67, 0.78));
-      return { id, amount, seat: -17, lean: 0.13, turn: page, hand: [18 - 6 * page, -31 - 7 * page], other: [14, -31] };
+      const bed = id === 'bedRead';
+      const seat = bed ? Art.BUS.bed.mattressY : -17;
+      const bookY = seat - (bed ? 6 : 12);
+      return { id: 'read', amount, seat, bed, bookY, lean: 0.14, turn: page,
+        hand: [18 - 6 * page, bookY - 2 - 7 * page], other: [14, bookY - 2] };
     }
     if (id === 'eat') {
       const phase = (p * 3.25 + 0.2) % 1;
@@ -305,7 +338,26 @@
       const swing = ramp(p, 0.22, 0.84);
       return { id, amount, lean: 0.05, hand: [9 + 8 * swing, -57], other: [4, -29] };
     }
+    if (id === 'drawer') {
+      const pull = ramp(p, 0.42, 0.74);
+      return { id, amount, crouch: 13 * k, lean: 0.31, hand: [27 - pull * 7, -15 + 7 * pull], other: [15, -23] };
+    }
+    if (id === 'toilet') {
+      return { id, amount, seat: Art.BUS.toiletSeat.y, lean: 0.08, hand: [11, -22], other: [7, -22] };
+    }
+    if (id === 'cleanWaste') {
+      return { id, amount, crouch: 11 * k, lean: 0.3, hand: [14 + Math.sin(p * Math.PI) * 5, -22], other: [12, -17] };
+    }
+    if (id === 'wash') {
+      const rub = Math.sin(p * TAU * 4);
+      return { id, amount, crouch: 5 * k, lean: 0.21, hand: [9 + rub * 4, -15], other: [11 - rub * 3, -17] };
+    }
+    if (id === 'dress' || id === 'hang') {
+      const high = ramp(p, 0.1, 0.45);
+      return { id, amount, lean: 0.06, hand: [14 + high * 3, -32 - high * 19], other: [12, -33 - high * 13] };
+    }
     if (id === 'shower') {
+      if (!activity.running) return { id, amount, lean: 0.07, hand: [12, -41], other: [9, -42] };
       const scrub = p * TAU * 3.1;
       return { id, amount: amount * ramp(p, 0.12, 0.3), lean: 0.08, hand: [(7 + 2.5 * Math.cos(scrub)) * k, (-52 + 2.4 * Math.sin(scrub)) * k], other: [6, -38] };
     }
@@ -351,6 +403,7 @@
 
   function drawHeroRig(g, h, t) {
     RIG = cur.rig; rigMeta = cur.meta; PARTS = cur.parts;
+    outfit = clothingStyle(h);
     const K = RIG.k;
     const st = h.state, ph = h.phase || 0;
     g.save();
@@ -372,7 +425,7 @@
 
     let by, lean, crouch = 0;
     if (ik) {
-      crouch = life?.id === 'defend' ? 4 * life.amount
+      crouch = life?.crouch ? life.crouch * life.amount : life?.id === 'defend' ? 4 * life.amount
         : reach ? clamp(reach.y - RIG.shoulderY - 11, 0, -RIG.hipY * 0.62) * reach.amount : 0;
       by = sit ? seatY - RIG.hipY : crouch;
       // squatting folds the body forward over the knees
@@ -421,15 +474,17 @@
     } else limbFK(g, 'armB', RIG.armX.b, shY, aB, bB);
     // legs
     if (life?.seat) {
-      bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, 8, life.amount), -2.6 * K), 1, true);
-      bendLimb(g, 'legF', RIG.legX.f, hipY, local(lerp(4, 12, life.amount), -2.6 * K), 1, true);
+      const footY = life.bed ? lerp(-2.6 * K, life.seat + 23, life.amount)
+        : life.id === 'toilet' ? lerp(-2.6 * K, Art.BUS.toiletSeat.footY, life.amount) : -2.6 * K;
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, 8, life.amount), footY), 1, true);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local(lerp(4, 12, life.amount), footY), 1, true);
     } else if (rest) {
       bendLimb(g, 'legB', RIG.legX.b, hipY, [5 * K, hipY * 0.28], h.restBend, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, [9 * K, hipY * 0.22], h.restBend, true);
     } else if (life?.id === 'defend') {
       bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3 - 3 * life.amount, -2.6 * K), 1, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, local(4 + 4 * life.amount, -2.6 * K), 1, true);
-    } else if (reach && crouch > 0.7) {
+    } else if ((reach || life?.crouch) && crouch > 0.7) {
       // a real squat: the front foot steps out so the knee juts forward past the coat;
       // deeper down the back leg kneels, knee near the floor and the boot on its toes
       const k = clamp(crouch / (-RIG.hipY * 0.62), 0, 1), kneel = clamp((k - 0.45) / 0.55, 0, 1);
@@ -448,7 +503,7 @@
     }
     // head: drawn before the torso so the scarf wraps over the neck; it trails the body a little
     const headY = RIG.neckY + by + chest;
-    const nod = life ? (life.id === 'defend' ? -0.21 : 0.12) * life.amount
+    const nod = life ? (life.id === 'defend' ? -0.21 : life.bed ? 0.18 : 0.12) * life.amount
       : reach ? clamp((reach.y - headY - 12) * 0.009, -0.1, 0.23) * reach.amount
       : cNod;
     part(g, 'head', 1, headY, nod);
@@ -487,7 +542,7 @@
     if (life) {
       if (life.id === 'read' && life.amount > 0.1) {
         g.save(); g.globalAlpha *= life.amount;
-        drawBook(g, ...local(18, -29), life.turn);
+        drawBook(g, ...local(18, life.bookY), life.turn);
         g.restore();
       }
       if (life.id === 'eat') {
@@ -500,6 +555,9 @@
         g.save(); g.globalAlpha *= life.amount;
         drawUtensil(g, ...at, life);
         g.restore();
+      }
+      if ((life.id === 'dress' || life.id === 'hang') && life.amount > 0.2) {
+        Art.drawGarment(g, at[0], at[1], h.lifeActivity.garment, 0.61);
       }
       hand = [at[0], at[1], -1.2];
     } else if (reach) {
@@ -723,11 +781,14 @@
       const life = cabinPose(h.lifeActivity, 1);
       if (life) {
         const [x, y] = life.hand;
-        const reach = { x, y, amount: life.amount };
+        const seatLift = life.bed ? (life.seat + 17) * life.amount : 0;
+        const reach = { x, y: y - seatLift, amount: life.amount };
+        g.save(); g.translate(0, seatLift);
         draw(g, { ...h, state: life.seat ? 'sit' : h.state, reach }, t);
         g.save(); g.scale(h.dir < 0 ? -1 : 1, 1); g.globalAlpha *= life.amount;
-        if (life.id === 'read') drawBook(g, 18, -29, life.turn);
+        if (life.id === 'read') drawBook(g, 18, life.bookY - seatLift, life.turn);
         if (life.id === 'eat' || life.id === 'cook') drawUtensil(g, x, y, life);
+        g.restore();
         g.restore();
         return;
       }
@@ -738,6 +799,7 @@
   /* original vector hero: fallback while the illustrated parts load */
   function drawHeroVector(g, h, t) {
     const st = h.state;
+    const style = clothingStyle(h);
     const ph = h.phase || 0;
     g.save();
     g.scale(h.dir < 0 ? -1 : 1, 1);
@@ -774,7 +836,7 @@
     }
     // back arm
     const armSwing = walking ? -swing * 0.7 : 0;
-    limb(g, -5, -36 + by, 13, Math.PI * 0 + armSwing + (st === 'search' ? 0.6 : 0), 5.5, P.jacketDk);
+    limb(g, -5, -36 + by, 13, Math.PI * 0 + armSwing + (st === 'search' ? 0.6 : 0), 5.5, style?.shade || P.jacketDk);
     // backpack
     if (h.pack !== false && !sit) {
       const full = clamp(h.bag || 0, 0, 1);
@@ -787,7 +849,7 @@
     g.beginPath();
     g.moveTo(-9, -40 + by); g.quadraticCurveTo(0, -43 + by, 9, -40 + by);
     g.lineTo(10, -17 + by); g.quadraticCurveTo(0, -14 + by, -10, -17 + by); g.closePath();
-    g.fillStyle = Art.vgrad(g, -42 + by, -15 + by, '#f6ecd6', P.jacket); g.fill();
+    g.fillStyle = Art.vgrad(g, -42 + by, -15 + by, style?.color || '#f6ecd6', style?.shade || P.jacket); g.fill();
     g.strokeStyle = OUT; g.lineWidth = 1.3; g.stroke();
     g.strokeStyle = 'rgba(140,120,90,0.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(3, -36 + by); g.lineTo(3, -18 + by); g.stroke();
     // scarf
@@ -825,8 +887,8 @@
     else fa = walking ? swing * 0.75 : -0.05;
     const [ax, ay] = h.reach
       ? limb(g, 4, -36 + by, Math.min(19, Math.hypot(h.reach.x - 4, h.reach.y + 36 - by)),
-        Math.atan2(h.reach.x - 4, h.reach.y + 36 - by), 5.5, P.jacket)
-      : limb(g, 4, -36 + by, 13, -fa, 5.5, P.jacket);
+        Math.atan2(h.reach.x - 4, h.reach.y + 36 - by), 5.5, style?.color || P.jacket)
+      : limb(g, 4, -36 + by, 13, -fa, 5.5, style?.color || P.jacket);
     g.strokeStyle = OUT; g.lineWidth = 1;
     g.fillStyle = P.skin; g.beginPath(); g.arc(ax, ay, 2.8, 0, TAU); g.fill();
     if (h.hold === 'hammer' && st === 'work') {

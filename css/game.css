@@ -224,6 +224,11 @@ svg { display: block; }
 .night-btn.short small { color: #9c4928; }
 .night-btn:active { transform: translate(-50%, 2px); }
 .morning-departure { position: absolute; left: 50%; top: 14px; z-index: 1; transform: translateX(-50%); }
+.route-action { position: absolute; left: 50%; top: 14px; z-index: 4; transform: translateX(-50%); }
+.route-action small:empty { display: none; }
+.route-action:active:not(:disabled) { transform: translate(-50%, 2px); }
+.route-action.gone, body.in-cabin .route-action { visibility: hidden; }
+#chase:not(.gone) ~ .route-action { top: 71px; }
 .morning-departure.gone, body.in-cabin .morning-departure { visibility: hidden; }
 .day-go {
   display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 5px 14px; white-space: nowrap;
@@ -239,7 +244,7 @@ svg { display: block; }
 .day-go small { color: #3d5e43; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .day-go.reserve small { color: #8a482d; }
 @media (max-width: 620px) and (orientation: landscape) {
-  .night-btn, .morning-departure { left: calc(50% + 25px); }
+  .night-btn, .morning-departure, .route-action { left: calc(50% + 25px); }
 }
 .camp-production {
   --camp-width: min(440px, calc(100% - 296px));
@@ -406,6 +411,17 @@ svg { display: block; }
 .modal p b { color: var(--ink); }
 .modal .row { display: flex; gap: 10px; margin-top: 14px; }
 .modal .row .btn { flex: 1; }
+.laundry-dialog .row { flex-wrap: wrap; }
+.laundry-dialog .row .btn { min-width: max-content; }
+.clothes-list { display: grid; gap: 5px; margin: 0 0 10px; padding: 0; list-style: none; }
+.clothes-list li {
+  display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 8px;
+  padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 7px; background: #faf2e1;
+}
+.clothes-list small { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.clothes-list i, .wardrobe-piece i {
+  width: 11px; height: 11px; border: 1px solid rgba(52,61,52,0.35); border-radius: 3px; background: var(--garment);
+}
 .coat-dialog .row { flex-wrap: wrap; }
 .coat-dialog .row .btn { min-width: max-content; }
 .coat-dialog .coat-warning {
@@ -527,7 +543,8 @@ svg { display: block; }
 .stopx .bag .lb small { font-size: 10px; font-weight: 700; color: var(--orange-2); }
 .stopx .bag .items { display: flex; flex-wrap: wrap; gap: 4px; }
 .stopx .bag em { font-style: normal; font-size: 12px; color: var(--ink-2); }
-.stopx > .btn.green { grid-area: 2 / 3 / 3 / 4; height: auto; min-height: 44px; font-size: 15px; white-space: normal; line-height: 1.2; }
+.stopx .stop-actions { grid-area: 2 / 3 / 3 / 4; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.stopx .stop-actions .btn { height: auto; min-height: 40px; padding-inline: 8px; white-space: nowrap; }
 .stopx[data-spot-count="3"] {
   width: min(920px, 100%); min-width: 0; box-sizing: border-box;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(122px, 19%);
@@ -537,13 +554,11 @@ svg { display: block; }
 .stopx[data-spot-count="3"] .spot .l { gap: 3px; }
 .stopx[data-spot-count="3"] .spot .l b { font-size: 13px; }
 .stopx[data-spot-count="3"] .spot .r .btn { min-width: 42px; padding-inline: 5px; }
-.stopx[data-spot-count="3"] > [data-a="leave"] { flex-direction: column; gap: 2px; letter-spacing: .06em; }
-.stopx[data-spot-count="3"] > [data-a="leave"] small { font-size: 11px; font-weight: 700; }
 .stopx .spot.recommended { border-color: #8c7446; background: #f8edcf; }
 .stopx .spot.recommended .k { color: #624924; border-color: #978054; }
 @media (max-width: 620px) and (orientation: portrait) {
   .stopx[data-spot-count="3"] .spots { grid-area: 2 / 1 / 3 / 4; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stopx[data-spot-count="3"] > .btn.green { grid-area: 3 / 1 / 4 / 4; }
+  .stopx[data-spot-count="3"] .stop-actions { grid-area: 3 / 1 / 4 / 4; }
   .stop-keys { display: none; }
 }
 .btn.sm { height: 30px; padding: 0 12px; font-size: 13px; flex: 0 0 auto; letter-spacing: 0.06em; }

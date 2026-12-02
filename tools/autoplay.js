@@ -125,18 +125,18 @@
   }
 
   function road(st) {
-    const stopx = document.getElementById('stopx');
-    if (!vis(stopx)) return;
-    const go = q('[data-a="go"]', stopx);
     const stop = st.road.stop;
-    if (!stop) return;
-    if (A.opts.stopVisits === 0 && !stop.active) { const leave = q('[data-a="leave"]', stopx)[0]; if (leave) return click(leave, 'stop leave (skip)'); }
-    if (go.length && !stop.active && (stop.visits || 0) < A.opts.stopVisits) {
+    if (stop?.phase !== 'parked' || stop.leaving || stop.active) return;
+    const go = stop.place === 'site' ? q('#stopx [data-a="go"]') : [];
+    if (go.length && (stop.visits || 0) < A.opts.stopVisits) {
       stop.visits = (stop.visits || 0) + 1;
       return click(go[0], 'stop spot ' + go[0].dataset.id);
     }
-    const leave = q('[data-a="leave"]', stopx)[0];
-    if (leave && !stop.active && (!go.length || (stop.visits || 0) >= A.opts.stopVisits)) return click(leave, 'stop leave');
+    const leave = q('#stopx [data-a="leave"], #routeAction')[0];
+    if (leave) {
+      note(stop.place === 'camp' ? 'set up camp' : 'continue driving');
+      leave.click();
+    }
   }
 
   let last = { sig: '', t: now() };

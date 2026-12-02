@@ -74,6 +74,9 @@
           ${I.wheel}<span><strong id="dayGoLabel">第二天出发</strong><small id="dayGoStock" aria-live="polite"></small></span>
         </button>
       </section>
+      <button class="day-go paper route-action fx gone" id="routeAction" type="button">
+        ${I.wheel}<span><strong></strong><small></small></span>
+      </button>
       <section class="camp-production paper fx gone" id="campProduction" aria-labelledby="campProductionTitle">
         <div class="camp-heading">
           <h2 id="campProductionTitle">营地生活</h2>
@@ -128,6 +131,8 @@
       el[id] = document.getElementById(id);
     }
     UI.el = el;
+    el.routeAction = document.getElementById('routeAction');
+    el.routeAction.addEventListener('click', () => YW.Game.routeAction());
     el.campCoatBtn = document.getElementById('campCoatBtn');
     el.campCoatBtn.addEventListener('click', () => YW.Game.openCoat());
     el.nightBtn.addEventListener('click', () => YW.Game.endNight());
@@ -586,14 +591,17 @@
     el.vWarmBar.style.transform = `scaleX(${warmth / 100})`;
   };
   UI.nightStock = function (st) {
-    const { inv, survival: { daily, waste, coat } } = st;
+    const { inv, survival: { daily, wasteHasSewage } } = st;
     const food = (inv.meal || 0) + (inv.food || 0) + (inv.veg || 0);
     const water = inv.water || 0;
-    const cold = YW.Survival.freezing(st.day) && !coat;
-    const outstanding = !daily.relieved ? ' · 待如厕' : waste ? ' · 待清理' : '';
+    const cold = YW.Survival.coldTonight(st);
+    const outstanding = !daily.relieved ? ' · 待如厕' : wasteHasSewage ? ' · 污水箱待清' : '';
+    const climate = YW.Survival.climateMode(st);
+    const temperature = YW.Survival.fatalCold(st) ? ' · 失温危险' : cold ? ' · 今晚需保暖'
+      : climate !== 'off' ? ` · ${D.POWER.labels[climate]}` : '';
     return {
       short: (!daily.ration && food < D.NIGHT.food) || (!daily.drank && water < D.NIGHT.water) || cold || !!outstanding,
-      text: `${daily.ration ? '已用餐' : '口粮 ' + food} · ${daily.drank ? '已喝水' : '净水 ' + water}${YW.Survival.fatalCold(st) ? ' · 失温危险' : cold ? ' · 未穿棉衣' : outstanding}`,
+      text: `${daily.ration ? '已用餐' : '口粮 ' + food} · ${daily.drank ? '已喝水' : '净水 ' + water}${temperature}${outstanding}`,
     };
   };
   UI.dayName = (n) => '零一二三四五六七八九十'[n] || String(n);
@@ -614,6 +622,16 @@
     const fuel = inv.fuel || 0;
     const minimum = D.RULES.dayTwoFuel;
     return { fuel, minimum, reserve: Math.max(0, minimum - fuel) };
+  };
+  UI.setRouteControls = function () {
+    const control = YW.Game.routeControl();
+    UI.show('routeAction', !!control);
+    if (!control) return;
+    const button = el.routeAction;
+    const title = button.querySelector('strong'), detail = button.querySelector('small');
+    if (title.textContent !== control.label) title.textContent = control.label;
+    if (detail.textContent !== control.detail) detail.textContent = control.detail;
+    if (button.disabled !== control.disabled) button.disabled = control.disabled;
   };
   UI.setJourney = function (st) {
     if (st.phase === 'camp') UI.setNight(st);
@@ -682,7 +700,8 @@
     if (title.textContent !== name) title.textContent = name;
     if (status.textContent !== info) status.textContent = info;
     coat.dataset.state = worn ? 'ready' : inv.cloth < need ? 'missing' : 'build';
-    coat.classList.toggle('cold', !worn && (YW.Survival.freezing(st.day) || YW.Survival.freezing(st.day + 1)));
+    coat.classList.toggle('cold', !worn && YW.Survival.climateMode(st) !== 'heat' &&
+      (YW.Survival.freezing(st.day) || YW.Survival.freezing(st.day + 1)));
     coat.disabled = st.busy || worn;
   };
 
@@ -696,26 +715,30 @@
         : `<button class="btn primary sm" data-a="go" data-id="${p.id}" ${v.busy || v.leaving ? 'disabled' : ''}>前往</button>`;
       return `
         <div class="spot ${p.done ? 'done' : ''} ${p.active ? 'active' : ''}${p.recommended && !p.done ? ' recommended' : ''}" data-id="${p.id}">
-          <div class="l"><span class="k">${p.recommended && !p.done ? '优先' : p.kind}</span><b>${p.name}</b><span class="loot">${lootIcons(p.loot)}</span></div>
+          <div class="l"><span class="k">${p.noisy ? '有响声' : p.recommended && !p.done ? '优先' : p.kind}</span><b>${p.name}</b><span class="loot">${lootIcons(p.loot)}</span></div>
           <div class="r"><span class="t">${I.timer}${p.dur} 秒</span>${btn}</div>
           <div class="prog"><i style="transform:scaleX(${p.progress || 0})"></i></div>
         </div>`;
     }).join('');
     const bag = Object.keys(v.bag).length ? lootIcons(v.bag) : '<em>空的</em>';
-    const returnLabel = v.spots.length === 3
-      ? `<span>回车出发</span><small>约 ${v.walkBack} 秒</small>`
-      : `回车出发 · 约 ${v.walkBack} 秒`;
+    const returnLabel = v.camping ? '回车扎营' : '回车出发';
+    const buttons = v.heroOut || v.busy ? `<div class="stop-actions">
+      ${v.heroOut && !v.busy ? `<button class="btn ghost sm" data-a="board" ${v.leaving ? 'disabled' : ''}>只回车</button>` : ''}
+      <button class="btn green sm" data-a="leave" ${v.leaving ? 'disabled' : ''}>${v.leaving ? '正在回车…' : returnLabel}</button>
+    </div>` : '';
     el.stopx.dataset.spotCount = v.spots.length;
     el.stopx.innerHTML = `
       <div class="hd">${v.site.id === 'roadMarket' ? I.store : v.spots[0].outside ? I.wrench : I.gas}<b>${v.site.name}</b><span class="tag">停车中</span>
         ${v.spots.length === 3 ? '<span class="stop-keys">按 1–3 前往</span>' : ''}</div>
       <div class="spots">${spots}</div>
-      <div class="bag"><span class="lb">背包<small>还没带回车上</small></span><span class="items">${bag}</span></div>
-      <button class="btn green" data-a="leave" ${v.leaving ? 'disabled' : ''}>${v.leaving ? '正在出发…' : v.heroOut ? returnLabel : '出发'}</button>`;
+      <div class="bag"><span class="lb">背包<small>${v.heroOut ? `回车约 ${v.walkBack} 秒` : '回车后入库'}</small></span><span class="items">${bag}</span></div>
+      ${buttons}`;
     el.stopx.querySelectorAll('[data-a="go"]').forEach((b) => (b.onclick = () => handlers.go(b.dataset.id)));
     const ab = el.stopx.querySelector('[data-a="abort"]');
     if (ab) ab.onclick = handlers.abort;
-    el.stopx.querySelector('[data-a="leave"]').onclick = handlers.leave;
+    const leave = el.stopx.querySelector('[data-a="leave"]'), board = el.stopx.querySelector('[data-a="board"]');
+    if (leave) leave.onclick = handlers.leave;
+    if (board) board.onclick = handlers.board;
   };
   UI.stopProgress = (id, progress) => {
     const bar = el.stopx.querySelector(`.spot[data-id="${id}"] .prog i`);
@@ -884,21 +907,23 @@
 
   UI.title = function (save) {
     const arrived = save?.checkpoint === 'arrival';
+    const winter = save?.checkpoint === 'winter';
+    const trial = YW.Save.loadWinterPreview();
     const dawn = save?.checkpoint === 'dawn' && save.day >= 2;
     const dn = dawn ? UI.dayName(save.day) : '';
     const chap = dawn && D.dayDef(save.day)?.chapter;
-    const continueLabel = arrived ? '回看结局' : dawn ? `继续第${dn}天` : '继续准备';
+    const continueLabel = winter ? '继续松溪谷' : arrived ? '继续旅程' : dawn ? `继续第${dn}天` : '继续准备';
     return new Promise((resolve) => {
       const v = h(`
         <div class="title" id="titleScreen">
-          <div class="eyebrow">${arrived ? '旅程完成 · 海边安全区' : dawn ? `${chap ? chap.name + ' · ' : ''}第${dn}天 · 清晨` : '序章 · 最后三小时'}</div>
+          <div class="eyebrow">${winter ? '第六章 · 雪线下的家' : arrived ? '旅程完成 · 海边安全区' : dawn ? `${chap ? chap.name + ' · ' : ''}第${dn}天 · 清晨` : '序章 · 最后三小时'}</div>
           <h1><span>余</span><span>温</span><span>公</span><span>路</span></h1>
           <div class="tagline">外面的世界越来越<em>危险</em>，车里却越来越<em>温暖</em>。</div>
           <div class="start">
             <div class="campaign-start">
               ${save ? `<button class="btn primary" id="contBtn">${continueLabel}</button><button class="btn ghost light" id="startBtn">重新开始</button>`
                 : '<button class="btn primary" id="startBtn">开始准备</button>'}
-              <div class="meta">${arrived ? '余温号已在港湾停稳。' : dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第${dn}天清晨的营地`
+              <div class="meta">${winter ? `松溪谷 · 冬季第 <b>${save.life.winter.day}</b> 天` : arrived ? '余温号已在港湾停稳。' : dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第${dn}天清晨的营地`
                 : save ? `存档：距离封城 <b>${fmtTime(save.remaining)}</b> · 家的温度 <b>${save.warmth}</b>/100<br>继续会回到出发前的准备阶段`
                 : '<b>从离开小镇开始</b><br>搜集物资、布置大巴，带着家往西走'}</div>
             </div>
@@ -906,6 +931,7 @@
               <button class="btn green" id="m2Btn" title="从第一晚营地起步">${I.sprout}<span>直接试玩 M2</span></button>
               <button class="btn ghost light" id="bridgeBtn" title="从第七天清晨开始">${I.wheel}<span>试玩第四章</span></button>
               <button class="btn ghost light" id="coastBtn" title="从第九天清晨开始">${I.lamp}<span>试玩第五章</span></button>
+              <button class="btn ghost light" id="winterBtn">${I.house}<span>${trial ? '继续家园试玩' : '试玩第六章'}</span></button>
             </div>
           </div>
           <div class="title-footer">
@@ -928,6 +954,7 @@
       v.querySelector('#m2Btn').addEventListener('click', () => go('m2'));
       v.querySelector('#bridgeBtn').addEventListener('click', () => go('bridge'));
       v.querySelector('#coastBtn').addEventListener('click', () => go('coast'));
+      v.querySelector('#winterBtn').addEventListener('click', () => go('winter'));
       v.querySelector('#shopBtn').addEventListener('click', () => YW.Monet.openShop());
       const c = v.querySelector('#contBtn');
       if (c) c.addEventListener('click', () => go('continue'));

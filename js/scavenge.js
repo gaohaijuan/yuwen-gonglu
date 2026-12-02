@@ -61,6 +61,20 @@
     pharmacy: { bg: 'clinic-pharmacy', title: '小镇诊所 · 药房', action: '翻找药柜', doing: '翻找药柜中', prop: 'cabinet', place: [63, 76, 30], key: '1' },
     ward: { bg: 'clinic-ward', title: '小镇诊所 · 病房', action: '翻储物箱', doing: '翻找储物箱中', prop: 'box', place: [63, 77, 17], key: '2' },
     boiler: { bg: 'clinic-boiler', title: '小镇诊所 · 锅炉房', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    // 第四章 · 大桥封锁线
+    bridgeRelief: { bg: 'ck-relief', title: '桥头检查站 · 应急物资车', action: '搬物资箱', doing: '翻找物资箱中', prop: 'crate', place: [63, 77, 21], key: '1' },
+    bridgeParts: { bg: 'ck-parts', title: '桥头检查站 · 护栏检修柜', action: '翻找检修柜', doing: '翻找检修柜中', prop: 'cabinet', place: [63, 76, 30], key: '2' },
+    bridgeReserve: { bg: 'ck-fuel', title: '桥头检查站 · 备用油桶', action: '抽取燃油', doing: '抽取燃油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    bridgeCache: { bg: 'br-cache', title: '断桥引道 · 巡检补给箱', action: '撬开补给箱', doing: '翻找补给箱中', prop: 'crate', place: [63, 77, 21], key: '1' },
+    bridgeLocker: { bg: 'br-locker', title: '断桥引道 · 护堤工具柜', action: '翻找工具柜', doing: '翻找工具柜中', prop: 'cabinet', place: [63, 76, 30], key: '2' },
+    bridgeDiesel: { bg: 'br-diesel', title: '断桥引道 · 闸机储油桶', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    // 第五章 · 海边安全区
+    lightRations: { bg: 'lh-rations', title: '海崖灯塔 · 巡灯员补给箱', action: '打开补给箱', doing: '翻找补给中', prop: 'box', place: [63, 77, 17], key: '1' },
+    lightParts: { bg: 'lh-parts', title: '海崖灯塔 · 灯塔备件柜', action: '翻找备件柜', doing: '翻找备件中', prop: 'drawer', place: [63, 76, 23], key: '2' },
+    lightDiesel: { bg: 'lh-diesel', title: '海崖灯塔 · 电机房', action: '抽取柴油', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    tideRations: { bg: 'tide-rations', title: '退潮装卸点 · 防潮补给箱', action: '撬开防潮箱', doing: '翻找补给中', prop: 'crate', place: [63, 77, 21], key: '1' },
+    tideSeeds: { bg: 'tide-seeds', title: '退潮装卸点 · 种子箱', action: '打开种子柜', doing: '挑拣种子中', prop: 'seedcabinet', place: [63, 76, 20], key: '2' },
+    tideDiesel: { bg: 'tide-diesel', title: '退潮装卸点 · 码头储油桶', action: '抽取燃油', doing: '抽取燃油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
   };
 
   // Latch and opening coordinates on the sprite sheet, followed by its aspect ratio.
@@ -730,6 +744,11 @@
     room.root.appendChild(prompt);
     let result = null;
     sfx('alert');
+    // 豆包 barks and ducks behind the hero, out of the walker's way
+    if (room.dog && !opts.rescue) {
+      setTimeout(() => sfx('bark'), 250);
+      room.dog.go(clamp(hero.x() + 10, 4, 92), 'sit', 42).then(() => { if (room.dog) room.dog.d.dir = -1; });
+    }
     jolt(room, 0.55);                                   // the door bangs open
     UI.el.ui.classList.add('sc-danger');
     // the walker's chest, in effects-layer coordinates
@@ -850,7 +869,7 @@
     if (key !== 'radio') badge.querySelector('b').textContent = amount;
   }
 
-  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onLeave }) {
+  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onBoard }) {
     Scav.closeRoad();
     const config = roadScenes[id];
     const room = mountRoom(config.bg, config.title, config.prop ? '点选现场开始搜刮' : '点击货架拿取物资', 'road',
@@ -859,18 +878,18 @@
         <div class="sc-bag paper">${I.stack}<span>背包</span><small>带回车上才算到手</small><div class="sc-bag-items"></div></div>
         <div class="sc-road-buttons">
           <button class="btn ghost sc-return" type="button">返回站外</button>
-          <button class="btn green sc-board" type="button">回车出发</button>
+          <button class="btn green sc-board" type="button">回车</button>
         </div>
       </div>`, !config.prop);
     const button = room.root.querySelector('.sc-cont');
     const back = room.root.querySelector('.sc-return');
-    const leave = room.root.querySelector('.sc-board');
+    const board = room.root.querySelector('.sc-board');
     const progress = html('<progress class="sc-progress" max="1" value="0" aria-label="搜刮进度"></progress>');
     const bag = room.root.querySelector('.sc-bag');
     const bagItems = room.root.querySelector('.sc-bag-items');
 
     Object.assign(room, {
-      button, progress, bag, bagItems, back, leave, key: config.key, prop: config.prop, working: false, complete: false,
+      button, progress, bag, bagItems, back, board, key: config.key, prop: config.prop, working: false, complete: false,
       async search() {
         if (room.working || room.complete || !room.root.isConnected) return;
         room.working = true;
@@ -890,13 +909,13 @@
         }
         button.querySelector('.sc-lbl b').textContent = config.doing;
         button.querySelector('.sc-duration').replaceWith(progress);
-        room.status.textContent = '留意尸群倒计时';
+        room.status.textContent = '正在搜刮';
         onSearch();
       },
     });
     button.addEventListener('click', () => room.search());
     back.addEventListener('click', onAbort);
-    leave.addEventListener('click', onLeave);
+    board.addEventListener('click', onBoard);
     for (const [key, amount] of Object.entries(carried)) showBagItem(room, key, amount);
     if (YW.Game.state()?.companion === 'dog') room.dog = makeDog(room.root.querySelector('.sc-stage'));
     roadRoom = room;
@@ -996,7 +1015,7 @@
     if (!room) return false;
     if ((e.key === 'Enter' || e.key === ' ') && e.target?.closest?.('button:not(:disabled)')) return true;
     const key = e.key.toLowerCase();
-    if (key === 'e' || key === 'enter') room.leave.click();
+    if (key === 'e' || key === 'enter') room.board.click();
     else if (key === room.key && room.working && !room.complete) room.back.click();
     else if (key === ' ' || key === room.key) room.search();
     else return ['1', '2', '3'].includes(key);

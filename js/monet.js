@@ -27,6 +27,7 @@
     { sku: 'ch4pack', name: '桥头军需箱', desc: '进入第四章后装车：冲锋枪枪机 2（马上能造冲锋枪）、燃油 10、食物 3、净水 3', price: 6, icon: 'ch4pack', grant: { ch4pack: 1 }, once: true, tag: '第四章' },
     { sku: 'dogbed', name: '豆包的小窝', desc: '给豆包一个软软的窝，停车时放在车边。每晚家的温度再 +6，豆包每次多叼回 1 样东西', price: 3, icon: 'dogbed', grant: { dogbed: 1 }, once: true, tag: '同伴' },
     { sku: 'roadRecord', name: '余温号公路唱片', desc: '为车载收音机解锁原创曲目《门廊的灯》和《湖上清晨》', price: 3, icon: 'radio', grant: { roadRecord: 1 }, once: true },
+    { sku: 'winterLanterns', name: '松溪灯火装饰', desc: '给冬季家园挂上门廊灯串、红窗帘和花环。随时可以更换。', price: 6, icon: 'house', grant: { winterLanterns: 1 }, once: true, tag: '家园外观' },
     { sku: 'noads', name: '去广告', desc: '不再出现插屏广告，所有「看广告」奖励直接领取', price: 18, icon: 'noads', grant: { noAds: true }, once: true },
     { sku: 'pass30', name: '公路月卡', desc: '30 天内每天领 30 火种，期间无插屏广告', price: 30, icon: 'pass', grant: { passDays: 30 }, tag: '每天 30 火种' },
   ];
@@ -68,7 +69,7 @@
     passDaysLeft() { return Math.max(0, Math.ceil((s.passUntil - Date.now()) / 86400000)); },
     owned(sku) {
       const p = PRODUCTS.find((x) => x.sku === sku);
-      return !!(p && p.once && ({ noads: s.noAds, starter: s.starterOwned, bigpack: s.bigpackOwned, ch2pack: s.ch2packOwned, ch3pack: s.ch3packOwned, ch4pack: s.ch4packOwned, dogbed: s.dogbedOwned, roadRecord: s.roadRecordOwned })[sku]);
+      return !!(p && p.once && ({ noads: s.noAds, starter: s.starterOwned, bigpack: s.bigpackOwned, ch2pack: s.ch2packOwned, ch3pack: s.ch3packOwned, ch4pack: s.ch4packOwned, dogbed: s.dogbedOwned, roadRecord: s.roadRecordOwned, winterLanterns: s.winterLanternsOwned })[sku]);
     },
     listeners: [],
     onChange(fn) { this.listeners.push(fn); },
@@ -224,6 +225,7 @@
     if (g.ch4pack) { s.ch4packOwned = true; s.ch4packPending = true; }
     if (g.dogbed) s.dogbedOwned = true;
     if (g.roadRecord) s.roadRecordOwned = true;
+    if (g.winterLanterns) s.winterLanternsOwned = true;
     if (g.noAds) s.noAds = true;
     if (g.passDays) { s.passUntil = Math.max(Date.now(), s.passUntil) + g.passDays * 86400000; s.lastDaily = ''; }
     s.purchases.push({ sku, at: Date.now() });
@@ -239,7 +241,7 @@
   // Codex shop art when it is in assets/shop, otherwise the matching glyph from DATA.ICON
   M.useArt = true;    // Codex-drawn shop icons in assets/shop (SVG glyphs in data.js stay as the fallback)
   function iconImg(n) {
-    if (n === 'radio') return YW.DATA.ICON.radio.replace('<svg', '<svg class="mi"');
+    if (n === 'radio' || n === 'house') return YW.DATA.ICON[n].replace('<svg', '<svg class="mi"');
     if (!ICONS.includes(n)) return '';
     if (M.useArt) return `<img class="mi" src="assets/shop/${n}.webp" alt="" draggable="false">`;
     const svg = YW.DATA.ICON['m_' + n] || '';

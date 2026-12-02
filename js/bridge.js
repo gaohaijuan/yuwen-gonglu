@@ -8,8 +8,8 @@
   const RESCUE_LIMIT = 21;
   const ENEMY_TIME = 4.35;
   const WAVES = {
-    rescue: [[0.9, -1], [3.3, 1], [5.1, -1], [7.4, 1], [10, -1], [12.6, 1], [15.2, 1]],
-    gate: [[0.9, -1], [2.6, 1], [4.9, -1], [6.7, 1], [8.1, -1], [10.4, 1], [12.6, -1], [14.2, 1]],
+    rescue: [[0.9, 'rear'], [3.3, 'front'], [5.1, 'left'], [7.4, 'right'], [10, 'rear'], [12.6, 'front'], [15.2, 'right']],
+    gate: [[0.9, 'rear'], [2.6, 'front'], [4.9, 'left'], [6.7, 'right'], [8.1, 'rear'], [10.4, 'front'], [12.6, 'left'], [14.2, 'right']],
   };
   let defense = null;
   let fallen = [];
@@ -44,7 +44,12 @@
   function enemyPos(z) {
     const t = clamp(z.age / ENEMY_TIME, 0, 1);
     const leap = clamp((t - 0.55) / 0.45, 0, 1);
-    return [S.bus.x + z.side * lerp(453, 276, t), W.GROUND + 5 - Math.sin(leap * Math.PI) * 49 - leap * 25];
+    if (z.direction === 'left' || z.direction === 'right') {
+      const [x, y] = Art.sideApproach(z.direction, t);
+      return [S.bus.x + x, y - Math.sin(leap * Math.PI) * 18];
+    }
+    const sign = z.direction === 'rear' ? -1 : 1;
+    return [S.bus.x + sign * lerp(453, 276, t), W.GROUND + 5 - Math.sin(leap * Math.PI) * 49 - leap * 25];
   }
 
   function workerPos(d) {
@@ -58,7 +63,7 @@
   function hit(z, automatic = false) {
     if (!defense || !defense.actors.includes(z)) return;
     const [x, y] = enemyPos(z);
-    const bolt = z.side < 0 && G.launchBolt([x, y - 35]);
+    const bolt = G.launchBolt([x, y - 35], z.direction);
     if (automatic && !bolt) return;
     defense.actors = defense.actors.filter((enemy) => enemy !== z);
     defense.hits++;
@@ -67,14 +72,14 @@
     S.addTrauma(bolt ? 0.08 : 0.15);
     S.burst('dust', x, y - 23, 7, { speed: 68, size: 4, life: 0.36, color: '#d3bf9c', alpha: 0.75 });
     sfx(bolt ? 'boltHit' : 'batHit');
-    UI.floatText(x, y - 83, automatic ? '车尾弩拦截' : '击退', 'warmth', 0.8);
+    UI.floatText(x, y - 83, automatic ? `${D.BOW_MOUNTS[z.direction].side}弩拦截` : '击退', 'warmth', 0.8);
   }
 
   // 冲锋枪 (chapter 4): a burst from the cab or rear window knocks the walker off the bus
   function gunHit(z, automatic = false) {
     if (!defense || !defense.actors.includes(z)) return;
     const [x, y] = enemyPos(z);
-    const from = [S.bus.x + z.side * 236, S.floorY() - 96];
+    const from = [S.bus.x + (x < S.bus.x ? -236 : 236), S.floorY() - 96];
     defense.actors = defense.actors.filter((enemy) => enemy !== z);
     defense.hits++;
     fallen.push({ ...z, x, y, age: 0 });
@@ -98,25 +103,27 @@
   function breach(z) {
     defense.actors = defense.actors.filter((enemy) => enemy !== z);
     defense.breaches++;
-    const blocks = defense.rescue && z.side > 0;
+    const front = z.direction === 'front';
+    const blocks = defense.rescue && front;
     if (blocks) defense.delay = Math.max(defense.delay, 3.2);
     S.bus.shake = 1.03;
     S.addTrauma(0.25);
     sfx('thunk', 0.75);
-    const damage = z.side > 0 ? 9 : 7;
+    const damage = front ? 9 : 7;
     G.loseHealth(damage, blocks ? '车头被撞，老孟退了几步，生命 −9。' : `有僵尸撞上了车，生命 −${damage}。`);
   }
 
   function drawEnemy(g, z, x, y, tilt = 0, alpha = 1) {
-    g.save(); g.translate(x, y); g.rotate(tilt * z.side);
-    g.scale(-z.side, 1);
+    const sign = z.direction === 'rear' ? -1 : 1;
+    g.save(); g.translate(x, y); g.rotate(tilt * sign);
+    g.scale(-sign, 1);
     g.globalAlpha *= alpha;
     Art.drawZombie(g, z.actor, S.t, 0.88);
     g.restore();
   }
 
-  function draw(g) {
-    for (const s of shots) {
+  function draw(g, far = false) {
+    for (const s of far ? [] : shots) {
       if (s.age < 0 || s.age > 0.14) continue;
       const q = s.age / 0.14;
       g.save();
@@ -127,16 +134,19 @@
       g.restore();
     }
     for (const z of fallen) {
+      if ((z.direction === 'right') !== far) continue;
       const q = clamp(z.age / 0.64, 0, 1);
-      drawEnemy(g, z, z.x + z.side * 76 * Ease.outCubic(q), z.y + 20 * q,
+      const sign = z.direction === 'rear' ? -1 : 1;
+      drawEnemy(g, z, z.x + sign * 76 * Ease.outCubic(q), z.y + 20 * q,
         q * 1.45, 1 - clamp((q - 0.36) / 0.64, 0, 1));
     }
     if (!defense) return;
-    if (defense.rescue) {
+    if (defense.rescue && !far) {
       const [x, y, boarding] = workerPos(defense);
       Art.drawBridgeWorker(g, x, y, defense.progress * 8, boarding);
     }
     for (const z of defense.actors) {
+      if ((z.direction === 'right') !== far) continue;
       const [x, y] = enemyPos(z);
       drawEnemy(g, z, x, y, z.age > ENEMY_TIME * 0.58 ? 0.22 : 0);
     }
@@ -155,17 +165,17 @@
     if (d.progress >= d.needed) { finish(d.rescue ? 'saved' : 'opened'); return; }
     if (d.rescue && d.elapsed >= RESCUE_LIMIT) { finish('missed'); return; }
     while (d.waves[d.next] && d.elapsed >= d.waves[d.next][0]) {
-      const [, side] = d.waves[d.next];
+      const [, direction] = d.waves[d.next];
       const kinds = Art.zombieKinds();
       const actor = { kind: kinds[d.next % kinds.length], scale: 1.14, speed: 12, phase: d.next, shade: 0, eye: 1 };
-      d.actors.push({ id: d.next++, age: 0, side, actor });
+      d.actors.push({ id: d.next++, age: 0, direction, actor });
       sfx('whoosh');
     }
     for (const z of d.actors) {
       if (d !== defense) return;
       z.age += dt;
-      if (z.side < 0 && z.age >= ENEMY_TIME * 0.61 && G.boltReady()) hit(z, true);
-      else if (z.side > 0 && hasSmg() && z.age >= ENEMY_TIME * 0.5 && d.elapsed >= d.gunAt) { d.gunAt = d.elapsed + GUN_GAP; gunHit(z, true); }
+      if (z.age >= ENEMY_TIME * (z.direction === 'right' ? 0.56 : 0.61) && G.boltReady(z.direction)) hit(z, true);
+      else if (z.direction === 'front' && hasSmg() && z.age >= ENEMY_TIME * 0.5 && d.elapsed >= d.gunAt) { d.gunAt = d.elapsed + GUN_GAP; gunHit(z, true); }
       else if (z.age >= ENEMY_TIME) breach(z);
     }
   }
@@ -221,7 +231,7 @@
     const seconds = Math.ceil((d.rescue ? RESCUE_LIMIT - d.elapsed : d.needed - d.progress));
     set(el.heading, d.rescue ? '接应老孟' : '守车等开闸');
     set(el.timer, (d.rescue ? '撤离前 ' : '开闸还剩 ') + Math.max(0, seconds) + ' 秒');
-    const ammo = st.built.crossbow ? ` · 弩箭 ${st.road.bolts}` : '';
+    const ammo = Object.values(D.BOW_MOUNTS).some(({ id }) => st.built[id]) ? ` · 共用弩箭 ${st.road.bolts}` : '';
     set(el.status, d.delay ? `老孟正在避让 · 生命 ${st.survival.hp}` : `点僵尸击退 · 生命 ${st.survival.hp}${ammo}`);
     el.progress.value = clamp(d.progress / d.needed, 0, 1);
     if (d.rescue) {
@@ -233,8 +243,9 @@
         const node = document.createElement('button');
         node.type = 'button';
         node.className = 'bridge-enemy';
-        node.setAttribute('aria-label', z.side > 0 ? '击退车头僵尸' : '击退车尾僵尸');
-        node.innerHTML = `<span>${D.ICON.zombie}${z.side > 0 ? '车头' : '车尾'}</span>`;
+        const side = D.BOW_MOUNTS[z.direction].side;
+        node.setAttribute('aria-label', `击退${side}僵尸`);
+        node.innerHTML = `<span>${D.ICON.zombie}${side}</span>`;
         node.onclick = () => manual(z);
         el.root.append(node);
         buttons.set(z, node);
@@ -247,5 +258,5 @@
   }
 
   YW.Bridge = { start, update, draw, tap, frame, init, attackClosest,
-    active: () => !!defense, reset() { finish('cancelled'); fallen = []; } };
+    active: () => !!defense, reset() { finish('cancelled'); fallen = []; shots = []; } };
 })();

@@ -16,7 +16,7 @@
 body.in-cabin .nearby-entry { top: var(--nearby-cabin-top, 102px); }
 .nearby-entry svg { width: 21px; height: 21px; color: #436854; }
 .nearby-entry:hover { border-color: #7a945e; }
-.nearby-exploring :is(#stopx, #nightBtn, #morningDeparture, #campProduction, #inv, .life-toolbar) { visibility: hidden; }
+.nearby-exploring :is(#stopx, #nightBtn, #morningDeparture, #routeAction, #campProduction, #inv, .life-toolbar) { visibility: hidden; }
 .nearby-footer {
   position: absolute;
   bottom: 14px;
@@ -31,6 +31,12 @@ body.in-cabin .nearby-entry { top: var(--nearby-cabin-top, 102px); }
   border-radius: 13px;
 }
 .nearby-pack { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
+.nearby-waypoints { display: flex; gap: 4px; }
+.nearby-waypoints button {
+  min-height: 36px; padding: 3px 7px; border-radius: 7px; border: 1px solid #82937a;
+  color: #315548; background: #f7efd8; font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+.nearby-waypoints button:disabled { opacity: .6; }
 .nearby-pack strong { color: var(--teal); font-size: 14px; }
 .nearby-pack small { color: var(--ink-2); font-size: 11px; white-space: nowrap; }
 .nearby-items { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; }

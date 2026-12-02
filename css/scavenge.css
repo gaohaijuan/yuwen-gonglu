@@ -275,6 +275,23 @@
 .scav-road > #bottom > #inv { visibility: hidden; }
 .sc-effects { position: absolute; inset: 0; pointer-events: none; }
 
+@media (max-width: 680px) and (min-aspect-ratio: 4/3) {
+  .scav-road { --room-chase-width: min(338px, calc(100% - 265px)); }
+  .scav-road > #chase {
+    left: auto;
+    right: 70px;
+    width: var(--room-chase-width);
+    transform: none;
+    gap: 7px;
+  }
+  .scav-road > #chase :is(.zico, .bico) { width: 26px; }
+  .scav-road > #chase .zico { height: 26px; }
+  .scav-road > #chase .lbl { font-size: 14px; }
+  .scav-road:has(> #chase:not(.gone)) .sc-road .sc-hd {
+    max-width: calc(100% - var(--room-chase-width) - 108px);
+  }
+}
+
 .sc-item {
   position: absolute;
   left: 0;
