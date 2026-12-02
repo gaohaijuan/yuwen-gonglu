@@ -300,7 +300,9 @@
   background: var(--orange);
   font: 900 14px/1.25 var(--font-num);
 }
-.sc-puff, .sc-ring, .sc-star { position: absolute; left: 0; top: 0; }
+.sc-puff, .sc-ring, .sc-star, .sc-hit, .sc-streak { position: absolute; left: 0; top: 0; }
+.sc-hit { width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle, #fff 0 30%, rgba(255, 236, 190, 0.85) 45%, rgba(255, 200, 120, 0) 70%); mix-blend-mode: screen; }
+.sc-streak { width: 24px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 245, 210, 0), #fff6d8); transform-origin: 0 50%; }
 .sc-puff { width: 12px; height: 12px; border-radius: 50%; background: #dfcdb5; filter: blur(2px); }
 .sc-ring { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #ffd58c; }
 .sc-star {

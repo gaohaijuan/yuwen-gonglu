@@ -272,7 +272,8 @@
       const c = UI.chips[k];
       const v = inv[k] || 0;
       const b = c.querySelector('b');
-      if (b.textContent !== String(v)) {
+      if (c._roll && c._roll.to !== v) { cancelAnimationFrame(c._roll.raf); c._roll = null; }
+      if (!c._roll && b.textContent !== String(v)) {
         b.textContent = v;
         if (opts.spend && opts.spend[k]) { c.classList.remove('spend'); void c.offsetWidth; c.classList.add('spend'); }
       }
@@ -285,12 +286,32 @@
     const c = UI.chips[k];
     if (!c) return;
     if (value !== undefined) {
-      c.querySelector('b').textContent = value;
+      rollNumber(c, value);
       c.classList.toggle('zero', value <= 0);
       if (compactStock.has(k)) c.hidden = value <= 0;
     }
     c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
   };
+  // gains roll up over ~0.4 s (outCubic) and float a small "+N"; spending snaps straight down
+  function rollNumber(c, value) {
+    const b = c.querySelector('b');
+    const from = c._roll ? c._roll.to : +b.textContent || 0;
+    if (c._roll) cancelAnimationFrame(c._roll.raf);
+    c._roll = null;
+    if (!(value > from)) { b.textContent = value; return; }
+    const plus = h(`<i class="chip-plus">+${value - from}</i>`);
+    c.appendChild(plus);
+    setTimeout(() => plus.remove(), 900);
+    const t0 = performance.now(), dur = Math.min(520, 260 + (value - from) * 30);
+    const roll = (c._roll = { to: value, raf: 0 });
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / dur), e = 1 - (1 - t) ** 3;
+      b.textContent = Math.round(from + (value - from) * e);
+      if (t < 1 && c._roll === roll) roll.raf = requestAnimationFrame(step);
+      else if (c._roll === roll) c._roll = null;
+    };
+    roll.raf = requestAnimationFrame(step);
+  }
 
   /* ---------- dock & actions ---------- */
   UI.setDock = function (locState, suggest, here) {
@@ -755,7 +776,13 @@
         if (done || YW.Clock.paused) return;
         n++;
         count.textContent = Math.max(0, taps - n);
-        v.querySelector('.qte-ring').animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 140, easing: 'ease-out' });
+        const ring = v.querySelector('.qte-ring');
+        ring.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+        count.animate([{ transform: 'scale(1.5)', color: '#ffd58c' }, { transform: 'scale(1)', color: '#fff4dc' }], { duration: 220, easing: 'ease-out' });
+        const ripple = h('<i class="qte-ripple"></i>');
+        ring.appendChild(ripple);
+        ripple.animate([{ transform: 'scale(0.9)', opacity: 0.9 }, { transform: 'scale(1.55)', opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.22,1,.36,1)' })
+          .finished.then(() => ripple.remove(), () => ripple.remove());
         onTap && onTap(n);
         if (n >= taps) end(true);
       };

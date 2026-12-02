@@ -334,6 +334,22 @@
     }
   }
 
+  // a blow landing: a white flash disc and three short streaks flying off it
+  function hitSpark(room, x, y) {
+    x += (Math.random() - 0.5) * 30; y += (Math.random() - 0.5) * 36;
+    effect(room, '<i class="sc-hit"></i>', [
+      { transform: at(x, y, 0.4), opacity: 1 },
+      { transform: at(x, y, 1.35), opacity: 0 },
+    ], 240);
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7, d = 34 + Math.random() * 22;
+      effect(room, `<i class="sc-streak" style="--a:${a}rad"></i>`, [
+        { transform: at(x, y) + ` rotate(${a}rad) scaleX(0.3)`, opacity: 1 },
+        { transform: at(x + Math.cos(a) * d, y + Math.sin(a) * d) + ` rotate(${a}rad) scaleX(1)`, opacity: 0 },
+      ], 230);
+    }
+  }
+
   function sparkle(room, x, y) {
     effect(room, '<i class="sc-ring"></i>', [
       { transform: at(x, y, 0.3), opacity: 0.95 },
@@ -357,8 +373,38 @@
     return [(r.left - UI.rect.left) / UI.s + p.x, (r.top - UI.rect.top) / UI.s + p.y];
   }
 
+  // screen jolt for the search room: decaying random offsets on the stage (uses `translate`, so it
+  // composes with the stage's own transform on narrow screens); power 0..1, felt as power² (trauma)
+  function jolt(room, power) {
+    const stage = room.root.querySelector('.sc-stage');
+    if (!stage || !stage.animate) return;
+    const amp = 12 * power * power, frames = [];
+    for (let i = 0; i <= 6; i++) {
+      const k = amp * (1 - i / 6), a = Math.random() * Math.PI * 2;
+      frames.push({ translate: `${(Math.cos(a) * k).toFixed(1)}px ${(Math.sin(a) * k * 0.7).toFixed(1)}px` });
+    }
+    frames[frames.length - 1] = { translate: '0 0' };
+    stage.animate(frames, { duration: 140 + 160 * power, easing: 'linear' });
+  }
+
+  // a lid or door giving way: the prop squashes down from its base, then springs back
+  function squashProp(button, power = 1) {
+    const art = button.querySelector('.sc-art');
+    if (!art || !art.animate) return;
+    const s = 0.09 * power;
+    art.animate([
+      { transform: 'scale(1,1)' },
+      { transform: `scale(${1 + s},${1 - s * 1.3})`, offset: 0.22 },
+      { transform: `scale(${1 - s * 0.45},${1 + s * 0.6})`, offset: 0.55 },
+      { transform: `scale(${1 + s * 0.15},${1 - s * 0.2})`, offset: 0.8 },
+      { transform: 'scale(1,1)' },
+    ], { duration: 420, easing: 'ease-out' });
+  }
+
   function openProp(room, button) {
     const { prop } = button.dataset;
+    squashProp(button, prop === 'drum' ? 0.7 : 1);
+    jolt(room, 0.4);
     button.classList.add('open');
     sfx(prop === 'drum' ? 'pop' : 'open', prop === 'drum' ? 0.8 : 1);
     puff(room, ...contact(button));
@@ -522,14 +568,22 @@
         let taps = 0, result = null;
         tapsEl.innerHTML = '<em></em>'.repeat(need);
         sfx('alert');
+        jolt(room, 0.55);                                   // the door bangs open
         UI.el.ui.classList.add('sc-danger');
+        // the walker's chest, in effects-layer coordinates
+        const zPoint = () => {
+          const r = Z.canvas.getBoundingClientRect();
+          return [(r.left + r.width * (0.5 + 0.09 * z.dir) - UI.rect.left) / UI.s, (r.top + r.height * 0.6 - UI.rect.top) / UI.s];
+        };
         const tap = () => {
           if (result) return;
           taps++;
           z.hit = 1; z.x = Math.max(3, z.x - 2.2);
-          tapsEl.children[taps - 1] && tapsEl.children[taps - 1].classList.add('on');
+          const on = tapsEl.children[taps - 1];
+          if (on) { on.classList.add('on'); on.animate([{ transform: 'scale(1.9)' }, { transform: 'scale(1.2)' }], { duration: 180, easing: 'ease-out' }); }
           sfx('thunk', 0.9 + taps * 0.06);
-          YW.Scene.addTrauma && YW.Scene.addTrauma(0.05);
+          jolt(room, 0.22 + 0.2 * taps / need);
+          hitSpark(room, ...zPoint());
           if (taps >= need) result = 'pushed';
         };
         Z.canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
@@ -546,9 +600,16 @@
         }
         if (result === 'pushed') {
           prompt.querySelector('b').textContent = '推出去了！';
-          sfx('pop', 0.7);
-          z.dir = -1;
-          await YW.animate(0.6, (e) => { z.x = z.x - e * 1.2; z.alpha = 1 - e; });
+          prompt.classList.add('won');
+          // knockout beat: a short freeze, a big jolt and dust, then the walker flies back out the door
+          await YW.wait(0.07);
+          const [px, py] = zPoint();
+          sfx('thunk', 0.55); sfx('pop', 0.7);
+          jolt(room, 0.7);
+          puff(room, px, py + 40); sparkle(room, px, py);
+          z.dir = -1; z.hit = 1.6;
+          const x0 = z.x;
+          await YW.animate(0.5, (e) => { z.x = x0 - e * 9; z.alpha = 1 - e * e; z.tilt = -0.5 * e; });
         } else {
           prompt.remove();
           hero.pose('idle');
