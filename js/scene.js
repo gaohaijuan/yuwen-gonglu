@@ -364,7 +364,8 @@
     setWorld();
     Art.drawRoad(g, wx0, wx1, env, S.t);
     drawProps(g, wx0, wx1, S.t);
-    if (S.site && S.site.x > wx0 - 200 && S.site.x < wx1 + 200) Art.blit(g, Art.site(S.site.id, S.site.state), S.site.x, W.BASE);
+    const siteHalf = (Art.SITES[S.site?.id]?.w || 300) / 2 + 60;
+    if (S.site && S.site.x > wx0 - siteHalf && S.site.x < wx1 + siteHalf) Art.blit(g, Art.site(S.site.id, S.site.state), S.site.x, W.BASE);
     if (wx0 < 760 && wx1 > -760) drawTown(g, env);
     drawHorde(g, env);
     drawBus(g, env);

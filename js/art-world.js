@@ -821,10 +821,11 @@
     campMaintenance: { draw: (g, searched) => drawCampShed(g, searched, true),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
     // 第二章: exteriors drawn by Codex (art/prompts/site_*), standing on the ground line
-    roadToll: { w: 300, h: 214, img: 'toll', lights: [{ x: -30, y: -150, r: 60, c: '#fff0c4', i: 0.45, flicker: true }],
-      spots: { booth: -70, patrol: 20, tanker: 110 } },
-    roadLumber: { w: 300, h: 214, img: 'lumber', lights: [{ x: 0, y: -90, r: 56, c: '#ffd59a', i: 0.45 }],
-      spots: { sawmill: -90, cabin: 0, generator: 100 } },
+    // the plaza is wider than the bus: park well short of it (spot x measured on the picture)
+    roadToll: { w: 820, h: 214, img: 'toll', park: -820, lights: [{ x: 60, y: -186, r: 70, c: '#fff0c4', i: 0.45, flicker: true }],
+      spots: { booth: -271, patrol: -130, tanker: 255 } },
+    roadLumber: { w: 580, h: 250, img: 'lumber', park: -620, lights: [{ x: 70, y: -100, r: 60, c: '#ffd59a', i: 0.5 }],
+      spots: { sawmill: -164, cabin: 3, generator: 188 } },
     campRanger: { draw: (g, searched) => drawCampShed(g, searched, false),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
     campPass: { draw: (g, searched) => drawCampShed(g, searched, true),
@@ -845,7 +846,8 @@
   const sCache = {};
   Art.site = function (id, st) {
     const key = id + st + '@' + Art.res + (Art.SITES[id].image?.naturalWidth ? 'i' : '');
-    if (!sCache[key]) sCache[key] = Art.sprite(320, 270, 160, 250, (g) => Art.SITES[id].draw(g, st));
+    const S = Art.SITES[id], w = Math.max(320, (S.w || 0) + 40);
+    if (!sCache[key]) sCache[key] = Art.sprite(w, 270, w / 2, 250, (g) => S.draw(g, st));
     return sCache[key];
   };
 

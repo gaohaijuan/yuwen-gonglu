@@ -1212,7 +1212,8 @@
 
   /* ================= roadside searches ================= */
   const roadSite = () => D.SITES[st.road.stop?.siteId || today().site];
-  const PARK_OFFSET = -330;          // bus centre relative to the station: the station stays visible
+  // bus centre relative to the station, so the station stays visible (wide sites park further back)
+  const parkOffset = () => Art.SITES[S.site.id]?.park ?? -330;
   const WALK_SPEED = 175;            // matches walkTo() outside
 
   G.dayTwoPlan = function () {
@@ -1256,7 +1257,7 @@
     stop.phase = 'offer';
     YW.Clock.paused = true; // reading the offer never costs safety (doc §19.6)
     UI.clearBubble();
-    const doorAt = S.site.x + PARK_OFFSET + BUS.door + 34;
+    const doorAt = S.site.x + parkOffset() + BUS.door + 34;
     const plan = today().plan ? G.dayTwoPlan() : null;
     const spots = site.spots.map((sp) => `
       <div${plan?.id === sp.id ? ' class="recommended"' : ''}><span class="k">${sp.kind}</span><b>${sp.name}</b><span class="loot">${UI.lootText(sp.loot)}</span>
@@ -1280,9 +1281,12 @@
     }
     stop.phase = 'braking';
     stop.stopped = true;
-    stop.target = S.site.x + PARK_OFFSET;
+    stop.target = S.site.x + parkOffset();
     // frame bus + station, and lift the street above the stop strip so the hero stays visible outside
-    tween(st.road, { camShift: 220, camLift: -64 }, 2.4, Ease.inOutSine);
+    // wide sites: centre on bus + site together and zoom out until both fit (1120 = road view width)
+    const half = (Art.SITES[S.site.id]?.w || 300) / 2, park = parkOffset();
+    const span = half - (park + BUS.rear) + 80;
+    tween(st.road, { camShift: Math.max(220, (half + BUS.rear - park) / 2 + 110), camLift: -64, camZ: Math.min(1, 1120 / span) }, 2.4, Ease.inOutSine);
     UI.bubble('停一下，就一下。', heroHead, 2.2);
   }
 
@@ -1580,7 +1584,7 @@
     S.burst('smoke', ex, ey, 8, { speed: 80, angle: Math.PI, spread: 1, size: 10, grow: 30, life: 1.3, color: '#5a5650', alpha: 0.7 });
     b.speed = Math.max(b.speed, 60);
     st.road.hordeV = 150; // they keep chasing for a while, then fall behind (t > 34 slows them)
-    tween(st.road, { camShift: 0, camLift: 0 }, 2.6, Ease.inOutSine);
+    tween(st.road, { camShift: 0, camLift: 0, camZ: 1 }, 2.6, Ease.inOutSine);
     UI.show('stopx', false);
     UI.show('inv', true);
     plantUI();

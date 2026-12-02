@@ -520,7 +520,7 @@
      Side-view sprites drawn by Codex (art/prompts/weapons), handle on the left, tip pointing +x.
      grip = where the fist closes (fractions of the sprite), len = full length in hero heights. */
   const WEAPONS = {
-    bat: { grip: [0.1, 0.5], len: 0.52, back: true },
+    bat: { grip: [0.13, 0.5], len: 0.52, back: true },
     pistol: { grip: [0.24, 0.62], len: 0.24, tip: [1, 0.3] },
   };
   for (const id in WEAPONS) { const img = new Image(); img.src = `assets/weapons/${id}.webp`; WEAPONS[id].img = img; }
