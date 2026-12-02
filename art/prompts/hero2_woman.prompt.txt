@@ -1,0 +1,19 @@
+A character sprite sheet for a cozy post-apocalyptic road-trip game. The adult woman survivor from the reference sheet: dark brown hair in a low messy bun, warm light skin, mustard yellow knitted scarf, olive green waxed-canvas field jacket with a cream corduroy collar, dark indigo jeans rolled at the ankle, brown leather lace-up boots, olive-tan canvas backpack.
+
+Everything is drawn in pure side view facing RIGHT, at exactly the same scale, in exactly the same rendering and the same character design as the attached reference sheet (same face, hair, clothes, colours): cozy storybook 2D cartoon illustration, thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted warm colours.
+
+This sheet is for a jointed 2D cutout (paper puppet) rig with elbows and knees, so the limbs are split at the joints. Every joint end is a clean rounded cap (like a paper-doll split pin joint) so the pieces can rotate over each other without gaps.
+
+Layout on a wide canvas, every item separated by wide empty gaps, no two items touching, nothing touching the image edges:
+Left: the fully assembled character standing still, side view facing right, arms relaxed down, as a proportion reference.
+Right, the same character split into separate loose pieces in a tidy grid, each piece complete and closed:
+1. the head with hair (and hat if any), side view facing right, with a short neck stub at the bottom;
+2. the torso only: jacket and scarf from shoulders to hips, no head, no arms, no legs, rounded top at the shoulders, straight bottom edge at the hips;
+3. the backpack alone, side view;
+4. the UPPER ARM only: sleeve from the shoulder to the elbow, hanging straight down, rounded shoulder cap at the top and rounded elbow cap at the bottom;
+5. the FOREARM with the hand: sleeve from the elbow to the cuff with a relaxed bare hand at the bottom, hanging straight down, rounded elbow cap at the top;
+6. the THIGH only: trouser leg from the hip to the knee, hanging straight down, rounded hip cap at the top and rounded knee cap at the bottom;
+7. the SHIN with the boot: trouser leg from the knee down with the boot pointing right at the bottom, rounded knee cap at the top.
+The upper arm piece is plain sleeve only: NO cuff, NO rolled hem, NO hand on it; the sleeve cuff and the hand belong only to the forearm piece. Likewise the thigh piece has no hem and no boot; the trouser hem and the boot belong only to the shin piece.
+The upper arm and the forearm together must be exactly as long as the arm of the full figure; the thigh and the shin together exactly as long as the leg.
+Background: one flat pure magenta #FF00FF everywhere. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.

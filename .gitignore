@@ -2,3 +2,5 @@
 node_modules/
 dist/
 *.log
+art/raw/*.last.txt
+art/raw/*_v[0-9].png

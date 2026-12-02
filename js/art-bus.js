@@ -21,7 +21,7 @@
     },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
     cabWindow: [158, -126, 62, 49],
-    driverSeat: { y: -54, booster: 7 },
+    driverSeat: { y: -60, booster: 7 },   // booster: cushion for the procedural fallback kid (rigged heroes compute theirs from eye height)
     bed: { pillowX: -192, pillowY: -46, mattressY: -42, footX: -106 },
     planters: [[-178, 92], [-76, 92]],
     barrel: { x: 58, w: 48 },
@@ -976,11 +976,15 @@
     if (bus.decor && bus.decor.radio > 0) drawRadio(g, bus, t);
     // driver seat + controls
     Art.blit(g, s.driverSeat, 0, 0);
-    if (Art.heroId() === 'kid' || !Art.heroRigReady()) {
-      const { y, booster } = BUS.driverSeat;
-      g.beginPath(); Art.rr(g, 163, y - booster, 26, booster + 1, 3);
+    const lift = Art.heroRigReady() && Art.driverBooster ? Art.driverBooster() : BUS.driverSeat.booster;
+    if (lift > 1.5) {
+      // a folded-blanket cushion raises shorter drivers to windscreen height
+      const { y } = BUS.driverSeat;
+      g.beginPath(); Art.rr(g, 163, y - lift, 26, lift + 1, 3);
       g.fillStyle = P.woodHi; g.fill(); stroke(g, 1.4);
-      g.beginPath(); Art.rr(g, 187, -44, 23, 5, 2);
+    }
+    if (Art.heroId() === 'kid' || !Art.heroRigReady()) {
+      g.beginPath(); Art.rr(g, 187, -44, 23, 5, 2);           // pedal extenders
       g.fillStyle = '#5b605c'; g.fill(); stroke(g, 1.2);
       g.fillRect(194, -39, 4, 39);
     }

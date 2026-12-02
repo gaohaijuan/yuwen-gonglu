@@ -1,0 +1,14 @@
+An item icon sheet for the in-game shop of a cozy post-apocalyptic road-trip game. Eight separate icons in a tidy 4 x 2 grid, every icon separated by wide empty gaps, none touching, nothing touching the image edges. Each icon is a single object, front three-quarter view, chunky readable silhouette, cozy storybook 2D cartoon illustration exactly in the rendering of the attached reference: thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, warm muted colours with one glowing accent.
+
+Row 1:
+1. the game currency "ember": one small glowing orange-gold ember flame inside a tiny round tin with a hinged lid, warm glow;
+2. a small cloth pouch spilling a handful of glowing embers;
+3. a wooden crate full of glowing embers;
+4. an old travel trunk overflowing with glowing embers, the biggest and most generous icon.
+Row 2:
+5. a starter supply bundle: a red fuel jerry can, a stack of wooden planks, a coil of wire and a can of food tied together with rope;
+6. a "no ads" badge: an old portable television with a soft sad face on the screen, crossed out by a friendly brown leather strap with a brass buckle;
+7. a monthly road pass: a folded paper road map with a small sun and a winding road drawn on it, a brass paperclip;
+8. a "watch video" reward icon: a small retro television showing a play triangle, with a little gift box beside it.
+
+Background: one flat pure magenta #FF00FF everywhere. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.

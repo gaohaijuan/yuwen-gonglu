@@ -52,9 +52,11 @@
   const META = (window.YW && YW.HERO_META) || {};
   for (const id in META) {
     const m = META[id];
-    const H = HEROES[id] = { id, meta: m, rig: id === 'kid' ? KID_RIG : deriveRig(m), parts: {}, ready: false, failed: false };
-    let left = NAMES.length;
-    for (const n of NAMES) {
+    const H = HEROES[id] = { id, meta: m, rig: id === 'kid' && !(m.legF && m.legF.seg) ? KID_RIG : Object.assign(deriveRig(m), id === 'kid' ? { smile: true } : {}), parts: {}, ready: false, failed: false };
+    // jointed limbs (drawn as separate upper / lower pieces) bring two extra images each
+    const names = NAMES.concat(...['armF', 'armB', 'legF', 'legB'].filter((n) => m[n] && m[n].seg).map((n) => [n + '_u', n + '_l']));
+    let left = names.length;
+    for (const n of names) {
       const img = new Image();
       img.onload = () => { if (--left === 0) H.ready = true; };
       img.onerror = () => { H.failed = true; };
@@ -70,6 +72,15 @@
   /* world distance covered by one step (half a cycle) so the walk phase can follow the ground */
   Art.heroStride = (state) => { const legL = -(cur ? cur.rig.hipY : -22); return legL * (state === 'run' ? 1.55 : 1.08); };
   Art.heroRigReady = () => !!(cur && cur.ready);
+  /* whoever drives, the eyes sit at one height behind the windscreen; shorter heroes get a cushion */
+  const DRIVER_EYE = -92;                                      // bus units (y up is negative)
+  const eyeAboveHip = (H) => { const r = H.rig; return r.neckY + (r.eye ? r.eye[1] : -10 * r.k) - r.hipY; };
+  Art.driverBooster = (id) => {
+    const H = id ? HEROES[id] : cur;
+    if (!H || (H.id === 'kid' && H.rig === KID_RIG)) return Art.BUS.driverSeat.booster;
+    return Math.max(0, Art.BUS.driverSeat.y - (DRIVER_EYE - eyeAboveHip(H)));
+  };
+  Art.eyeAboveHip = (id) => eyeAboveHip(HEROES[id] || cur);
   /* height relative to the tallest hero, so portraits keep true proportions */
   Art.heroScale = (id) => { const hs = Object.values(HEROES).map((x) => x.meta._height || 67); return HEROES[id] ? (HEROES[id].meta._height || 67) / Math.max(...hs) : 1; };
   Art.heroPortrait = (id) => (HEROES[id] ? `${HEROES[id].meta._dir}/full.png` : '');
@@ -101,14 +112,16 @@
     const w = img.naturalWidth || m.w, h = img.naturalHeight || m.h;
     const leg = n[0] === 'l';
     const py = m.pivot[1], cx = m.pivot[0], len = m.len;
+    // jointed art carries measured joints; whole-limb art is split at proportional heights
+    const seg = m.seg && H.parts[n + '_u'];
     const boot = leg ? len * (H.id === 'kid' ? 0.27 : 0.2) : 0;
-    const split = py + (len - boot) * (leg ? 0.52 : 0.5);
-    const ankle = leg ? py + len - boot : h;
+    const split = seg ? m.split : py + (len - boot) * (leg ? 0.52 : 0.5);
+    const ankle = leg ? (seg && m.ankle ? m.ankle : py + len - boot) : h;
     const r = m.w * 0.34, ra = m.w * 0.3;
-    const make = (clip, caps) => {
+    const make = (clip, caps, src = img) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d');
-      x.save(); x.beginPath(); clip(x); x.clip(); x.drawImage(img, 0, 0, w, h); x.restore();
+      x.save(); x.beginPath(); clip(x); x.clip(); x.drawImage(src, 0, 0, w, h); x.restore();
       x.globalCompositeOperation = 'source-atop';           // the cap line only shows on the limb itself
       x.strokeStyle = 'rgba(52,36,26,0.5)'; x.lineWidth = Math.max(1.5, m.w * 0.032); x.lineCap = 'round';
       for (const [cy, rr] of caps) { x.beginPath(); x.arc(cx, cy, rr * 0.96, 0.2 * Math.PI, 0.8 * Math.PI); x.stroke(); }
@@ -116,9 +129,18 @@
     };
     const cap = (x, cy, rr) => { x.moveTo(cx + rr, cy); x.arc(cx, cy, rr, 0, TAU); };
     const S = { split, ankle, grip: leg ? ankle : py + len * 0.94 };
-    S.upper = make((x) => { x.rect(0, 0, w, split); cap(x, split, r); }, [[split, r]]);
-    S.lower = make((x) => { x.rect(0, split, w, ankle - split); cap(x, split, r); if (leg) cap(x, ankle, ra); }, leg ? [[ankle, ra]] : []);
-    if (leg) S.foot = make((x) => { x.rect(0, ankle, w, h - ankle); cap(x, ankle, ra); }, []);
+    if (seg) {
+      // the drawn pieces already end in round joint caps: use them whole, only the boot is cut off the shin
+      const all = (x) => x.rect(0, 0, w, h);
+      S.upper = make(all, [], H.parts[n + '_u']);
+      const lo = H.parts[n + '_l'];
+      S.lower = leg ? make((x) => { x.rect(0, 0, w, ankle); cap(x, ankle, ra); }, [[ankle, ra]], lo) : make(all, [], lo);
+      if (leg) S.foot = make((x) => { x.rect(0, ankle, w, h - ankle); cap(x, ankle, ra); }, [], lo);
+    } else {
+      S.upper = make((x) => { x.rect(0, 0, w, split); cap(x, split, r); }, [[split, r]]);
+      S.lower = make((x) => { x.rect(0, split, w, ankle - split); cap(x, split, r); if (leg) cap(x, ankle, ra); }, leg ? [[ankle, ra]] : []);
+      if (leg) S.foot = make((x) => { x.rect(0, ankle, w, h - ankle); cap(x, ankle, ra); }, []);
+    }
     H.segs[n] = S;
     return S;
   }
@@ -342,7 +364,7 @@
     const ik = !!(life || reach || rest);                 // poses driven by IK targets keep their own body offsets
     const sit = st === 'sit' || st === 'drive' || !!life?.seat;
     const seat = Art.BUS.driverSeat;
-    const seatY = life?.seat ? lerp(RIG.hipY, life.seat, life.amount) : st === 'drive' ? seat.y - (cur.id === 'kid' ? seat.booster : 0) : -9 * K;
+    const seatY = life?.seat ? lerp(RIG.hipY, life.seat, life.amount) : st === 'drive' ? seat.y - Art.driverBooster() : -9 * K;
 
     // FK clip, cross-faded between states
     const P = blendPose(h, sit ? 'sit:' + st : st, clipPose(h, st, ph, t, K), t);
@@ -762,10 +784,10 @@
   for (const id in ZMETA) {
     const m = ZMETA[id];
     const Z = ZOMBIES[id] = { id, meta: m, rig: deriveRig(Object.assign({ pack: { w: 0 } }, m)), shades: [[], [], []], ready: false };
-    let left = NAMES.length - 1;
+    const names = NAMES.filter((n) => n !== 'pack').concat(...['armF', 'armB', 'legF', 'legB'].filter((n) => m[n] && m[n].seg).map((n) => [n + '_u', n + '_l']));
+    let left = names.length;
     const parts = {};
-    for (const n of NAMES) {
-      if (n === 'pack') continue;
+    for (const n of names) {
       const img = new Image();
       img.onload = () => {
         if (--left > 0) return;

@@ -206,7 +206,7 @@
   /* ---------------- art ---------------- */
   const ICONS = ['spark', 'sparks_s', 'sparks_m', 'sparks_l', 'starter', 'noads', 'pass', 'video'];
   // Codex shop art when it is in assets/shop, otherwise the matching glyph from DATA.ICON
-  M.useArt = false;
+  M.useArt = true;    // Codex-drawn shop icons in assets/shop (SVG glyphs in data.js stay as the fallback)
   function iconImg(n) {
     if (!ICONS.includes(n)) return '';
     if (M.useArt) return `<img class="mi" src="assets/shop/${n}.webp" alt="" draggable="false">`;

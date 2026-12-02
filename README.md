@@ -90,7 +90,7 @@ python -m http.server 8080
 
 声音：全部由 WebAudio 合成。背景音乐是一支生成式小乐队（铺底和弦、低音、八音盒旋律、节拍），按「准备 / 上路 / 停车被追 / 雨夜」换情绪，见 `js/audio.js` 的 `MOODS`。浏览器要求先点一下页面或按一个键才会出声。
 
-角色美术：`art/prompts/hero_*.prompt.txt`、`zombie_*.prompt.txt` 是出图提示词（Windows 上的 Codex 出图），`tools/build_hero.py <图> <id> <身高>` 把整张部件图切成 `assets/hero_<id>/`（加 `--kind zombie` 切僵尸到 `assets/zombie_<id>/`） 并重新生成 `js/hero-meta.js`；`tools/rig_test.html` 用来并排检查各个动作。
+角色美术：`art/prompts/*.prompt.txt` 是出图提示词，出图用 Codex：Windows 上跑 `tools\art_gen.ps1`，Linux 工作站上跑 `tools/art_gen.sh <名字> [参考图…]`（默认用 Orca 当前管理的 Codex 账号）。`tools/build_hero.py <图> <id> <身高>` 把整张部件图切成 `assets/hero_<id>/`（加 `--kind zombie` 切僵尸到 `assets/zombie_<id>/`）并重新生成 `js/hero-meta.js`；关节拆件图（上臂/前臂、大腿/小腿分开画的 `hero2_*`、`zombie2_*`）加 `--seg`，脚本会按圆头对齐拼肢体、按全身像自动校正头身比例和四肢长度。`tools/rig_test.html` 用来并排检查各个动作。商城图标来自 `art/raw/shop_items.png`，切在 `assets/shop/`。
 
 搜刮美术：`art/prompts/scav_*.prompt.txt` 是 Windows Codex 的出图提示词，内景与容器的开合图位于 `assets/scavenge/`。
 
