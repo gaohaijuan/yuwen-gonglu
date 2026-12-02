@@ -152,6 +152,18 @@
     },
   };
 
+  /* 章节 (doc §32): a chapter is a run of days; each day drives past one roadside site and ends at one
+     camp. Days are numbered across chapters (st.day), and everything on the bus carries over. */
+  const CHAPTERS = [
+    { id: 1, name: '第一章', title: '逃离小镇', days: [
+      { site: 'roadGas', camp: 'campRepair', icon: 'gas', intro: '路边有一座加油站，看起来没人。' },
+      { site: 'roadMarket', camp: 'campMaintenance', icon: 'store', intro: '有三处补给，先想想车上缺什么。', plan: true,
+        go: '继续往西，沿途留意能补给的地方。', night: ['第二晚，停在公路尽头。', '公路养护棚里还有建材，可以补装家具和设备。'] },
+    ] },
+  ];
+  const DAYS = CHAPTERS.flatMap((c) => c.days.map((d, i) => Object.assign({ chapter: c, first: i === 0, last: i === c.days.length - 1 }, d)));
+  const dayDef = (n) => DAYS[n - 1] || null;
+
   const BROADCAST = [
     { min: 120, tag: '应急广播', alert: false,
       text: '局部地区出现感染病例。交通部门预计三小时后实施全面封锁，请居民携带必需品尽快撤离……' },
@@ -238,5 +250,5 @@
     { id: 'kid', name: '小满', age: 12, tag: '跟着收音机长大的孩子', bio: '一个人守着车库，<br>等广播里说回家的路。', line: '我、我可以的。' },
   ];
 
-  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES };
+  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES, CHAPTERS, DAYS, dayDef };
 })();

@@ -593,7 +593,8 @@
       text: `口粮 ${food}/${D.NIGHT.food} · 净水 ${water}/${D.NIGHT.water}`,
     };
   };
-  UI.nightLabel = (day) => day === 2 ? '第二晚' : '第一晚';
+  UI.dayName = (n) => '零一二三四五六七八九十'[n] || String(n);
+  UI.nightLabel = (day) => `第${UI.dayName(day)}晚`;
   UI.setNight = function (inv, day = 1) {
     const stock = UI.nightStock(inv);
     const line = `${UI.nightLabel(day)} · ${stock.text}`;
@@ -608,15 +609,16 @@
   UI.setJourney = function (st) {
     if (st.phase === 'camp') UI.setNight(st.inv, st.day);
     const dawn = st.phase === 'dawn';
-    const title = dawn ? '第二天 · 营地准备'
-      : st.day === 2 ? '第二晚 · 营地生活' : '第一晚 · 营地生活';
+    const n = '零一二三四五六七八九十'[st.day] || st.day;
+    const title = dawn ? `第${n}天 · 营地准备` : `第${n}晚 · 营地生活`;
     if (el.campProductionTitle.textContent !== title) el.campProductionTitle.textContent = title;
     if (!dawn) return;
     const { fuel, minimum, reserve } = UI.dayFuel(st.inv);
-    const plan = YW.Game.dayTwoPlan?.();
-    const recommended = D.SITES.roadMarket?.spots.find((spot) => spot.id === plan?.id);
+    const day = D.dayDef(st.day), site = day && D.SITES[day.site];
+    const plan = day?.plan ? YW.Game.dayTwoPlan?.() : null;
+    const recommended = site?.spots.find((spot) => spot.id === plan?.id);
     const label = reserve ? `燃油 ${fuel} / ${minimum} 升 · 可用应急油`
-      : `燃油 ${fuel} 升 · ${recommended ? '优先找' + recommended.name : '前往半淹超市'}`;
+      : `燃油 ${fuel} 升 · ${recommended ? '优先找' + recommended.name : '前往' + (site?.short || site?.name || '下一站')}`;
     if (el.dayGoStock.textContent !== label) el.dayGoStock.textContent = label;
     el.dayGoBtn.classList.toggle('reserve', reserve > 0);
     el.dayGoBtn.disabled = st.busy;
@@ -858,18 +860,20 @@
   };
 
   UI.title = function (save) {
-    const dawn = save?.checkpoint === 'dawn' && save.day === 2;
+    const dawn = save?.checkpoint === 'dawn' && save.day >= 2;
+    const dn = dawn ? UI.dayName(save.day) : '';
+    const chap = dawn && D.dayDef(save.day)?.chapter;
     return new Promise((resolve) => {
       const v = h(`
         <div class="title" id="titleScreen">
-          <div class="eyebrow">${dawn ? '第二天 · 清晨' : '序章 · 最后三小时'}</div>
+          <div class="eyebrow">${dawn ? `${chap ? chap.name + ' · ' : ''}第${dn}天 · 清晨` : '序章 · 最后三小时'}</div>
           <h1><span>余</span><span>温</span><span>公</span><span>路</span></h1>
           <div class="tagline">外面的世界越来越<em>危险</em>，车里却越来越<em>温暖</em>。</div>
           <div class="start">
             <div class="campaign-start">
-              ${save ? `<button class="btn primary" id="contBtn">${dawn ? '继续第二天' : '继续准备'}</button><button class="btn ghost light" id="startBtn">重新开始</button>`
+              ${save ? `<button class="btn primary" id="contBtn">${dawn ? `继续第${dn}天` : '继续准备'}</button><button class="btn ghost light" id="startBtn">重新开始</button>`
                 : '<button class="btn primary" id="startBtn">开始准备</button>'}
-              <div class="meta">${dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第二天清晨的营地`
+              <div class="meta">${dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第${dn}天清晨的营地`
                 : save ? `存档：距离封城 <b>${fmtTime(save.remaining)}</b> · 家的温度 <b>${save.warmth}</b>/100<br>继续会回到出发前的准备阶段`
                 : '<b>从离开小镇开始</b><br>搜集物资、布置大巴，带着你的家过两晚'}</div>
             </div>

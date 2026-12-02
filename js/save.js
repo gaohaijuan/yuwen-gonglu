@@ -26,7 +26,7 @@
       try {
         const d = JSON.parse(s.getItem(KEY) || 'null');
         if (!d || d.v !== 1 || typeof d.remaining !== 'number' || !d.inv || !d.built || !d.locs) return null;
-        if (d.checkpoint === 'dawn' && (d.day !== 2 || !Number.isFinite(d.morning?.x))) return null;
+        if (d.checkpoint === 'dawn' && (!(d.day >= 2) || !YW.DATA.dayDef(d.day) || !Number.isFinite(d.morning?.x))) return null;
         return d;
       } catch (e) { return null; }
     },

@@ -23,14 +23,19 @@
   const BOLT_RANGE = 1650;
   const SEEDLING_GROWTH = 0.12;
   const CAMP_FIXTURES = ['garden', 'barrel', 'purifier', 'stove'];
-  const [FIRST_CAMP, LAST_CAMP] = D.CAMP_SUPPLIES;
+  const CAMP_BY_ID = Object.fromEntries(D.CAMP_SUPPLIES.map((c) => [c.id, c]));
+  const today = () => D.dayDef(st.day) || D.DAYS[D.DAYS.length - 1];
   const emptyCrop = () => ({ planted: false, wateredBy: '', growth: 0 });
   const freshRoad = (bolts = BOLT_COUNT) => ({
     t: 0, rainGot: false, ending: false, hordeV: 0, flashes: 0, camShift: 0, camZ: 1, camLift: 0,
     stop: null, burn: 0, fuelUsed: 0, bolts, reloadUntil: 0,
   });
   const sheltering = () => st?.phase === 'camp' || st?.phase === 'dawn';
-  const campSupply = () => st.phase === 'dawn' || st.day === 1 ? FIRST_CAMP : LAST_CAMP;
+  // the camp the bus is parked at: tonight's, or last night's while it is still morning
+  const campSupply = () => CAMP_BY_ID[(D.dayDef(st.phase === 'dawn' ? st.day - 1 : st.day) || today()).camp];
+  const nextCamp = () => CAMP_BY_ID[(D.dayDef(st.day + (st.phase === 'dawn' ? 0 : 1)) || {}).camp];
+
+  const dayName = (n) => '零一二三四五六七八九十'[n] || String(n);
 
   function fresh() {
     return {
@@ -408,7 +413,7 @@
     if (st.built.engine) Object.assign(b, { engine: 1, running: true, head: 1, board: 1 });
     projectCrop();
     if (save.checkpoint === 'dawn') {
-      st.day = 2;
+      st.day = save.day >= 2 ? save.day : 2;
       st.morning = save.morning;
       st.road = freshRoad(st.morning.bolts);
       enterDawn();
@@ -716,8 +721,8 @@
       Number(a.searched) - Number(b.searched) || a.time - b.time);
   }
 
-  const ROAD_SOURCES = [D.SITES.roadGas, D.SITES.roadMarket].flatMap((site, index) =>
-    site.spots.map((spot) => ({ site, spot, day: index + 1 })));
+  const ROAD_SOURCES = D.DAYS.flatMap((day, index) =>
+    D.SITES[day.site].spots.map((spot) => ({ site: D.SITES[day.site], spot, day: index + 1 })));
 
   async function showRecipeSources(id) {
     if (!st.sheet || st.busy || document.querySelector('#modals .veil')) return;
@@ -740,7 +745,7 @@
       }
       const roadLine = road ? `<li>${road.site.name} · ${road.spot.name} <span>第 ${road.day} 天途中 · +${road.spot.loot[key]}</span></li>` : '';
       const camp = D.CAMP_SUPPLIES.find((source) => source.loot[key] && !st.life.salvaged[source.id] &&
-        (!nearby || source === nearby || source === LAST_CAMP)) || (nearby?.loot[key] ? nearby : null);
+        (!nearby || source === nearby || source === nextCamp())) || (nearby?.loot[key] ? nearby : null);
       const timing = camp && camp === nearby ? (st.life.salvaged[camp.id] ? '已搜刮' : '当前营地') : camp?.when;
       const campLine = camp ? `<li>${camp.name} <span>${timing} · +${camp.loot[key]}</span></li>` : '';
       return `
@@ -1125,7 +1130,7 @@
     if (!holding) r.t += dt;
     const t = r.t;
     // world mood
-    const timeOfDay = st.day === 2 ? 0.19 + t * 0.017 : todFor(st.spent) + t * 0.0075;
+    const timeOfDay = st.day >= 2 ? 0.19 + t * 0.017 : todFor(st.spent) + t * 0.0075;
     S.look.tod = Math.min(0.95, Math.max(S.look.tod, timeOfDay));
     S.look.cityness = clamp(1 - (b.x - 500) / 2200, 0, 1);
     S.look.smoke = Math.max(S.look.smoke, clamp(1 - S.look.cityness, 0, 0.8));
@@ -1204,7 +1209,7 @@
   }
 
   /* ================= roadside searches ================= */
-  const roadSite = () => D.SITES[st.road.stop?.siteId || (st.day === 2 ? 'roadMarket' : 'roadGas')];
+  const roadSite = () => D.SITES[st.road.stop?.siteId || today().site];
   const PARK_OFFSET = -330;          // bus centre relative to the station: the station stays visible
   const WALK_SPEED = 175;            // matches walkTo() outside
 
@@ -1236,7 +1241,7 @@
       caught: false, banked: {}, lost: {}, warned: false, stopped: false,
     };
     for (const sp of site.spots) st.road.stop.spots[sp.id] = { done: false, progress: 0 };
-    UI.toast(`前方：<b>${site.name}</b><small>${st.day === 2 ? '有三处补给，先想想车上缺什么。' : '路边有一座加油站，看起来没人。'}</small>`, st.day === 2 ? 'store' : 'gas', 3);
+    UI.toast(`前方：<b>${site.name}</b><small>${today().intro}</small>`, today().icon, 3);
   }
 
   function spotX(id) { return S.site.x + Art.SITES[S.site.id].spots[id]; }
@@ -1250,7 +1255,7 @@
     YW.Clock.paused = true; // reading the offer never costs safety (doc §19.6)
     UI.clearBubble();
     const doorAt = S.site.x + PARK_OFFSET + BUS.door + 34;
-    const plan = st.day === 2 ? G.dayTwoPlan() : null;
+    const plan = today().plan ? G.dayTwoPlan() : null;
     const spots = site.spots.map((sp) => `
       <div${plan?.id === sp.id ? ' class="recommended"' : ''}><span class="k">${sp.kind}</span><b>${sp.name}</b><span class="loot">${UI.lootText(sp.loot)}</span>
       <span class="t">${sp.dur} 秒 + 往返约 ${secs(Math.abs(spotX(sp.id) - doorAt)) * 2} 秒</span></div>`).join('');
@@ -1339,7 +1344,7 @@
   function renderStop() {
     const stop = st.road.stop;
     const site = roadSite();
-    const recommended = st.day === 2 ? G.dayTwoPlan().id : null;
+    const recommended = today().plan ? G.dayTwoPlan().id : null;
     const v = {
       site,
       spots: site.spots.map((sp) => Object.assign({}, sp, stop.spots[sp.id], { active: stop.active === sp.id, recommended: sp.id === recommended })),
@@ -1846,7 +1851,7 @@
       x: S.bus.x, radio: S.bus.decor.radio > 0 ? 1 : 0,
       bolts: st.road.bolts, firstLeg: roadReport(),
     };
-    st.day = 2;
+    st.day += 1;
     st.road = freshRoad(st.morning.bolts);
     enterDawn();
   }
@@ -1903,7 +1908,7 @@
     tween(b, { speed: 255 }, 2.8, Ease.inQuad);
     sfx('engineStart');
     UI.show(['chase', 'vstat', 'pauseBtn'], true);
-    UI.caption('第二天 · 上路', '继续往西，沿途留意能补给的地方。', 3);
+    UI.caption(`第${dayName(st.day)}天 · 上路`, today().go || '继续往西，沿途留意能补给的地方。', 3);
     plantUI();
   };
 
@@ -1927,7 +1932,7 @@
       h.state = 'sit'; h.y = 0; h.dir = -1;
     }
     const full = st.built.bed && st.built.lamp;
-    const line = st.day === 2 ? ['第二晚，停在公路尽头。', '公路养护棚里还有建材，可以补装家具和设备。']
+    const line = st.day >= 2 ? (today().night || [`第${dayName(st.day)}晚。`, `${campSupply().name}里也许还有能用的东西。`])
       : full ? ['外面下着大雨，车里很暖和。', '这是离开小镇后的第一晚。']
       : st.built.lamp ? ['有灯，却没有床。', '靠着车厢睡一晚吧。下次多带点布和木板。']
       : st.built.bed ? ['有一张床，车里还缺灯。', '去营地检修棚找电线和废铁吧。']
@@ -1954,7 +1959,8 @@
     st.warmth = clamp(st.warmth + change, 0, 100);
     st.life.night = { ration, drink, change: st.warmth - before };
     UI.setInv(st.inv);
-    YW.Monet.interstitial('night').then(() => { if (st.day === 1) advanceToMorning(); else showEnd(); });
+    // the chapter goes on to the next morning; after its last night comes the chapter end screen
+    YW.Monet.interstitial('night').then(() => { if (!today().last) advanceToMorning(); else showEnd(); });
   };
 
   function nightSummary(when = '今晚') {
@@ -1974,7 +1980,12 @@
     return `${name}：${got}${lost}。${tail}`;
   }
 
+  function chapterCard(chapter) {
+    UI.caption(`${chapter.name} · ${chapter.title}`, chapter.opening || '', 4.2);
+  }
+
   function showEnd() {
+    const chapter = today().chapter, next = D.dayDef(st.day + 1);
     YW.Cabin.close();
     st.phase = 'end';
     sfx('finish');
@@ -1990,7 +2001,7 @@
     if (!st.built.bed) wishes.push('造一张能睡的床');
     wishes.push('在车顶装太阳能板', '救一个会修车的人', '把车顶都种上菜');
     const v = UI.modal(`
-      <div class="mh"><h2>${st.m2Preview ? 'M2 试玩完成' : '两日旅程完成'} · 第二晚</h2></div>
+      <div class="mh"><h2>${st.m2Preview ? 'M2 试玩完成' : `${chapter.name}完成 · ${chapter.title}`}</h2></div>
       <div class="mb">
         <p>余温号又平安过了一晚。今天带回的东西，已经收进车厢。</p>
         <div class="sum">
@@ -2007,11 +2018,16 @@
         ${st.morning?.firstLeg && !st.m2Preview ? `<p class="stopline">${stopSummary(st.morning.firstLeg)}</p>` : ''}
         <p class="stopline">${stopSummary(roadReport())}</p>
         <p class="wish">下一段路想做的事：${wishes.slice(0, 3).map((w) => `<b>${w}</b>`).join(' · ')}</p>
-        <div class="row"><button class="btn primary" id="againBtn">返回标题</button></div>
+        ${next ? `<div class="next-chapter"><span>下一章</span><b>${next.chapter.name} · ${next.chapter.title}</b><small>${next.chapter.teaser || ''}</small></div>` : ''}
+        <div class="row">${next ? '<button class="btn ghost" id="againBtn">返回标题</button><button class="btn primary" id="nextChapterBtn">继续旅程</button>'
+          : '<button class="btn primary" id="againBtn">返回标题</button>'}</div>
       </div>`, 'end');
     const btn = v.querySelector('#againBtn');
-    setTimeout(() => btn.focus({ preventScroll: true }), 100);
+    const go = v.querySelector('#nextChapterBtn');
+    setTimeout(() => (go || btn).focus({ preventScroll: true }), 100);
     btn.addEventListener('click', () => { resetRunUI(); G.boot(); });
+    // the bus, its furniture and stock roll on into the next chapter's first morning
+    go?.addEventListener('click', () => { v.remove(); advanceToMorning(); chapterCard(next.chapter); });
   }
 
   /* ---------------- per-frame hook ---------------- */
