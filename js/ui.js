@@ -9,7 +9,7 @@
   let root, frame;
   const el = {};
   const anchored = new Set();
-  const compactStock = new Set(['veg', 'meal', ...D.FURNISHING_PARTS]);
+  const compactStock = new Set(['veg', 'meal', ...D.FURNISHING_PARTS, 'gunpart']);
   const campStations = [
     { id: 'garden', name: '车顶菜园' },
     { id: 'barrel', name: '雨水桶' },
@@ -73,13 +73,14 @@
       </button>
       <section class="morning-departure fx gone" id="morningDeparture" aria-label="第二天行程">
         <button class="day-go paper" id="dayGoBtn" aria-label="第二天出发" aria-describedby="dayGoStock">
-          ${I.wheel}<span><strong>第二天出发</strong><small id="dayGoStock" aria-live="polite"></small></span>
+          ${I.wheel}<span><strong id="dayGoLabel">第二天出发</strong><small id="dayGoStock" aria-live="polite"></small></span>
         </button>
       </section>
       <section class="camp-production paper fx gone" id="campProduction" aria-labelledby="campProductionTitle">
         <div class="camp-heading">
           <h2 id="campProductionTitle">营地生活</h2>
           <button id="campSupplyBtn" type="button">${I.wrench}<span>搜检修棚</span></button>
+          <button id="workbenchBtn" type="button" hidden>${I.gunpart}<span>造手枪</span></button>
         </div>
         <div class="camp-stations">${campStations.map(({ id, name }) => `
           <button data-camp-station="${id}" type="button">
@@ -130,7 +131,7 @@
       <div class="rotate" id="rotate"><div>${I.rotate}<p>横过手机，体验会更好。</p><button class="btn ghost" id="rotateGo">继续竖屏</button></div></div>
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
-      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
+      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'workbenchBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
       'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'cabinSheetLink', 'bigpackBtn', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
@@ -138,6 +139,7 @@
     el.nightBtn.addEventListener('click', () => YW.Game.endNight());
     el.dayGoBtn.addEventListener('click', () => YW.Game.departDayTwo());
     el.campSupplyBtn.addEventListener('click', () => YW.Game.searchCampSupply());
+    el.workbenchBtn.addEventListener('click', () => YW.Game.craftWeapon('pistol'));
     campButtons = campStations.map(({ id, cost }) => {
       const button = el.campProduction.querySelector(`[data-camp-station="${id}"]`);
       button.addEventListener('click', () => YW.Game.openCampStation(id));
@@ -611,6 +613,8 @@
     const dawn = st.phase === 'dawn';
     const n = '零一二三四五六七八九十'[st.day] || st.day;
     const title = dawn ? `第${n}天 · 营地准备` : `第${n}晚 · 营地生活`;
+    const go = document.getElementById('dayGoLabel');
+    if (go && go.textContent !== `第${n}天出发`) go.textContent = `第${n}天出发`;
     if (el.campProductionTitle.textContent !== title) el.campProductionTitle.textContent = title;
     if (!dawn) return;
     const { fuel, minimum, reserve } = UI.dayFuel(st.inv);
@@ -630,6 +634,19 @@
     if (button.lastElementChild.textContent !== label) button.lastElementChild.textContent = label;
     button.title = taken ? label : UI.lootText(supply.loot);
     button.disabled = taken || busy;
+  };
+  // camp workbench: shows the pistol's parts until it is made
+  UI.setWorkbench = function (st, show) {
+    const b = el.workbenchBtn, W = D.WEAPONS.pistol;
+    b.hidden = !show || st.weapon === 'pistol';
+    if (b.hidden) return;
+    const have = st.inv.gunpart || 0, need = W.cost.gunpart;
+    const ready = Object.entries(W.cost).every(([k, n]) => (st.inv[k] || 0) >= n);
+    const label = ready ? '造手枪' : `手枪 零件 ${have}/${need}`;
+    if (b.lastElementChild.textContent !== label) b.lastElementChild.textContent = label;
+    b.classList.toggle('ready', ready);
+    b.title = W.desc;
+    b.disabled = st.busy;
   };
   UI.setCampProduction = function (st) {
     const { inv, built, life } = st;

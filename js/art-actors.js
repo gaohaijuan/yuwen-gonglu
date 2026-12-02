@@ -442,7 +442,7 @@
       limbFK(g, 'legB', RIG.legX.b, hipY, tB, kB, fB);
       limbFK(g, 'legF', RIG.legX.f, hipY, tF, kF, fF);
     }
-    if (h.weapon && h.pack !== false && !sit && !(sw && sw.inHand)) {
+    if (h.weapon && WEAPONS[h.weapon]?.back && h.pack !== false && !sit && !(sw && sw.inHand)) {
       // stuck in the backpack, handle down inside it, the barrel sticking up and back past the shoulder
       drawWeapon(g, h.weapon, RIG.pack[0] + 2 * K, RIG.pack[1] + by + chest * 0.5 + packDY + 6 * K, -2.0 - lean * 0.35 + packDY * 0.02);
     }
@@ -506,7 +506,7 @@
       const at = bendLimb(g, 'armF', RIG.armX.f, shY, local(reach.x, reach.y), reach.amount);
       hand = [at[0], at[1], -1.2];
     } else if (sw) {
-      if (sw.inHand) drawWeapon(g, h.weapon, swingHand[0], swingHand[1], swingHand[2]);   // under the fist
+      if (sw.inHand) h._tip = drawWeapon(g, h.weapon, swingHand[0], swingHand[1], swingHand[2]);   // under the fist
       hand = limbFK(g, 'armF', RIG.armX.f, shY, sw.a, sw.b);
     } else {
       hand = limbFK(g, 'armF', RIG.armX.f, shY, aF, bF);
@@ -520,7 +520,8 @@
      Side-view sprites drawn by Codex (art/prompts/weapons), handle on the left, tip pointing +x.
      grip = where the fist closes (fractions of the sprite), len = full length in hero heights. */
   const WEAPONS = {
-    bat: { grip: [0.1, 0.5], len: 0.52 },
+    bat: { grip: [0.1, 0.5], len: 0.52, back: true },
+    pistol: { grip: [0.24, 0.62], len: 0.24, tip: [1, 0.3] },
   };
   for (const id in WEAPONS) { const img = new Image(); img.src = `assets/weapons/${id}.webp`; WEAPONS[id].img = img; }
   const weaponReady = (id) => !!(WEAPONS[id] && WEAPONS[id].img.complete && WEAPONS[id].img.naturalWidth);
@@ -530,7 +531,11 @@
     const W = WEAPONS[id], img = W.img, L = W.len * Art.heroHeight(), H = L * img.naturalHeight / img.naturalWidth;
     g.save(); g.translate(x, y); g.rotate(ang);
     g.drawImage(img, -W.grip[0] * L, -W.grip[1] * H, L, H);
+    // muzzle / tip in canvas pixels, for flashes and tracers
+    const t = W.tip || [1, 0.5];
+    const p = g.getTransform().transformPoint(new DOMPoint((t[0] - W.grip[0]) * L, (t[1] - W.grip[1]) * H));
     g.restore();
+    return [p.x, p.y];
   }
   /* bat swing, keyed on progress: [p, upper arm, elbow, extra lean, bat twist from the forearm].
      Arm angles use the limb convention (0 = hanging, growing = swinging back, up, then forward).
@@ -549,15 +554,25 @@
     [0.55, 8.58, -1.90, -0.04, 2.2],
     [1.00, 6.38, -0.15, 0.00, -0.9],
   ];
+  /* pistol: raise to aim, fire at 0.42 (kick up), settle, lower */
+  const SHOOT = [
+    [0.00, 0.10, -0.15, 0.00, 0],
+    [0.30, -1.50, -0.05, -0.02, 0],
+    [0.42, -1.50, -0.05, -0.02, 0],
+    [0.50, -1.85, -0.25, -0.06, -0.2],
+    [0.75, -1.50, -0.05, -0.02, 0],
+    [1.00, 0.10, -0.15, 0.00, 0],
+  ];
   const GRAB = 0.18, STOW = 0.55;                          // where the bat changes between back and hand
   function swingPose(h) {
-    const keys = h.sheath != null ? SHEATH : h.attack != null ? SWING : null;
+    const gun = h.weapon === 'pistol';
+    const keys = h.sheath != null && !gun ? SHEATH : h.attack != null ? (gun ? SHOOT : SWING) : null;
     if (!keys) return null;
-    const p = clamp(h.sheath != null ? h.sheath : h.attack, 0, 1);
+    const p = clamp(h.sheath != null && !gun ? h.sheath : h.attack, 0, 1);
     let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= p) i++;
     const k0 = keys[i], k1 = keys[i + 1], e = Ease.inOutSine(clamp((p - k0[0]) / (k1[0] - k0[0]), 0, 1));
     const v = (j) => lerp(k0[j], k1[j], e);
-    const inHand = h.sheath != null ? p < STOW : p >= GRAB;
+    const inHand = gun ? p > 0.08 && p < 0.95 : h.sheath != null ? p < STOW : p >= GRAB;
     return { a: v(1), b: v(2), lean: v(3), twist: v(4), inHand };
   }
   /* where the front hand ends up for upper-arm angle a and elbow bend b (same maths as limbFK) */

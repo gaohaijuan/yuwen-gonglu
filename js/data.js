@@ -19,9 +19,10 @@
     hardware: { name: '家具五金', use: '合页和螺丝，用来装餐桌、储物柜和衣柜' },
     cooler: { name: '制冷组件', use: '旧冰柜的备件，用来装车载冰箱' },
     plumbing: { name: '淋浴配件', use: '软管和喷头，用来装淋浴隔间' },
+    gunpart: { name: '枪械零件', use: '凑齐两个，在营地工作台造一把手枪' },
   };
   const FURNISHING_PARTS = ['hardware', 'cooler', 'plumbing'];
-  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS];
+  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart'];
   const CABIN_STOCK = {
     cabinet: ['wood', 'scrap', 'wire', 'cloth', 'seed', 'food'],
     fridge: ['water', 'veg', 'meal'],
@@ -104,6 +105,10 @@
       loot: { wire: 1, scrap: 1, wood: 2, cloth: 2 } },
     { id: 'campMaintenance', name: '公路养护棚', short: '养护棚', when: '第二晚',
       loot: { wood: 3, scrap: 2, wire: 1, cloth: 2, hardware: 1, plumbing: 1 } },
+    { id: 'campRanger', name: '山脚护林站', short: '护林站', when: '第三晚',
+      loot: { wood: 3, cloth: 2, seed: 2, hardware: 1, gunpart: 1 } },
+    { id: 'campPass', name: '山口观景台', short: '观景台', when: '第四晚',
+      loot: { scrap: 2, wire: 1, cloth: 2, plumbing: 1, cooler: 1 } },
   ];
 
   const RULES = {
@@ -150,6 +155,33 @@
           desc: '在装卸口抽油，再从工具箱带走一点电线和废铁。' },
       ],
     },
+    // 第二章 · 翻过山口
+    roadToll: {
+      id: 'roadToll', name: '高速收费站', short: '收费站',
+      desc: '收费亭的窗还开着，旁边停着一辆没人的警车，路肩上趴着一辆油罐车。',
+      safeSeconds: 32, hordeSpeed: 66, catchGap: 300, warnSeconds: 17, dangerSeconds: 8,
+      spots: [
+        { id: 'booth', name: '收费亭', kind: '快速', dur: 5, loot: { water: 2, food: 2 },
+          desc: '值班的人走得急，桌上还有水和干粮。' },
+        { id: 'patrol', name: '警车后备箱', kind: '深入', dur: 11, loot: { gunpart: 1, scrap: 2, wire: 1 },
+          desc: '后备箱里有一只上锁的铁箱，里面可能有枪械零件。' },
+        { id: 'tanker', name: '油罐车', kind: '绕行', dur: 8, loot: { fuel: 12 },
+          desc: '罐里还有不少油，接上软管慢慢抽。' },
+      ],
+    },
+    roadLumber: {
+      id: 'roadLumber', name: '山间林场', short: '林场',
+      desc: '锯木棚里堆着木料，护林员的小屋亮着一扇窗，后面有一台柴油发电机。',
+      safeSeconds: 30, hordeSpeed: 70, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'sawmill', name: '锯木棚', kind: '快速', dur: 6, loot: { wood: 4, hardware: 1 },
+          desc: '刚锯好的木板和一盒合页螺丝。' },
+        { id: 'cabin', name: '护林员小屋', kind: '深入', dur: 10, loot: { food: 2, water: 2, cloth: 2, gunpart: 1 },
+          desc: '柜子里有口粮、毯子，枪架下面掉着一个零件。' },
+        { id: 'generator', name: '柴油发电机', kind: '绕行', dur: 8, loot: { fuel: 10, wire: 2 },
+          desc: '把发电机的柴油抽出来，再拆两截电线。' },
+      ],
+    },
   };
 
   /* 章节 (doc §32): a chapter is a run of days; each day drives past one roadside site and ends at one
@@ -160,9 +192,24 @@
       { site: 'roadMarket', camp: 'campMaintenance', icon: 'store', intro: '有三处补给，先想想车上缺什么。', plan: true,
         go: '继续往西，沿途留意能补给的地方。', night: ['第二晚，停在公路尽头。', '公路养护棚里还有建材，可以补装家具和设备。'] },
     ] },
+    { id: 2, name: '第二章', title: '翻过山口',
+      teaser: '高速收费站和山间林场。路边也会有僵尸闯进来；凑齐枪械零件，在营地造一把手枪。',
+      opening: '收费站的警车里也许有枪械零件。凑齐两个，就能在营地造一把手枪。',
+      days: [
+        { site: 'roadToll', camp: 'campRanger', icon: 'fuel', intro: '收费站边停着一辆警车和一辆油罐车。', ambush: 0.6, ambushDanger: 0.5,
+          go: '往山里开，天黑前要赶到山脚。', night: ['第三晚，停在山脚的护林站。', '护林站里有木料和布，也许还有枪械零件。'] },
+        { site: 'roadLumber', camp: 'campPass', icon: 'wood', intro: '林场里有锯木棚、护林员小屋和一台柴油发电机。', ambush: 0.75, ambushDanger: 0.7,
+          go: '山路越来越窄，尸群还跟在后面。', night: ['第四晚，翻过了山口。', '山下就是湖边小镇。'] },
+      ] },
   ];
   const DAYS = CHAPTERS.flatMap((c) => c.days.map((d, i) => Object.assign({ chapter: c, first: i === 0, last: i === c.days.length - 1 }, d)));
   const dayDef = (n) => DAYS[n - 1] || null;
+
+  /* weapons made at the camp workbench (doc §32); the bat is carried from the start */
+  const WEAPONS = {
+    bat: { name: '棒球棒', desc: '点一下僵尸，冲过去一棒打飞。' },
+    pistol: { name: '手枪', cost: { gunpart: 2, scrap: 2, wire: 1 }, desc: '站在原地一枪打退僵尸，不用跑过去。' },
+  };
 
   const BROADCAST = [
     { min: 120, tag: '应急广播', alert: false,
@@ -243,6 +290,8 @@
   ICON.m_pass = svg(`<g ${O}><path d="M4 8l8-2.5 8 2.5 8-2.5v19l-8 2.5-8-2.5-8 2.5z" fill="#f3e3c4"/><path d="M12 5.5v19M20 8v19" fill="none"/></g><circle cx="24" cy="11" r="2.6" fill="#e9b53f" stroke="#3d2c1f" stroke-width="1"/><path d="M6 21c4-3 6 2 10-1s5-5 9-3" fill="none" stroke="#d0621f" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 2"/>`);
   ICON.m_video = svg(`<g ${O}><rect x="3.5" y="8" width="21" height="16" rx="3" fill="#4f7f79"/><rect x="6.5" y="11" width="15" height="10" rx="1.5" fill="#1e2b2a"/></g><path d="M12 13.2v5.6l4.8-2.8z" fill="#ffd36a"/><g ${O}><rect x="22" y="18" width="7.5" height="7.5" rx="1" fill="#d8513f"/><path d="M25.75 18v7.5M22 21.75h7.5" fill="none"/></g>`);
 
+  ICON.gunpart = svg(`<g ${O}><path d="M5 11h19l2 3H14l-1 4H9l1-4H5z" fill="#6f7a80"/><path d="M10 18l-1.5 7h4.5l1-7" fill="#8a5a34"/></g><path d="M7 13.5h14" stroke="#c9d1d4" stroke-width="1.2" stroke-linecap="round"/><circle cx="25" cy="22" r="3.4" fill="#e3b35a" stroke="#3d2c1f" stroke-width="1.2"/>`);
+
   /* playable survivors (art: assets/hero*, tools/build_hero.py). Cosmetic in the prologue. */
   const HEROES = [
     { id: 'woman', name: '林岚', age: 32, tag: '社区医院护士', bio: '值完最后一个夜班，<br>手很稳，话不多。', line: '先把能用的都带上。' },
@@ -250,5 +299,5 @@
     { id: 'kid', name: '小满', age: 12, tag: '跟着收音机长大的孩子', bio: '一个人守着车库，<br>等广播里说回家的路。', line: '我、我可以的。' },
   ];
 
-  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES, CHAPTERS, DAYS, dayDef };
+  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES, CHAPTERS, DAYS, dayDef, WEAPONS };
 })();

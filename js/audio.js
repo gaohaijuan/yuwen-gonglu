@@ -320,6 +320,7 @@
     crossbow() { tone('triangle', 270, 69, 0.18, 0.19); burst('bandpass', 1400, 1.5, 0.13, 0.17); },
     boltHit() { burst('lowpass', 580, 0.9, 0.18, 0.2, 0.09); },
     // baseball bat: an airy whoosh on the swing, then a hard wooden crack with a low body thump
+    gunshot() { burst('bandpass', 2600, 0.7, 0.06, 0.4); burst('lowpass', 380, 0.7, 0.28, 0.3, 0.01); tone('sine', 130, 45, 0.2, 0.22); },
     whoosh() { burst('bandpass', 900, 0.9, 0.16, 0.09, 0, 0.06); burst('bandpass', 1800, 1.2, 0.1, 0.05, 0.05, 0.04); },
     batHit() { burst('bandpass', 1500, 2.2, 0.05, 0.3); tone('triangle', 520, 300, 0.06, 0.12); tone('sine', 140, 60, 0.16, 0.22, 0.01); burst('lowpass', 500, 0.8, 0.12, 0.14, 0.02); },
     pop(r) { const f = 620 * (r || 1); tone('triangle', f, f * 1.5, 0.09, 0.08); tone('sine', f * 2, f * 2, 0.06, 0.03, 0.02); },

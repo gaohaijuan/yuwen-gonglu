@@ -44,7 +44,7 @@
       locs: { garage: { used: 0 }, store: { used: 0 }, gas: { used: 0 }, nursery: { used: 0 } },
       built: Object.fromEntries(D.RECIPES.map((recipe) => [recipe.id, false])),
       warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {}, hero: Art.heroId(),
-      quickLeft: 2, searches: 0, moreTime: false, freeBuild: false,   // freeBuild: 新手大礼包, building costs no prep time   // monetised boosts and scavenging danger (doc §27)
+      quickLeft: 2, searches: 0, moreTime: false, freeBuild: false, weapon: 'bat',   // freeBuild: 新手大礼包, building costs no prep time   // monetised boosts and scavenging danger (doc §27)
       life: { crop: emptyCrop(), harvest: 0, purified: 0, cooked: 0, night: null, salvaged: {} },
       road: freshRoad(),
     };
@@ -379,6 +379,8 @@
     Art.setHero(save.hero || 'kid'); st.hero = Art.heroId();
     st.remaining = save.remaining; st.spent = save.spent; st.warmth = save.warmth;
     st.freeBuild = !!save.freeBuild;
+    st.weapon = D.WEAPONS[save.weapon] ? save.weapon : 'bat';
+    hero().weapon = st.weapon;
     Object.assign(st.inv, save.inv);
     for (const id in st.locs) st.locs[id].used = (save.locs[id] && save.locs[id].used) || 0;
     // Old saves could have searched these containers before the furnishing parts were added.
@@ -1418,10 +1420,20 @@
           onLeave: G.stopLeave,
         });
         while (!started && !stop.abort) await wait(0.05);
-        const startedAt = YW.Clock.t;
+        let startedAt = YW.Clock.t;
+        // from chapter 2 on, a walker may wander in halfway through a search: bat it (or shoot it) away,
+        // or run and leave the spot; the search clock stops while you fight, the horde's does not
+        let ambushAt = Math.random() < (today().ambush || 0) ? 0.3 + Math.random() * 0.35 : 2;
         while (!stop.abort && ss.progress < 1) {
           await wait(0.06);
           if (stop.abort) break;
+          if (ss.progress >= ambushAt) {
+            ambushAt = 2;
+            const fightStart = YW.Clock.t;
+            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5);
+            startedAt += YW.Clock.t - fightStart;
+            if (outcome === 'fled') { stop.abort = true; break; }
+          }
           ss.progress = clamp((YW.Clock.t - startedAt) / spot.dur, 0, 1);
           YW.Scav.roadProgress(ss.progress);
         }
@@ -1694,8 +1706,43 @@
       UI.setCampProduction(st);
       UI.setJourney(st);
       UI.setCampSupply(campSupply(), st.life.salvaged, st.busy);
+      UI.setWorkbench(st, today().chapter.id >= 2 || st.inv.gunpart > 0);
     }
   }
+
+  /* ---------------- camp workbench: weapons (doc §32) ---------------- */
+  G.craftWeapon = async function (id = 'pistol') {
+    const W = D.WEAPONS[id];
+    if (!sheltering() || st.busy || st.weapon === id || !W) return;
+    if (!hasMats(W.cost)) {
+      // short of parts: say what is missing, and offer to have it made right now
+      const miss = Object.entries(W.cost).filter(([k, n]) => (st.inv[k] || 0) < n).map(([k, n]) => `${D.MAT[k].name} ${st.inv[k] || 0}/${n}`).join('、');
+      const pick = await YW.Monet.offer('pistolNow', { title: `现在就造好${W.name}`, icon: 'video',
+        desc: `还差 ${miss}。${W.desc}<br>枪械零件在收费站的警车、山脚护林站和林场小屋里能找到。`, decline: '自己去找零件' });
+      if (!pick) return;
+    } else {
+      for (const k in W.cost) st.inv[k] -= W.cost[k];
+    }
+    st.weapon = id;
+    hero().weapon = id;
+    sfx('hammer'); setTimeout(() => sfx('finish'), 300);
+    UI.setInv(st.inv);
+    UI.toast(`造好了一把<b>${W.name}</b><small>${W.desc}</small>`, 'gunpart', 3.6);
+    if (st.phase === 'dawn') YW.Save.save(st);
+    refreshLife();
+  };
+
+  // 山口补给箱: delivered once the bus is in chapter 2 and parked
+  function applyCh2pack() {
+    if (!st || today().chapter.id < 2 || !sheltering()) return;
+    const pack = YW.Monet.takeCh2pack();
+    if (!pack) return;
+    for (const k in pack) st.inv[k] = (st.inv[k] || 0) + pack[k];
+    UI.setInv(st.inv);
+    UI.toast(`山口补给箱已装车<small>${UI.lootText(pack)}</small>`, YW.Monet.icon('ch2pack'), 3.6);
+    refreshLife();
+  }
+  YW.Monet.onChange(() => applyCh2pack());
 
   function refreshLife() {
     if (st.phase === 'prep') sync();
@@ -1982,6 +2029,17 @@
 
   function chapterCard(chapter) {
     UI.caption(`${chapter.name} · ${chapter.title}`, chapter.opening || '', 4.2);
+    applyCh2pack();
+    if (chapter.id === 2 && !YW.Monet.owned('ch2pack') && !st.said.ch2pack) {
+      st.said.ch2pack = true;
+      setTimeout(async () => {
+        if (st.phase !== 'dawn' || document.querySelector('#modals .veil')) return;
+        const p = YW.Monet.PRODUCTS.find((x) => x.sku === 'ch2pack');
+        const go = await UI.ask(`${YW.Monet.icon('ch2pack')} ${p.name}`, `<p>${p.desc}</p><p class="stopline">第二章的路上会有僵尸闯进停靠点，手枪站在原地就能把它们打退。</p>`,
+          [{ label: '先不用', value: false }, { label: `¥${p.price} 购买`, value: true, cls: 'primary' }]);
+        if (go) await YW.Monet.buy('ch2pack');
+      }, 4600);
+    }
   }
 
   function showEnd() {

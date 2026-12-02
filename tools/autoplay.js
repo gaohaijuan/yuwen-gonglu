@@ -64,10 +64,14 @@
     }
     const veil = q('#modals .veil')[0];
     if (veil) {
+      const next = veil.querySelector('#nextChapterBtn');
+      if (next && A.opts.chapters) { A.tally.chapters = (A.tally.chapters || 0) + 1; return click(next, 'end → 继续旅程 (' + veil.querySelector('h2')?.textContent + ')'); }
       const end = veil.querySelector('#againBtn');
       if (end) { if (!A.done) { A.done = true; note('== END: ' + veil.querySelector('h2')?.textContent); summary(); } return true; }
       const h2 = veil.querySelector('h2')?.textContent || '';
-      const primary = (A.opts.stopVisits === 0 && /^前方/.test(h2) ? q('.btn.ghost', veil)[0] : null) || q('.btn.primary', veil)[0] || q('.btn', veil)[0];
+      // never buy anything with money: on a priced dialog take the other button
+      const priced = q('.btn.primary', veil)[0]?.textContent.includes('¥');
+      const primary = ((A.opts.stopVisits === 0 && /^前方/.test(h2)) || priced ? q('.btn.ghost', veil)[0] : null) || q('.btn.primary', veil)[0] || q('.btn', veil)[0];
       if (primary) return click(primary, `modal「${veil.querySelector('h2')?.textContent || ''}」→ ${primary.textContent.trim().slice(0, 12)}`);
     }
     return false;
@@ -100,6 +104,10 @@
     if (!st.campSupplied?.[key] && YW.Game.searchCampSupply) {
       st.campSupplied = st.campSupplied || {}; st.campSupplied[key] = true;
       note('camp supply'); YW.Game.searchCampSupply(); return true;
+    }
+    const P = D.WEAPONS?.pistol;
+    if (P && st.weapon !== 'pistol' && Object.entries(P.cost).every(([k, n]) => (st.inv[k] || 0) >= n)) {
+      note('craft pistol'); YW.Game.craftWeapon('pistol'); return true;
     }
     const R = D.RECIPES.find((r) => !r.required && !st.built[r.id] && Object.entries(r.cost).every(([k, n]) => (st.inv[k] || 0) >= n));
     if (!R) return false;

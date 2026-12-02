@@ -47,6 +47,13 @@
     supply: { bg: 'market-supply', title: '临河超市 · 后仓', action: '后仓备品架', doing: '从货架取备品', key: '2',
       place: { area: [48, 31.2, 13.3, 16.2], grip: [51.6, 44.9], floor: 68.6 } },
     loading: { bg: 'market-loading', title: '临河超市 · 装卸区', action: '搜集燃油和零件', doing: '抽取燃油中', prop: 'drum', place: [65, 75, 22], key: '3', interaction: 'pump' },
+    // 第二章 · 翻过山口
+    booth: { bg: 'toll-booth', title: '高速收费站 · 收费亭', action: '翻找值班台', doing: '翻找值班台中', prop: 'drawer', place: [63, 76, 23], key: '1' },
+    patrol: { bg: 'toll-patrol', title: '高速收费站 · 警车', action: '撬开后备箱铁箱', doing: '撬铁箱中', prop: 'box', place: [63, 77, 17], key: '2' },
+    tanker: { bg: 'toll-tanker', title: '高速收费站 · 油罐车', action: '抽取燃油', doing: '抽取燃油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    sawmill: { bg: 'lumber-sawmill', title: '山间林场 · 锯木棚', action: '搬木料', doing: '挑拣木料中', prop: 'lumber', place: [63, 77, 16], key: '1' },
+    cabin: { bg: 'lumber-cabin', title: '山间林场 · 护林员小屋', action: '翻找柜子', doing: '翻找柜子中', prop: 'cabinet', place: [63, 76, 30], key: '2' },
+    generator: { bg: 'lumber-generator', title: '山间林场 · 发电机棚', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
   };
 
   // Latch and opening coordinates on the sprite sheet, followed by its aspect ratio.
@@ -133,7 +140,7 @@
   function makeActor(stage) {
     const canvas = stage.querySelector('canvas');
     const g = canvas.getContext('2d');
-    const actor = { x: HOME.x, y: HOME.y, dir: 1, state: 'idle', phase: 0, pack: true, weapon: 'bat' };
+    const actor = { x: HOME.x, y: HOME.y, dir: 1, state: 'idle', phase: 0, pack: true, weapon: YW.Game.state()?.weapon || 'bat' };
     // Match the background's cover scale so the character keeps its size relative
     // to the illustrated doorway and furniture when the viewport gets wider.
     const fitted = stage.classList.contains('sc-art-stage');
@@ -196,11 +203,31 @@
         actor.interaction = { button, phase, start: YW.Clock.t, from };
       },
       x: () => actor.x,
+      weapon: () => actor.weapon,
+      // the muzzle / bat tip as last drawn, in effects-layer coordinates
+      tip() {
+        if (!actor._tip) return null;
+        const r = canvas.getBoundingClientRect();
+        return [(r.left + actor._tip[0] * r.width / canvas.width - UI.rect.left) / UI.s,
+          (r.top + actor._tip[1] * r.height / canvas.height - UI.rect.top) / UI.s];
+      },
       /* run up to a walker at stage x and swing the bat: dash, grab it off the back, wind up, strike
          (onImpact fires at contact, after a short hit-stop), follow through, guard, then sling it back */
       async strike(tx, onImpact) {
-        const reach = 0.72 * Art.heroHeight() * actorScale() / stage.clientWidth * 100;   // a bat's length from the walker
         const side = tx < actor.x ? -1 : 1;
+        if (actor.weapon === 'pistol') {
+          // no running: turn, raise, fire, kick, lower
+          const id = ++sequence;
+          actor.dir = side; actor.state = 'idle'; actor.interaction = actor.reach = null;
+          await YW.animate(0.26, (e) => { actor.attack = e * 0.42; }, Ease.outCubic);
+          onImpact && onImpact(this.tip());
+          await YW.wait(0.05);
+          await YW.animate(0.5, (e) => { actor.attack = 0.42 + e * 0.58; }, Ease.inOutSine);
+          actor.attack = null; actor._tip = null;
+          if (id === sequence) actor.state = 'idle';
+          return;
+        }
+        const reach = 0.72 * Art.heroHeight() * actorScale() / stage.clientWidth * 100;   // a bat's length from the walker
         const standX = clamp(tx - side * reach, 4, 94);
         if (Math.abs(standX - actor.x) > 1.5) await this.walk(standX, actor.y, 2.4);
         const id = ++sequence;
@@ -366,6 +393,19 @@
         { transform: at(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach, 1.7), opacity: 0 },
       ], 500 + Math.random() * 230);
     }
+  }
+
+  // pistol: a muzzle flash at the gun and a short tracer streak to the target
+  function muzzle(room, [x0, y0], [x1, y1]) {
+    effect(room, '<i class="sc-hit sc-muzzle"></i>', [
+      { transform: at(x0, y0, 0.5), opacity: 1 },
+      { transform: at(x0, y0, 1.1), opacity: 0 },
+    ], 120);
+    const a = Math.atan2(y1 - y0, x1 - x0), d = Math.hypot(x1 - x0, y1 - y0);
+    effect(room, `<i class="sc-tracer" style="width:${Math.round(d)}px"></i>`, [
+      { transform: `translate(${x0}px,${y0}px) rotate(${a}rad) scaleX(0.2)`, opacity: 1 },
+      { transform: `translate(${x0}px,${y0}px) rotate(${a}rad) scaleX(1)`, opacity: 0 },
+    ], 110);
   }
 
   // a blow landing: a white flash disc and three short streaks flying off it
@@ -552,7 +592,7 @@
         if (danger > 0) setNoise(noise + 30 + danger * 36 + Math.random() * 12);
         if (remaining > 0 && danger > 0 && !intruded && noise >= 50 && Math.random() < (noise - 38) / 40) {
           intruded = true;
-          const outcome = await intrusion();
+          const outcome = await fightIntruder(room, danger);
           if (outcome === 'fled') {
             room.status.textContent = '逃出去了';
             await room.actor.walk(HOME.x, HOME.y);
@@ -590,82 +630,6 @@
         resolve({ fled: false });
       }
 
-      /* the walker: one tap (or Space) and the hero runs up and bats it out of the room; if it reaches
-         the hero first, pay or run */
-      async function intrusion() {
-        const Z = makeIntruder(room.root.querySelector('.sc-stage'));
-        const z = Z.z;
-        const hero = room.actor;
-        const prompt = html(`<div class="sc-alarm" role="alert"><b>有僵尸闯进来了！</b><span>点它，抡棒球棒打跑</span></div>`);
-        room.root.appendChild(prompt);
-        let result = null;
-        sfx('alert');
-        jolt(room, 0.55);                                   // the door bangs open
-        UI.el.ui.classList.add('sc-danger');
-        // the walker's chest, in effects-layer coordinates
-        const zPoint = () => {
-          const r = Z.canvas.getBoundingClientRect();
-          return [(r.left + r.width * (0.5 + 0.09 * z.dir) - UI.rect.left) / UI.s, (r.top + r.height * 0.6 - UI.rect.top) / UI.s];
-        };
-        const tap = () => { if (!result) result = 'hit'; };
-        Z.canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
-        prompt.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
-        const prevNext = Scav.next;
-        Scav.next = tap;
-        let last = YW.Clock.t;
-        while (!result) {
-          await YW.wait(0.03);
-          const now = YW.Clock.t, dt = now - last; last = now;
-          z.x += dt * (4.2 + danger * 2.6);               // % of the stage per second
-          if (z.x >= hero.x() - 8) result = 'reached';
-        }
-        // the blow: hit-stop is inside strike(); here the crack, the jolt and the walker flying off
-        const knockOut = async () => {
-          const [px, py] = zPoint(), away = z.x < hero.x() ? -1 : 1;
-          sfx('batHit');
-          jolt(room, 0.75);
-          hitSpark(room, px, py); hitSpark(room, px, py);
-          puff(room, px, py + 40); sparkle(room, px, py);
-          z.dir = -away; z.hit = 1.8;
-          const x0 = z.x, y0 = z.y;
-          // knocked off its feet: flies back on a low arc, tipping over, and fades as it lands
-          await YW.animate(0.7, (e) => {
-            z.x = x0 + away * e * 12;
-            z.y = y0 - Math.sin(Math.PI * Math.min(1, e * 1.25)) * 7;
-            z.alpha = 1 - Math.max(0, e - 0.55) / 0.45; z.tilt = -0.6 * e;
-          }, Ease.outQuad);
-        };
-        if (result === 'hit') {
-          prompt.querySelector('b').textContent = '看棒！';
-          prompt.querySelector('span').textContent = '';
-          let flying;
-          await hero.strike(z.x, () => {
-            prompt.querySelector('b').textContent = '打跑了！';
-            prompt.classList.add('won');
-            flying = knockOut();
-          });
-          await flying;
-        } else {
-          prompt.remove();
-          hero.pose('idle');
-          const pick = await YW.Monet.offer('escapeRoom', {
-            title: '被缠住了！', icon: 'video', timer: 6,
-            desc: '它堵在你和剩下的柜子之间。甩开它就能接着搜；不然只能扔下没翻完的地方跑出去。',
-            decline: '扔下，跑',
-          });
-          if (pick) {
-            let flying;
-            await hero.strike(z.x, () => { UI.toast('一棒把它打出门去', 'zombie', 2.2); flying = knockOut(); });
-            await flying;
-            result = 'hit';
-          } else result = 'fled';
-        }
-        prompt.remove();
-        Z.remove();
-        UI.el.ui.classList.remove('sc-danger');
-        Scav.next = prevNext;
-        return result === 'hit' ? 'ok' : 'fled';
-      }
 
       /* a locked tin in the corner: optional extra loot for an ad or 火种 */
       async function bonusStash() {
@@ -689,6 +653,86 @@
       Scav.next = () => search(containers.findIndex((c) => !c.searched));
     });
   };
+
+  /* the walker: one tap (or Space) and the hero runs up and bats it out of the room; if it reaches
+     the hero first, pay or run */
+  async function fightIntruder(room, danger = 0) {
+    const Z = makeIntruder(room.root.querySelector('.sc-stage'));
+    const z = Z.z;
+    const hero = room.actor;
+    const prompt = html(`<div class="sc-alarm" role="alert"><b>有僵尸闯进来了！</b><span>${room.actor.weapon() === 'pistol' ? '点它，开枪打退' : '点它，抡棒球棒打跑'}</span></div>`);
+    room.root.appendChild(prompt);
+    let result = null;
+    sfx('alert');
+    jolt(room, 0.55);                                   // the door bangs open
+    UI.el.ui.classList.add('sc-danger');
+    // the walker's chest, in effects-layer coordinates
+    const zPoint = () => {
+      const r = Z.canvas.getBoundingClientRect();
+      return [(r.left + r.width * (0.5 + 0.09 * z.dir) - UI.rect.left) / UI.s, (r.top + r.height * 0.6 - UI.rect.top) / UI.s];
+    };
+    const tap = () => { if (!result) result = 'hit'; };
+    Z.canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
+    prompt.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
+    const prevNext = Scav.next;
+    Scav.next = tap;
+    let last = YW.Clock.t;
+    while (!result) {
+      await YW.wait(0.03);
+      const now = YW.Clock.t, dt = now - last; last = now;
+      z.x += dt * (4.2 + danger * 2.6);               // % of the stage per second
+      if (z.x >= hero.x() - 8) result = 'reached';
+    }
+    // the blow: hit-stop is inside strike(); here the crack, the jolt and the walker flying off
+    const knockOut = async (tip) => {
+      const [px, py] = zPoint(), away = z.x < hero.x() ? -1 : 1;
+      if (hero.weapon() === 'pistol') {
+        sfx('gunshot');
+        if (tip) muzzle(room, tip, [px, py]);
+      } else sfx('batHit');
+      jolt(room, 0.75);
+      hitSpark(room, px, py); hitSpark(room, px, py);
+      puff(room, px, py + 40); sparkle(room, px, py);
+      z.dir = -away; z.hit = 1.8;
+      const x0 = z.x, y0 = z.y;
+      // knocked off its feet: flies back on a low arc, tipping over, and fades as it lands
+      await YW.animate(0.7, (e) => {
+        z.x = x0 + away * e * 12;
+        z.y = y0 - Math.sin(Math.PI * Math.min(1, e * 1.25)) * 7;
+        z.alpha = 1 - Math.max(0, e - 0.55) / 0.45; z.tilt = -0.6 * e;
+      }, Ease.outQuad);
+    };
+    if (result === 'hit') {
+      prompt.querySelector('b').textContent = hero.weapon() === 'pistol' ? '砰！' : '看棒！';
+      prompt.querySelector('span').textContent = '';
+      let flying;
+      await hero.strike(z.x, (tip) => {
+        prompt.querySelector('b').textContent = '打跑了！';
+        prompt.classList.add('won');
+        flying = knockOut(tip);
+      });
+      await flying;
+    } else {
+      prompt.remove();
+      hero.pose('idle');
+      const pick = await YW.Monet.offer('escapeRoom', {
+        title: '被缠住了！', icon: 'video', timer: 6,
+        desc: '它挡住了去路。甩开它就能接着搜；不然只能扔下没翻完的地方跑出去。',
+        decline: '扔下，跑',
+      });
+      if (pick) {
+        let flying;
+        await hero.strike(z.x, (tip) => { UI.toast(hero.weapon() === 'pistol' ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); });
+        await flying;
+        result = 'hit';
+      } else result = 'fled';
+    }
+    prompt.remove();
+    Z.remove();
+    UI.el.ui.classList.remove('sc-danger');
+    Scav.next = prevNext;
+    return result === 'hit' ? 'ok' : 'fled';
+  }
 
   let roadRoom = null;
 
@@ -755,6 +799,22 @@
     roadRoom = room;
     Scav.open = true;
     combo = 0;
+  };
+
+  /* a walker wanders into the roadside room mid-search (chapter 2 on); resolves 'ok' or 'fled' */
+  Scav.roadIntrude = async function (danger = 0.5) {
+    const room = roadRoom;
+    if (!room || !room.root.isConnected || room.fighting) return 'ok';
+    room.fighting = true;
+    try {
+      const result = await fightIntruder(room, danger);
+      // back to work on the same spot
+      if (result === 'ok' && room.working && room.root.isConnected) {
+        await room.actor.approach(room.button);
+        if (room.prop) room.actor.interact(room.button, 'rummage');
+      }
+      return result;
+    } finally { room.fighting = false; }
   };
 
   Scav.roadProgress = function (p) {

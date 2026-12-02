@@ -258,6 +258,7 @@ svg { display: block; }
 }
 .camp-heading button svg { width: 14px; height: 14px; }
 .camp-heading button:disabled { opacity: .64; }
+#workbenchBtn.ready { background: #e9b53f; color: #3d2c1f; animation: suggest-bob 1.4s ease-in-out infinite; }
 .camp-stations { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .camp-stations button {
   display: flex; gap: 5px; align-items: center; min-height: 42px; min-width: 0; padding: 4px 5px;
