@@ -148,9 +148,12 @@
     };
     const paint = () => {
       const t = YW.Clock.t;
-      if (actor.state === 'walk') actor.phase += (t - lastTime) * 13;
-      lastTime = t;
       const scale = actorScale();
+      // the stride follows the distance walked across the room (in rig units), so feet stay planted
+      const moved = Math.abs(actor.x - (actor._px ?? actor.x)) * stage.clientWidth / 100 / scale;
+      actor._px = actor.x;
+      if (actor.state === 'walk') actor.phase += moved > 0.01 ? moved * Math.PI / Art.heroStride('walk') : (t - lastTime) * 9;
+      lastTime = t;
       const w = stage.clientWidth, h = stage.clientHeight;
       const active = actor.interaction;
       if (active?.button && (lastWidth !== w || lastHeight !== h)) {

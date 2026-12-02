@@ -67,6 +67,8 @@
   Art.setHero = (id) => { if (HEROES[id]) cur = HEROES[id]; return cur && cur.id; };
   Art.heroId = () => (cur ? cur.id : 'kid');
   Art.heroHeight = () => cur?.meta._height || 67;
+  /* world distance covered by one step (half a cycle) so the walk phase can follow the ground */
+  Art.heroStride = (state) => { const legL = -(cur ? cur.rig.hipY : -22); return legL * (state === 'run' ? 1.55 : 1.08); };
   Art.heroRigReady = () => !!(cur && cur.ready);
   /* height relative to the tallest hero, so portraits keep true proportions */
   Art.heroScale = (id) => { const hs = Object.values(HEROES).map((x) => x.meta._height || 67); return HEROES[id] ? (HEROES[id].meta._height || 67) / Math.max(...hs) : 1; };
@@ -89,30 +91,163 @@
   }
 
   // Overlapping sprite cuts let the elbow or knee bend while the hand or foot stays planted.
-  function bendLimb(g, n, x, y, target, amount, knee = false) {
-    const m = rigMeta[n], u = RIG.upp;
-    const length = m.len * u * 0.94;
-    const boot = knee ? length * 0.19 : 0;
-    const upper = length * 0.52, lower = length - upper - boot;
-    const dx = (target[0] - x) * amount, dy = length + (target[1] - y - length - boot) * amount;
-    const distance = clamp(Math.hypot(dx, dy), upper - lower + 0.1, upper + lower - 0.1);
-    const dir = Math.atan2(dy, dx);
-    const bend = Math.acos(clamp((upper ** 2 + distance ** 2 - lower ** 2) / (2 * upper * distance), -1, 1));
-    const angle = dir + (knee ? -bend : bend);
-    const ex = x + Math.cos(angle) * upper, ey = y + Math.sin(angle) * upper;
-    const hx = x + Math.cos(dir) * distance, hy = y + Math.sin(dir) * distance;
-    const split = Math.round(m.pivot[1] + upper / u);
-    const draw = (px, py, rotation, begin, end, pivotY) => {
-      g.save(); g.translate(px, py); g.rotate(rotation);
-      g.drawImage(PARTS[n], 0, begin, m.w, end - begin,
-        -m.pivot[0] * u, (begin - pivotY) * u, m.w * u, (end - begin) * u);
+  /* ---------------- jointed limbs ----------------
+     Each illustrated limb is cut once (elbow / knee, plus ankle for legs) into canvases whose joint
+     ends are round caps with a soft outline, so the pieces bend like a split-pin paper puppet. */
+  function segments(H, n) {
+    H.segs = H.segs || {};
+    if (H.segs[n]) return H.segs[n];
+    const m = H.meta[n], img = H.parts[n];
+    const w = img.naturalWidth || m.w, h = img.naturalHeight || m.h;
+    const leg = n[0] === 'l';
+    const py = m.pivot[1], cx = m.pivot[0], len = m.len;
+    const boot = leg ? len * (H.id === 'kid' ? 0.27 : 0.2) : 0;
+    const split = py + (len - boot) * (leg ? 0.52 : 0.5);
+    const ankle = leg ? py + len - boot : h;
+    const r = m.w * 0.34, ra = m.w * 0.3;
+    const make = (clip, caps) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d');
+      x.save(); x.beginPath(); clip(x); x.clip(); x.drawImage(img, 0, 0, w, h); x.restore();
+      x.globalCompositeOperation = 'source-atop';           // the cap line only shows on the limb itself
+      x.strokeStyle = 'rgba(52,36,26,0.5)'; x.lineWidth = Math.max(1.5, m.w * 0.032); x.lineCap = 'round';
+      for (const [cy, rr] of caps) { x.beginPath(); x.arc(cx, cy, rr * 0.96, 0.2 * Math.PI, 0.8 * Math.PI); x.stroke(); }
+      return c;
+    };
+    const cap = (x, cy, rr) => { x.moveTo(cx + rr, cy); x.arc(cx, cy, rr, 0, TAU); };
+    const S = { split, ankle, grip: leg ? ankle : py + len * 0.94 };
+    S.upper = make((x) => { x.rect(0, 0, w, split); cap(x, split, r); }, [[split, r]]);
+    S.lower = make((x) => { x.rect(0, split, w, ankle - split); cap(x, split, r); if (leg) cap(x, ankle, ra); }, leg ? [[ankle, ra]] : []);
+    if (leg) S.foot = make((x) => { x.rect(0, ankle, w, h - ankle); cap(x, ankle, ra); }, []);
+    H.segs[n] = S;
+    return S;
+  }
+  /* forward kinematics: a = upper angle, b = elbow/knee bend, f = absolute foot angle (canvas rotation:
+     the hanging limb turns toward (-sin r, cos r), negative = forward when facing right) */
+  function limbFK(g, n, x, y, a, b, f) { return limbFKc(g, cur, RIG, n, x, y, a, b, f); }
+  function limbFKc(g, H, rig, n, x, y, a, b, f) {
+    const S = segments(H, n), m = H.meta[n], u = rig.upp;
+    const U = (S.split - m.pivot[1]) * u, L = (S.grip - S.split) * u;
+    const ex = x - Math.sin(a) * U, ey = y + Math.cos(a) * U;
+    const a2 = a + b;
+    const kx = ex - Math.sin(a2) * L, ky = ey + Math.cos(a2) * L;
+    const blit = (cv, px, pyy, rot, oy) => {
+      g.save(); g.translate(px, pyy); if (rot) g.rotate(rot);
+      g.drawImage(cv, -m.pivot[0] * u, -oy * u, m.w * u, m.h * u);
       g.restore();
     };
-    draw(x, y, angle - Math.PI / 2, 0, split + 3, m.pivot[1]);
-    const ankle = knee ? Math.round(m.pivot[1] + (length - boot) / u) : m.h;
-    draw(ex, ey, Math.atan2(hy - ey, hx - ex) - Math.PI / 2, split - 3, ankle, split);
-    if (knee) draw(hx, hy, 0, ankle - 3, m.h, ankle);
-    return [hx, hy];
+    if (S.foot) blit(S.foot, kx, ky, f || 0, S.ankle);
+    blit(S.lower, ex, ey, a2, S.split);
+    blit(S.upper, x, y, a, m.pivot[1]);
+    return [kx, ky, a2];
+  }
+  /* hip → sole height of a leg pose (keeps the planted foot on the ground) */
+  function legReach(n, a, b, f) { return legReachC(cur, RIG, n, a, b, f); }
+  function legReachC(H, rig, n, a, b, f) {
+    const S = segments(H, n), m = H.meta[n], u = rig.upp;
+    const U = (S.split - m.pivot[1]) * u, L = (S.ankle - S.split) * u, F = (m.h - S.ankle) * u * 0.86;
+    return U * Math.cos(a) + L * Math.cos(a + b) + F * Math.cos(f || 0);
+  }
+
+  /* two-bone IK onto the jointed limb (cabin life, scavenging reach, bed rest) */
+  function bendLimb(g, n, x, y, target, amount, knee = false) {
+    const S = segments(cur, n), m = rigMeta[n], u = RIG.upp;
+    const upper = (S.split - m.pivot[1]) * u, lower = (S.grip - S.split) * u;
+    const boot = knee ? (m.h - S.ankle) * u * 0.8 : 0;
+    const restY = y + upper + lower + boot;
+    const tx = x + (target[0] - x) * amount, ty = restY + (target[1] - restY) * amount;
+    const dx = tx - x, dy = ty - boot - y;
+    const dist = clamp(Math.hypot(dx, dy), Math.abs(upper - lower) + 0.1, upper + lower - 0.05);
+    const dir = Math.atan2(dy, dx);
+    const bend = Math.acos(clamp((upper ** 2 + dist ** 2 - lower ** 2) / (2 * upper * dist), -1, 1));
+    const ang = dir + (knee ? -bend : bend);
+    const ex = x + Math.cos(ang) * upper, ey = y + Math.sin(ang) * upper;
+    const hx = x + Math.cos(dir) * dist, hy = y + Math.sin(dir) * dist;
+    const a = ang - Math.PI / 2, a2 = Math.atan2(hy - ey, hx - ex) - Math.PI / 2;
+    const out = limbFK(g, n, x, y, a, a2 - a, 0);
+    return [out[0], out[1] + boot];
+  }
+
+  /* ---------------- motion clips ----------------
+     Keyframed like a hand-drawn cycle (contact → down → passing → up), interpolated with a cyclic
+     Catmull-Rom spline; states cross-fade over 0.2 s. Leg keys: [p, thigh, knee, foot]. */
+  function cyc(keys, p) {
+    p = ((p % 1) + 1) % 1;
+    const n = keys.length;
+    let i = 0; while (i < n - 1 && keys[i + 1][0] <= p) i++;
+    const k1 = keys[i], k2 = keys[(i + 1) % n], k0 = keys[(i - 1 + n) % n], k3 = keys[(i + 2) % n];
+    const p2 = k2[0] + (i + 1 >= n ? 1 : 0);
+    const s = (p - k1[0]) / (p2 - k1[0]);
+    const out = [];
+    for (let j = 1; j < k1.length; j++) {
+      const v0 = k0[j], v1 = k1[j], v2 = k2[j], v3 = k3[j];
+      out.push(0.5 * (2 * v1 + (-v0 + v2) * s + (2 * v0 - 5 * v1 + 4 * v2 - v3) * s * s + (-v0 + 3 * v1 - 3 * v2 + v3) * s * s * s));
+    }
+    return out;
+  }
+  // a long, brisk stride: the game moves people quickly, so short steps would turn into a scurry
+  const WALK = [[0, -0.6, 0.05, -0.22], [0.1, -0.43, 0.32, 0], [0.25, -0.02, 0.1, 0], [0.4, 0.38, 0.12, 0.12],
+    [0.52, 0.5, 0.6, 0.55], [0.64, 0.07, 1.15, 0.3], [0.76, -0.36, 0.95, 0.05], [0.88, -0.62, 0.25, -0.14]];
+  const RUN = [[0, -0.66, 0.25, -0.1], [0.1, -0.42, 0.6, 0], [0.22, 0, 0.35, 0.05], [0.36, 0.5, 0.25, 0.3],
+    [0.48, 0.64, 0.75, 0.65], [0.6, 0.2, 1.75, 0.5], [0.74, -0.45, 1.55, 0.1], [0.88, -0.74, 0.6, -0.1]];
+  Art.WALK_THIGH = 0.5; Art.RUN_THIGH = 0.66;
+  const io = (x) => Ease.inOutSine(clamp(x, 0, 1));
+  const lerpA = (a, b, e) => a + (b - a) * e;
+
+  /* returns [armF a,b, armB a,b, legF a,b,f, legB a,b,f, lean, nod, lift, breathe, packDY] */
+  function clipPose(h, st, ph, t, K) {
+    const p = ph / TAU;
+    if (st === 'walk' || st === 'run') {
+      const run = st === 'run', K2 = run ? RUN : WALK;
+      const F = cyc(K2, p), B = cyc(K2, p + 0.5);
+      const amp = run ? 0.82 : 0.42;
+      const aF = amp * Math.cos(TAU * p), aB = -aF;
+      const elbow = (aa, q) => run ? -1.35 + 0.18 * Math.sin(TAU * q) : -0.22 - 0.4 * Math.max(0, -Math.cos(TAU * (q - 0.06)));
+      return [aF, elbow(aF, p), aB, elbow(aB, p + 0.5), F[0], F[1], F[2], B[0], B[1], B[2],
+        run ? 0.17 : 0.045, (run ? 0.04 : 0.025) * Math.sin(2 * TAU * (p - 0.2)),
+        run ? 1.6 * K * Math.max(0, Math.cos(2 * TAU * (p - 0.52))) : 0, 0, (run ? 1 : 0.6) * K * Math.sin(2 * TAU * (p - 0.28))];
+    }
+    if (st === 'work') {
+      // hammer: slow wind-up (anticipation), fast strike, settle with a small bounce
+      const u = (t * 1.6) % 1;
+      let a, b, lean, lift = 0;
+      if (u < 0.58) { const e = io(u / 0.58); a = lerpA(-0.85, -2.75, e); b = lerpA(-0.35, -1.45, e); lean = lerpA(0.1, -0.03, e); }
+      else if (u < 0.7) { const e = Math.pow((u - 0.58) / 0.12, 2.2); a = lerpA(-2.75, -0.78, e); b = lerpA(-1.45, -0.08, e); lean = lerpA(-0.03, 0.15, e); }
+      else { const e = Ease.outCubic((u - 0.7) / 0.3); a = lerpA(-0.78, -0.85, e) + Math.sin(e * Math.PI) * 0.06; b = lerpA(-0.08, -0.35, e); lean = lerpA(0.15, 0.1, e); lift = -1.1 * K * (1 - e); }
+      return [a, b, -0.55, -1.0, -0.34, 0.45, 0, 0.3, 0.2, 0.05, lean, 0.06 + lean * 0.4, lift, 0, 0];
+    }
+    if (st === 'search') {
+      const r = t * 8;
+      return [-0.95 + 0.3 * Math.sin(r), -0.45 - 0.35 * Math.sin(r + 1), -0.7 + 0.3 * Math.sin(r + 2.6), -0.55 - 0.25 * Math.sin(r + 3.4),
+        -1.25, 2.1, 0, -0.12, 1.8, 1.15, 0.32, 0.18 + 0.03 * Math.sin(r * 0.5), 0, 0, 0];
+    }
+    if (st === 'climb') {
+      const q = Math.sin(t * 7.5);
+      return [-2.75 + 0.25 * q, -0.3 - 0.25 * Math.max(0, q), -2.5 - 0.25 * q, -0.35 - 0.25 * Math.max(0, -q),
+        -0.95 + 0.45 * q, 1.3 - 0.4 * q, 0, -0.5 - 0.45 * q, 1.0 + 0.4 * q, 0, -0.04, -0.12, 0, 0, 0];
+    }
+    if (st === 'drive') {
+      const w = Math.sin(t * 1.7) * 0.04;
+      return [-0.78 + w, -0.6, -0.7 - w, -0.75, -1.38, 1.2, 0.1, -1.28, 1.25, 0.12, 0.02, 0.02 * Math.sin(t * 0.8), 0, Math.sin(t * 2) * 0.3 * K, 0];
+    }
+    if (st === 'sit') {
+      const mug = h.hold === 'mug';
+      return [mug ? -0.32 : 0.05, mug ? -1.95 : -1.4, 0.12, -1.35, -1.42, 1.35, 0, -1.32, 1.4, 0, 0.04, 0.03 * Math.sin(t * 0.9), 0, Math.sin(t * 2) * 0.35 * K, 0];
+    }
+    // idle / interact fallback: weight shift, breathing, arms swaying a touch
+    const sway = Math.sin(t * 0.55 + (h.seed || 0));
+    return [0.06 + 0.03 * Math.sin(t * 1.3), -0.14, -0.04 - 0.03 * Math.sin(t * 1.3 + 1), -0.12,
+      -0.07 + 0.05 * sway, 0.07 + 0.05 * Math.max(0, sway), 0, 0.09 - 0.05 * sway, 0.05 + 0.05 * Math.max(0, -sway), 0,
+      0.005, 0.015 * Math.sin(t * 0.7) + 0.01 * Math.sin(t * 1.9), 0, Math.sin(t * 2.1) * 0.4 * K, 0];
+  }
+  /* cross-fade between clips when the state changes */
+  function blendPose(h, key, target, t) {
+    const r = h._rig || (h._rig = { key, from: target, t0: -1, last: target });
+    if (r.key !== key) { r.from = r.last; r.t0 = t; r.key = key; }
+    const w = r.t0 < 0 ? 1 : io((t - r.t0) / 0.2);
+    const out = w >= 1 ? target : target.map((v, i) => r.from[i] + (v - r.from[i]) * w);
+    r.last = out;
+    return out;
   }
 
   const ramp = (p, start, end) => Ease.inOutSine(clamp((p - start) / (end - start), 0, 1));
@@ -201,58 +336,59 @@
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     const walking = st === 'walk' || st === 'run';
-    const run = st === 'run';
-    const swing = walking ? Math.sin(ph) : 0;
-    const bob = walking ? -Math.abs(Math.cos(ph)) * (run ? 2.6 : 1.6) : st === 'idle' ? Math.sin(t * 2.2) * 0.5 : 0;
     const life = h.lifeActivity && cabinPose(h.lifeActivity, K);
-    const sit = st === 'sit' || st === 'drive' || !!life?.seat;
     const reach = h.reach;
-    const crouch = life?.id === 'defend' ? 4 * life.amount
-      : reach ? clamp(reach.y - RIG.shoulderY - 11, 0, -RIG.hipY * 0.56) * reach.amount
-      : (st === 'search' ? 4 : st === 'work' ? 2 : 0) * K;
+    const rest = h.restBend > 0.02;
+    const ik = !!(life || reach || rest);                 // poses driven by IK targets keep their own body offsets
+    const sit = st === 'sit' || st === 'drive' || !!life?.seat;
     const seat = Art.BUS.driverSeat;
     const seatY = life?.seat ? lerp(RIG.hipY, life.seat, life.amount) : st === 'drive' ? seat.y - (cur.id === 'kid' ? seat.booster : 0) : -9 * K;
-    const by = (sit ? seatY - RIG.hipY : crouch) + bob;
-    const lean = life ? life.lean * life.amount : reach ? 0.15 * reach.amount : run ? 0.08 : walking ? 0.03 : st === 'work' ? 0.06 : 0;
 
-    // soft contact shadow
+    // FK clip, cross-faded between states
+    const P = blendPose(h, sit ? 'sit:' + st : st, clipPose(h, st, ph, t, K), t);
+    const [aF, bF, aB, bB, tF, kF, fF, tB, kB, fB, cLean, cNod, cLift, breathe, packDY] = P;
+
+    let by, lean, crouch = 0;
+    if (ik) {
+      crouch = life?.id === 'defend' ? 4 * life.amount
+        : reach ? clamp(reach.y - RIG.shoulderY - 11, 0, -RIG.hipY * 0.56) * reach.amount : 0;
+      by = sit ? seatY - RIG.hipY : crouch;
+      lean = life ? life.lean * life.amount : reach ? 0.15 * reach.amount : 0;
+    } else if (sit) {
+      by = seatY - RIG.hipY;
+      lean = cLean;
+    } else if (st === 'climb') {
+      by = 0; lean = cLean;
+    } else {
+      // keep the lower foot planted: the hip sits exactly one leg-reach above the ground
+      const reachF = legReach('legF', tF, kF, fF), reachB = legReach('legB', tB, kB, fB);
+      by = -Math.max(reachF, reachB) - RIG.hipY - cLift;
+      lean = cLean;
+    }
+    h._by = by;
+
+    // soft contact shadow (narrower while airborne)
     if (!sit && !h.noShadow) {
       g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.beginPath(); g.ellipse(1, 0, 12 * K, 2.8, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(1, 0, (12 - (cLift > 0 ? cLift : 0)) * K, 2.8, 0, 0, TAU); g.fill();
     }
-    // legs (rotation = -angle-from-down; crouching shortens them)
     const hipY = RIG.hipY + by;
-    const legScale = sit ? 1 : (RIG.hipY + crouch) / RIG.hipY;
-    let lb, lf;
-    if (st === 'drive') { lb = -0.85; lf = -0.7 + Math.sin(t * 1.7) * 0.04; }
-    else if (sit) { lb = -1.25; lf = -1.15; }
-    else if (st === 'climb') { lb = -0.9; lf = 0.3; }
-    else { const la = walking ? swing * (run ? 0.7 : 0.5) : st === 'search' ? 0.35 : 0; lb = la; lf = -la; }
-    // arms
-    // canvas rotation r turns the hanging limb toward (-sin r, cos r): negative = forward (facing right)
-    const armSwing = walking ? swing * (run ? 0.85 : 0.6) : 0;
-    let fa;
-    if (st === 'work') fa = -2.4 + Math.max(0, Math.sin(t * 12)) * 1.9;
-    else if (st === 'search') fa = -1.1 + Math.sin(t * 9) * 0.35;
-    else if (st === 'drive') fa = cur.id === 'kid' ? -1.03 : -1.14;
-    else if (st === 'sit' && h.hold) fa = -1.5;
-    else if (st === 'climb') fa = -2.6;
-    else fa = walking ? armSwing : 0.04;           // opposite to the front leg
-    const ba = walking ? -armSwing * 0.9 : st === 'search' ? -0.6 : st === 'climb' ? -2.1 : sit ? -0.5 : -0.03;
-
     g.save();
     g.translate(0, hipY); g.rotate(lean); g.translate(0, -hipY);
-    const shY = RIG.shoulderY + by;
+    const chest = ik ? 0 : -breathe;                        // breathing lifts shoulders and head, not the hips
+    const shY = RIG.shoulderY + by + chest * 0.6;
     const local = (x, y) => {
       const dy = y - hipY;
       return [Math.cos(lean) * x + Math.sin(lean) * dy, -Math.sin(lean) * x + Math.cos(lean) * dy + hipY];
     };
+    // back arm
     if (life) bendLimb(g, 'armB', RIG.armX.b, shY, local(...life.other), life.amount);
-    else part(g, 'armB', RIG.armX.b, shY, ba);
+    else limbFK(g, 'armB', RIG.armX.b, shY, aB, bB);
+    // legs
     if (life?.seat) {
       bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, 8, life.amount), -2.6 * K), 1, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, local(lerp(4, 12, life.amount), -2.6 * K), 1, true);
-    } else if (h.restBend > 0.02) {
+    } else if (rest) {
       bendLimb(g, 'legB', RIG.legX.b, hipY, [5 * K, hipY * 0.28], h.restBend, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, [9 * K, hipY * 0.22], h.restBend, true);
     } else if (life?.id === 'defend') {
@@ -261,15 +397,18 @@
     } else if (reach && crouch > 0.7) {
       bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3.5 * K, -2.6 * K), 1, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, local(5 * K, -2.6 * K), 1, true);
+    } else if (ik) {
+      limbFK(g, 'legB', RIG.legX.b, hipY, 0.06, 0.05, 0);
+      limbFK(g, 'legF', RIG.legX.f, hipY, -0.05, 0.05, 0);
     } else {
-      part(g, 'legB', RIG.legX.b, hipY, lb, 1, legScale);
-      part(g, 'legF', RIG.legX.f, hipY, lf, 1, legScale);
+      limbFK(g, 'legB', RIG.legX.b, hipY, tB, kB, fB);
+      limbFK(g, 'legF', RIG.legX.f, hipY, tF, kF, fF);
     }
-    // head bobs a touch behind the body; drawn before the torso so the scarf wraps over the neck
-    const headY = RIG.neckY + by + (walking ? Math.cos(ph * 2) * 0.35 : 0);
+    // head: drawn before the torso so the scarf wraps over the neck; it trails the body a little
+    const headY = RIG.neckY + by + chest;
     const nod = life ? (life.id === 'defend' ? -0.21 : 0.12) * life.amount
       : reach ? clamp((reach.y - headY - 12) * 0.009, -0.1, 0.23) * reach.amount
-      : st === 'work' ? Math.sin(t * 12) * 0.03 : walking ? Math.sin(ph) * 0.02 : Math.sin(t * 1.3) * 0.015;
+      : cNod;
     part(g, 'head', 1, headY, nod);
     // blink / smile on the illustrated face
     const blink = h.closedEyes || Math.sin(t * 0.9 + (h.seed || 0)) > 0.985;
@@ -284,10 +423,15 @@
       if (smile) { g.strokeStyle = '#7a3a2a'; g.lineWidth = 0.9; g.lineCap = 'round'; g.beginPath(); g.arc(E[0] + 2 * K, E[1] + 6.2 * K, 1.6, 0.25, 2.5); g.stroke(); }
       g.restore();
     }
-    part(g, 'torso', 0, RIG.hemY + by, 0);
+    // torso breathes from the hem
+    const hem = RIG.hemY + by;
+    g.save(); g.translate(0, hem); g.scale(1, 1 + (ik ? 0 : -chest * 0.012 / K)); g.translate(0, -hem);
+    part(g, 'torso', 0, hem, 0);
+    g.restore();
     if (h.pack !== false && !sit) {
+      // the backpack lags the bounce and swings against the lean
       const full = clamp(h.bag || 0, 0, 1);
-      part(g, 'pack', RIG.pack[0] - full * 1.2, RIG.pack[1] + by + (walking ? Math.sin(ph * 2) * 0.4 : 0), walking ? -swing * 0.04 : 0, 1 + full * 0.14, 1 + full * 0.1);
+      part(g, 'pack', RIG.pack[0] - full * 1.2, RIG.pack[1] + by + chest * 0.5 + packDY, -lean * 0.35 + packDY * 0.02, 1 + full * 0.14, 1 + full * 0.1);
     }
     if (h.blanket) {
       if (RIG === KID_RIG) drawBlanket(g, by);
@@ -297,6 +441,7 @@
         g.save(); g.translate(0, top); g.scale(K, (bot - top) / 44); g.translate(0, 34); drawBlanket(g, 13); g.restore();
       }
     }
+    let hand;
     if (life) {
       if (life.id === 'read' && life.amount > 0.1) {
         g.save(); g.globalAlpha *= life.amount;
@@ -308,19 +453,20 @@
         life.hand[0] = lerp(life.hand[0], (RIG.eye?.[0] || 8) + 1, life.bite);
         life.hand[1] = lerp(life.hand[1], mouth, life.bite);
       }
-      const hand = bendLimb(g, 'armF', RIG.armX.f, shY, local(...life.hand), life.amount);
+      const at = bendLimb(g, 'armF', RIG.armX.f, shY, local(...life.hand), life.amount);
       if ((life.id === 'eat' || life.id === 'cook') && life.amount > 0.1) {
         g.save(); g.globalAlpha *= life.amount;
-        drawUtensil(g, ...hand, life);
+        drawUtensil(g, ...at, life);
         g.restore();
       }
+      hand = [at[0], at[1], -1.2];
     } else if (reach) {
-      bendLimb(g, 'armF', RIG.armX.f, shY, local(reach.x, reach.y), reach.amount);
+      const at = bendLimb(g, 'armF', RIG.armX.f, shY, local(reach.x, reach.y), reach.amount);
+      hand = [at[0], at[1], -1.2];
     } else {
-      part(g, 'armF', RIG.armX.f, shY, fa, 1, st === 'drive' && cur.id === 'kid' ? 1.19 : 1);
+      hand = limbFK(g, 'armF', RIG.armX.f, shY, aF, bF);
     }
-    const [ax, ay] = handAt('armF', RIG.armX.f, shY, fa);
-    drawHeld(g, h, st, ax, ay, fa, t);
+    drawHeld(g, h, st, hand[0], hand[1], hand[2], t);
     g.restore();
     g.restore();
   }
@@ -639,29 +785,33 @@
     g.drawImage(P[n], -m.pivot[0] * u, -m.pivot[1] * u, m.w * u, m.h * u);
     g.restore();
   }
+  /* shamble: stiff front leg, the back foot drags on its toes; arms reach with almost straight elbows */
+  const ZWALK = [[0, -0.4, 0.05, -0.05], [0.15, -0.26, 0.22, 0], [0.35, 0.04, 0.1, 0], [0.5, 0.26, 0.22, 0.3],
+    [0.65, 0.3, 0.55, 0.6], [0.8, 0.02, 0.5, 0.45], [0.92, -0.3, 0.22, 0.1]];
   function drawZombieRig(g, Z, z, t, glow) {
-    const R = Z.rig, K = R.k, P = Z.shades[z.shade || 0];
-    const ph = t * z.speed * 0.5 + z.phase;
+    const R = Z.rig, K = R.k, shade = z.shade || 0, P = Z.shades[shade];
+    const H = (Z.hosts || (Z.hosts = []))[shade] || (Z.hosts[shade] = { id: Z.id + shade, meta: Z.meta, parts: P });
+    const ph = t * z.speed * 0.5 + z.phase, p = ph / TAU;
     g.save();
     g.scale(z.scale, z.scale);
-    // shamble: one leg drags, the body rolls over it
-    const step = Math.sin(ph), drag = Math.max(0, Math.sin(ph + 0.6));
-    const bob = Math.abs(Math.cos(ph)) * 1.8 * K;
-    const lean = 0.2 + Math.sin(ph * 0.5) * 0.05 + (z.lean || 0);
+    const F = cyc(ZWALK, p), B = cyc(ZWALK, p + 0.5);
+    B[0] *= 0.8;                                            // the bad leg takes a shorter step
+    const lean = 0.22 + Math.sin(TAU * p * 2) * 0.03 + (z.lean || 0);
+    const by = -Math.max(legReachC(H, R, 'legF', F[0], F[1], F[2]), legReachC(H, R, 'legB', B[0], B[1], B[2])) - R.hipY;
     g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(2, 0, 13 * K, 2.6, 0, 0, TAU); g.fill();
-    const hipY = R.hipY + bob * 0.4;
-    const lf = -step * 0.5, lb = step * 0.35 + drag * 0.1;
-    // arms reach forward (negative = toward facing), swaying out of phase
-    const fa = -1.42 + Math.sin(ph * 0.9) * 0.14 + (z.reach || 0);
-    const ba = -1.2 + Math.sin(ph * 0.9 + 1.3) * 0.16;
+    const hipY = R.hipY + by;
+    const lurch = Math.sin(TAU * (p - 0.15)) * 0.06;       // the torso rolls over the planted leg
     g.save();
-    g.translate(0, hipY); g.rotate(lean); g.translate(0, -hipY);
-    const shY = R.shoulderY + bob * 0.4;
-    zpart(g, Z, P, 'armB', R.armX.b, shY, ba);
-    zpart(g, Z, P, 'legB', R.legX.b, hipY, lb);
-    zpart(g, Z, P, 'legF', R.legX.f, hipY, lf);
-    const headY = R.neckY + bob * 0.4;
-    const droop = 0.22 + Math.sin(ph * 0.5 + 0.8) * 0.08 + (z.tilt || 0);
+    g.translate(0, hipY); g.rotate(lean + lurch); g.translate(0, -hipY);
+    const shY = R.shoulderY + by;
+    const fa = -1.38 + Math.sin(ph * 0.9) * 0.12 + (z.reach || 0);
+    const ba = -1.18 + Math.sin(ph * 0.9 + 1.3) * 0.14;
+    limbFKc(g, H, R, 'armB', R.armX.b, shY, ba, -0.3 + Math.sin(ph * 0.9 + 2) * 0.1);
+    limbFKc(g, H, R, 'legB', R.legX.b, hipY, B[0], B[1], B[2]);
+    limbFKc(g, H, R, 'legF', R.legX.f, hipY, F[0], F[1], F[2]);
+    // the head lolls and lags behind the lurch
+    const headY = R.neckY + by;
+    const droop = 0.24 + Math.sin(TAU * (p - 0.3)) * 0.09 + Math.sin(t * 1.3 + z.phase) * 0.04 + (z.tilt || 0);
     zpart(g, Z, P, 'head', 1, headY, droop);
     if (glow > 0.05 && z.eye && Z.rig.eye) {
       g.save(); g.translate(1, headY); g.rotate(droop);
@@ -670,8 +820,8 @@
       g.beginPath(); g.arc(Z.rig.eye[0], Z.rig.eye[1], 0.9, 0, TAU); g.fill();
       g.restore();
     }
-    zpart(g, Z, P, 'torso', 0, R.hemY + bob * 0.4, 0);
-    zpart(g, Z, P, 'armF', R.armX.f, shY, fa);
+    zpart(g, Z, P, 'torso', 0, R.hemY + by, 0);
+    limbFKc(g, H, R, 'armF', R.armX.f, shY, fa, -0.12 + Math.sin(ph * 0.9 + 0.6) * 0.1);
     g.restore();
     g.restore();
   }

@@ -249,7 +249,12 @@
     b.x += b.speed * dt;
     // hero walk phase
     const h = S.hero;
-    if (h.state === 'walk' || h.state === 'run') h.phase += dt * (h.state === 'run' ? 15 : 10.5);
+    // walk phase follows the distance covered, so the planted foot does not skate (one step = half a cycle)
+    const moved = Math.abs(h.x - (h._px ?? h.x)) * (h.scale || 1);
+    h._px = h.x;
+    if (h.state === 'walk' || h.state === 'run') {
+      h.phase += moved > 0.01 && moved < 40 ? moved * Math.PI / Art.heroStride(h.state) : dt * (h.state === 'run' ? 15 : 9);
+    }
     // engine smoke when broken
     if (b.engine < 1 && S.phaseFx !== 'off' && Math.random() < dt * 2.6) {
       const [wx, wy] = S.busToWorld(-262, -60);

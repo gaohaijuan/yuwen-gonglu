@@ -215,7 +215,7 @@
     h.dir = x > h.x ? 1 : -1;
     const outside = space === 'world';
     h.state = outside && dist > 240 ? 'run' : 'walk';
-    const speed = h.state === 'run' ? 330 : outside ? 200 : 150;
+    const speed = h.state === 'run' ? 330 : outside ? 175 : 130;
     await tween(h, { x }, Math.max(0.25, dist / speed), dist > 120 ? Ease.inOutSine : Ease.linear);
     h.state = 'idle';
   }
@@ -1151,7 +1151,7 @@
   /* ================= roadside searches ================= */
   const roadSite = () => D.SITES[st.road.stop?.siteId || (st.day === 2 ? 'roadMarket' : 'roadGas')];
   const PARK_OFFSET = -330;          // bus centre relative to the station: the station stays visible
-  const WALK_SPEED = 200;            // matches walkTo() outside
+  const WALK_SPEED = 175;            // matches walkTo() outside
 
   G.dayTwoPlan = function () {
     const { inv, built } = st;
