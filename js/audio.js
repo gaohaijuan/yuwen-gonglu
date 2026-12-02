@@ -319,6 +319,9 @@
     shower() { burst('highpass', 2000, 0.7, 1.85, 0.14, 0, 0.2); },
     crossbow() { tone('triangle', 270, 69, 0.18, 0.19); burst('bandpass', 1400, 1.5, 0.13, 0.17); },
     boltHit() { burst('lowpass', 580, 0.9, 0.18, 0.2, 0.09); },
+    // baseball bat: an airy whoosh on the swing, then a hard wooden crack with a low body thump
+    whoosh() { burst('bandpass', 900, 0.9, 0.16, 0.09, 0, 0.06); burst('bandpass', 1800, 1.2, 0.1, 0.05, 0.05, 0.04); },
+    batHit() { burst('bandpass', 1500, 2.2, 0.05, 0.3); tone('triangle', 520, 300, 0.06, 0.12); tone('sine', 140, 60, 0.16, 0.22, 0.01); burst('lowpass', 500, 0.8, 0.12, 0.14, 0.02); },
     pop(r) { const f = 620 * (r || 1); tone('triangle', f, f * 1.5, 0.09, 0.08); tone('sine', f * 2, f * 2, 0.06, 0.03, 0.02); },
     tick(r) { const f = 1180 * (r || 1); tone('sine', f, f, 0.12, 0.06); tone('triangle', f * 1.5, f * 1.5, 0.08, 0.025, 0.03); },
     finish() { [392, 523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 1.6 - i * 0.15, 0.05, i * 0.14)); },

@@ -1,0 +1,8 @@
+A weapon sprite sheet for a cozy post-apocalyptic road-trip game whose heroes fight off slow shambling zombies. Four separate objects laid out in a tidy 2 x 2 grid, every object separated by wide empty gaps, none touching each other or the image edges. Every object is drawn in pure side view (flat profile, not three-quarter), lying horizontally with its handle or grip on the LEFT and its business end pointing RIGHT, so it can be rotated in code. Cozy storybook 2D cartoon illustration exactly in the rendering of the attached reference: thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, warm muted colours. Chunky readable silhouettes, nothing gory, no blood.
+
+1. top-left: a well-used wooden baseball bat, honey-coloured wood with a few dents and scuffs, the grip wrapped in faded red cloth tape with a loose end, a darker band near the knob; long and slender, about 9 times longer than it is thick at the barrel.
+2. top-right: a compact old black semi-automatic pistol with worn edges and a brown wooden grip, muzzle pointing right.
+3. bottom-left: a handmade hunting crossbow seen from the side: wooden stock, metal limbs drawn with a taut string, one bolt loaded, stock on the left, bow end on the right.
+4. bottom-right: a scuffed military-green submachine gun with a short folding stock on the left, a curved magazine below, muzzle on the right, a bit of olive cloth tape on the barrel.
+
+Background: one flat pure magenta #FF00FF everywhere. No hands, no people, no text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.

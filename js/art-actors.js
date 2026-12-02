@@ -389,6 +389,8 @@
       by = -Math.max(reachF, reachB) - RIG.hipY - cLift;
       lean = cLean;
     }
+    const sw = h.weapon ? swingPose(h) : null;
+    if (sw) lean += sw.lean;
     h._by = by;
 
     // soft contact shadow (narrower while airborne)
@@ -406,8 +408,17 @@
       return [Math.cos(lean) * x + Math.sin(lean) * dy, -Math.sin(lean) * x + Math.cos(lean) * dy + hipY];
     };
     // back arm
+    let swingHand = null;
+    if (sw) {
+      const [hx, hy, a2] = fkHand('armF', RIG.armX.f, shY, sw.a, sw.b);
+      swingHand = [hx, hy, a2 + Math.PI / 2 + sw.twist];   // bat angle: along the forearm plus the wrist twist
+    }
     if (life) bendLimb(g, 'armB', RIG.armX.b, shY, local(...life.other), life.amount);
-    else limbFK(g, 'armB', RIG.armX.b, shY, aB, bB);
+    else if (sw && sw.inHand) {
+      // second hand just below the first on the handle
+      const back = 0.07 * Art.heroHeight();
+      bendLimb(g, 'armB', RIG.armX.b, shY, [swingHand[0] - Math.cos(swingHand[2]) * back, swingHand[1] - Math.sin(swingHand[2]) * back], 1);
+    } else limbFK(g, 'armB', RIG.armX.b, shY, aB, bB);
     // legs
     if (life?.seat) {
       bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, 8, life.amount), -2.6 * K), 1, true);
@@ -430,6 +441,10 @@
     } else {
       limbFK(g, 'legB', RIG.legX.b, hipY, tB, kB, fB);
       limbFK(g, 'legF', RIG.legX.f, hipY, tF, kF, fF);
+    }
+    if (h.weapon && h.pack !== false && !sit && !(sw && sw.inHand)) {
+      // stuck in the backpack, handle down inside it, the barrel sticking up and back past the shoulder
+      drawWeapon(g, h.weapon, RIG.pack[0] + 2 * K, RIG.pack[1] + by + chest * 0.5 + packDY + 6 * K, -2.0 - lean * 0.35 + packDY * 0.02);
     }
     // head: drawn before the torso so the scarf wraps over the neck; it trails the body a little
     const headY = RIG.neckY + by + chest;
@@ -490,12 +505,67 @@
     } else if (reach) {
       const at = bendLimb(g, 'armF', RIG.armX.f, shY, local(reach.x, reach.y), reach.amount);
       hand = [at[0], at[1], -1.2];
+    } else if (sw) {
+      if (sw.inHand) drawWeapon(g, h.weapon, swingHand[0], swingHand[1], swingHand[2]);   // under the fist
+      hand = limbFK(g, 'armF', RIG.armX.f, shY, sw.a, sw.b);
     } else {
       hand = limbFK(g, 'armF', RIG.armX.f, shY, aF, bF);
     }
     drawHeld(g, h, st, hand[0], hand[1], hand[2], t);
     g.restore();
     g.restore();
+  }
+
+  /* ---------------- weapons ----------------
+     Side-view sprites drawn by Codex (art/prompts/weapons), handle on the left, tip pointing +x.
+     grip = where the fist closes (fractions of the sprite), len = full length in hero heights. */
+  const WEAPONS = {
+    bat: { grip: [0.1, 0.5], len: 0.52 },
+  };
+  for (const id in WEAPONS) { const img = new Image(); img.src = `assets/weapons/${id}.webp`; WEAPONS[id].img = img; }
+  const weaponReady = (id) => !!(WEAPONS[id] && WEAPONS[id].img.complete && WEAPONS[id].img.naturalWidth);
+  Art.weaponReady = weaponReady;
+  function drawWeapon(g, id, x, y, ang) {
+    if (!weaponReady(id)) return;
+    const W = WEAPONS[id], img = W.img, L = W.len * Art.heroHeight(), H = L * img.naturalHeight / img.naturalWidth;
+    g.save(); g.translate(x, y); g.rotate(ang);
+    g.drawImage(img, -W.grip[0] * L, -W.grip[1] * H, L, H);
+    g.restore();
+  }
+  /* bat swing, keyed on progress: [p, upper arm, elbow, extra lean, bat twist from the forearm].
+     Arm angles use the limb convention (0 = hanging, growing = swinging back, up, then forward).
+     The hand reaches over the shoulder for the bat on the back, winds up, strikes level, follows
+     through and settles into a low guard; SHEATH puts it back the same way. */
+  const SWING = [
+    [0.00, 0.10, -0.15, 0.00, -0.9],
+    [0.18, 2.30, -1.90, -0.04, 2.2],
+    [0.40, 2.62, -1.40, -0.12, 1.9],
+    [0.55, 4.65, -0.15, 0.12, 0.25],
+    [0.72, 5.35, -0.40, 0.09, -0.2],
+    [1.00, 6.05, -1.25, 0.02, -1.0],
+  ];
+  const SHEATH = [
+    [0.00, 6.05, -1.25, 0.02, -1.0],
+    [0.55, 8.58, -1.90, -0.04, 2.2],
+    [1.00, 6.38, -0.15, 0.00, -0.9],
+  ];
+  const GRAB = 0.18, STOW = 0.55;                          // where the bat changes between back and hand
+  function swingPose(h) {
+    const keys = h.sheath != null ? SHEATH : h.attack != null ? SWING : null;
+    if (!keys) return null;
+    const p = clamp(h.sheath != null ? h.sheath : h.attack, 0, 1);
+    let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= p) i++;
+    const k0 = keys[i], k1 = keys[i + 1], e = Ease.inOutSine(clamp((p - k0[0]) / (k1[0] - k0[0]), 0, 1));
+    const v = (j) => lerp(k0[j], k1[j], e);
+    const inHand = h.sheath != null ? p < STOW : p >= GRAB;
+    return { a: v(1), b: v(2), lean: v(3), twist: v(4), inHand };
+  }
+  /* where the front hand ends up for upper-arm angle a and elbow bend b (same maths as limbFK) */
+  function fkHand(n, x, y, a, b) {
+    const S = segments(cur, n), m = rigMeta[n], u = RIG.upp;
+    const U = (S.split - m.pivot[1]) * u, L = (S.grip - S.split) * u;
+    const ex = x - Math.sin(a) * U, ey = y + Math.cos(a) * U;
+    return [ex - Math.sin(a + b) * L, ey + Math.cos(a + b) * L, a + b];
   }
 
   function drawHeld(g, h, st, ax, ay, rot, t) {

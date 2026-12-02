@@ -28,7 +28,7 @@
     cargo: { wood: 0, scrap: 0, wire: 0, cloth: 0, seed: 0, water: 0, food: 0, fuel: 0 },
   };
   S.floorY = () => W.GROUND - BUS.ground;
-  S.hero = { space: 'bus', x: BUS.slots.idle, y: 0, dir: 1, state: 'idle', phase: 0, bag: 0, alpha: 1, hold: null, seed: 3, scale: 1 };
+  S.hero = { space: 'bus', x: BUS.slots.idle, y: 0, dir: 1, state: 'idle', phase: 0, bag: 0, alpha: 1, hold: null, seed: 3, scale: 1, weapon: 'bat' };
   S.horde = { x: -1400, list: null, show: 0 };
   S.buildingState = { garage: 0, store: 0, gas: 0, nursery: 0 };
   S.buildingShake = { garage: 0, store: 0, gas: 0, nursery: 0 };
