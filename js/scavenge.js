@@ -6,6 +6,7 @@
   const { clamp, Ease, lerp } = YW.U;
   const Scav = (YW.Scav = { open: false, next: null });
   const assetDir = 'assets/scavenge/';
+  const HOME = { x: 7, y: 74 }; // doorway spot the hero enters from, returns to and leaves by
   const sfx = (name, rate) => YW.Audio && YW.Audio.sfx(name, rate);
 
   // Sprites use percentages of the stage: floor x/y and height.
@@ -132,7 +133,7 @@
   function makeActor(stage) {
     const canvas = stage.querySelector('canvas');
     const g = canvas.getContext('2d');
-    const actor = { x: 7, y: 73, dir: 1, state: 'idle', phase: 0, pack: true };
+    const actor = { x: HOME.x, y: HOME.y, dir: 1, state: 'idle', phase: 0, pack: true };
     // Match the background's cover scale so the character keeps its size relative
     // to the illustrated doorway and furniture when the viewport gets wider.
     const fitted = stage.classList.contains('sc-art-stage');
@@ -468,7 +469,7 @@
           const outcome = await intrusion();
           if (outcome === 'fled') {
             room.status.textContent = '逃出去了';
-            await room.actor.walk(7, 74);
+            await room.actor.walk(HOME.x, HOME.y);
             room.root.classList.add('out');
             await YW.wait(0.27);
             room.close();
@@ -482,6 +483,9 @@
           room.status.textContent = `还有 ${remaining} 处可搜刮`;
           searching = false;
           buttons.forEach((b, index) => { b.disabled = containers[index].searched; });
+          // step back to the doorway instead of standing in front of the emptied shelf;
+          // not awaited, so picking the next spot mid-walk simply re-routes the hero
+          room.actor.walk(HOME.x, HOME.y);
           return;
         }
 
@@ -491,7 +495,7 @@
         banner.classList.add('show');
         sfx('harvest');
         if (opts.bonus) await bonusStash();
-        await room.actor.walk(7, 74);
+        await room.actor.walk(HOME.x, HOME.y);
         room.root.classList.add('out');
         await YW.wait(0.27);
         room.close();

@@ -537,7 +537,10 @@
     UI.clearBubble();
     const entries = Object.entries(round.loot);
     // the later it gets, the louder the town: the first two searches are always calm
-    const danger = st.searches < 2 ? 0 : clamp(0.3 + (D.RULES.budget - st.remaining) / D.RULES.budget * 0.7, 0, 1);
+    // ...and a random walker never ends the run: if fleeing this room empty-handed would make leaving
+    // impossible (the escape plan depends on it), the town stays quiet for this one
+    const critical = !ready() && (() => { st.locs[id].used++; const need = minTimeToLeave(); st.locs[id].used--; return need > st.remaining; })();
+    const danger = st.searches < 2 || critical ? 0 : clamp(0.3 + (D.RULES.budget - st.remaining) / D.RULES.budget * 0.7, 0, 1);
     st.searches++;
     // 搜刮现场: open containers one by one; every icon that lands adds its share to the inventory
     const result = await YW.Scav.run(L, used, round.loot, (k, n) => {
