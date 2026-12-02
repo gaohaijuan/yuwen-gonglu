@@ -17,6 +17,7 @@
 
   /* ---------------- catalogue ---------------- */
   const PRODUCTS = [
+    { sku: 'bigpack', name: '新手大礼包', desc: '补齐车里所有设备的材料，本局建造不花准备时间，一口气全部建好', price: 0.1, icon: 'bigpack', grant: { bigpack: 1 }, once: true, tag: '仅需 1 毛', featured: true },
     { sku: 'spark_60', name: '一小袋火种', desc: '60 火种', price: 6, icon: 'sparks_s', grant: { sparks: 60 } },
     { sku: 'spark_330', name: '一箱火种', desc: '300 + 赠 30 火种', price: 30, icon: 'sparks_m', grant: { sparks: 330 }, tag: '多送 10%' },
     { sku: 'spark_800', name: '一大箱火种', desc: '680 + 赠 120 火种', price: 68, icon: 'sparks_l', grant: { sparks: 800 }, tag: '最划算' },
@@ -43,7 +44,7 @@
     try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
   }
   const s = Object.assign({
-    v: 1, sparks: 30, noAds: false, starterOwned: false, starterPending: false, passUntil: 0,
+    v: 1, sparks: 30, noAds: false, starterOwned: false, starterPending: false, bigpackOwned: false, bigpackPending: false, passUntil: 0,
     day: '', views: {}, lastDaily: '', purchases: [],
   }, load() || {});
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
@@ -58,7 +59,10 @@
     get passActive() { return s.passUntil > Date.now(); },
     get adFree() { return s.noAds || this.passActive; },
     passDaysLeft() { return Math.max(0, Math.ceil((s.passUntil - Date.now()) / 86400000)); },
-    owned(sku) { const p = PRODUCTS.find((x) => x.sku === sku); return !!(p && p.once && (sku === 'noads' ? s.noAds : s.starterOwned)); },
+    owned(sku) {
+      const p = PRODUCTS.find((x) => x.sku === sku);
+      return !!(p && p.once && ({ noads: s.noAds, starter: s.starterOwned, bigpack: s.bigpackOwned })[sku]);
+    },
     listeners: [],
     onChange(fn) { this.listeners.push(fn); },
   });
@@ -66,6 +70,9 @@
 
   M.addSparks = function (n, why) { s.sparks += n; changed(); if (why && YW.UI) YW.UI.toast(`火种 +${n}<small>${why}</small>`, iconImg('spark'), 2.2); };
   M.spend = function (n) { if (s.sparks < n) return false; s.sparks -= n; changed(); return true; };
+  /* 新手大礼包: the game takes it as soon as the player is somewhere they can build (prep or camp) */
+  M.bigpackPending = () => s.bigpackPending;
+  M.takeBigpack = function () { if (!s.bigpackPending) return false; s.bigpackPending = false; changed(); return true; };
   M.takeStarter = function () { if (!s.starterPending) return null; s.starterPending = false; changed(); return { fuel: 6, wood: 10, scrap: 8, wire: 5 }; };
   M.viewsLeft = function (placement) { rollDay(); const p = PLACEMENTS[placement]; return p ? Math.max(0, p.cap - (s.views[placement] || 0)) : 0; };
 
@@ -193,6 +200,7 @@
     const g = p.grant;
     if (g.sparks) s.sparks += g.sparks;
     if (g.starter) { s.starterOwned = true; s.starterPending = true; }
+    if (g.bigpack) { s.bigpackOwned = true; s.bigpackPending = true; }
     if (g.noAds) s.noAds = true;
     if (g.passDays) { s.passUntil = Math.max(Date.now(), s.passUntil) + g.passDays * 86400000; s.lastDaily = ''; }
     s.purchases.push({ sku, at: Date.now() });
@@ -204,7 +212,7 @@
   };
 
   /* ---------------- art ---------------- */
-  const ICONS = ['spark', 'sparks_s', 'sparks_m', 'sparks_l', 'starter', 'noads', 'pass', 'video'];
+  const ICONS = ['spark', 'sparks_s', 'sparks_m', 'sparks_l', 'starter', 'bigpack', 'noads', 'pass', 'video'];
   // Codex shop art when it is in assets/shop, otherwise the matching glyph from DATA.ICON
   M.useArt = true;    // Codex-drawn shop icons in assets/shop (SVG glyphs in data.js stay as the fallback)
   function iconImg(n) {
@@ -263,6 +271,7 @@
           <b>${p.name}</b><small>${p.desc}</small>${extra}
           <span class="shop-price">${owned ? '已拥有' : '¥' + p.price}</span></button>`;
       };
+      const big = PRODUCTS.find((p) => p.featured);
       const render = () => `
         <div class="mh shop-hd"><h2>补给站</h2><span class="wallet">${iconImg('spark')}<b>${s.sparks}</b></span><button class="btn ghost sm shop-x" aria-label="关闭">✕</button></div>
         <div class="mb">
@@ -271,7 +280,11 @@
             <div><b>看视频领 5 火种</b><small>今天还可 ${M.viewsLeft('freeSparks')} 次${s.noAds ? '（已去广告，直接领取）' : ''}</small></div>
             <button class="btn primary sm shop-watch" ${M.viewsLeft('freeSparks') ? '' : 'disabled'}>${s.noAds ? '领取' : '看视频'}</button>
           </div>
-          <div class="shop-grid">${PRODUCTS.map(card).join('')}</div>
+          ${big && !M.owned(big.sku) ? `<button class="shop-big" data-sku="${big.sku}">
+            <span class="shop-ic">${iconImg(big.icon)}</span>
+            <div><b>${big.name}<i>${big.tag}</i></b><small>${big.desc}</small></div>
+            <span class="shop-price">¥${big.price}</span></button>` : ''}
+          <div class="shop-grid">${PRODUCTS.filter((p) => !p.featured).map(card).join('')}</div>
           <p class="shop-note">火种可以用来：被追上时抢回背包、停车时拖住尸群、免时搜刮、悄悄溜出被僵尸闯入的房间、加倍收获。不想花钱也可以看视频换。<br>${M.provider === mock ? '网页试玩版的广告和支付都是模拟的。' : ''}</p>
         </div>`;
       const v = UI.modal(render(), 'shop');
@@ -282,7 +295,7 @@
           if (await M.rewarded('freeSparks', '5 火种')) M.addSparks(5, '看完视频');
           v.style.visibility = ''; refresh();
         };
-        v.querySelectorAll('.shop-card').forEach((b) => (b.onclick = async () => {
+        v.querySelectorAll('.shop-card, .shop-big').forEach((b) => (b.onclick = async () => {
           v.style.visibility = 'hidden';
           await M.buy(b.dataset.sku);
           v.style.visibility = ''; refresh();

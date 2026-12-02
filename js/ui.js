@@ -120,6 +120,7 @@
           </div>
           <span class="sub" id="sheetSub">消耗材料和准备时间</span>
           <button class="cabin-sheet-link" id="cabinSheetLink">车厢生活</button>
+          <button class="bigpack-link" id="bigpackBtn" hidden></button>
           <button class="close" id="sheetClose" aria-label="关闭">${I.close}</button>
         </div>
         <div class="cards" id="cards"></div>
@@ -130,7 +131,7 @@
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
       'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
-      'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'cabinSheetLink', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
+      'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'cabinSheetLink', 'bigpackBtn', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
     UI.el = el;
@@ -491,7 +492,14 @@
     const focused = document.activeElement.closest('#cards button')?.dataset.id;
     sheetGroup = buildGroup;
     const atCamp = st.phase === 'camp' || st.phase === 'dawn';
-    el.sheetSub.textContent = atCamp ? '使用车上库存安装' : '消耗材料和准备时间';
+    el.sheetSub.textContent = st.freeBuild ? '新手大礼包：本局建造不花准备时间' : atCamp ? '使用车上库存安装' : '消耗材料和准备时间';
+    // 新手大礼包 entry: buy it (¥0.1), or once owned, build everything that is left in one go
+    const left = D.RECIPES.filter((R) => !st.built[R.id] && !(atCamp && R.required)).length;
+    const bp = el.bigpackBtn, M = YW.Monet;
+    bp.hidden = st.freeBuild ? left === 0 : M.owned('bigpack');
+    bp.innerHTML = st.freeBuild ? `${M.icon('bigpack')}一键全部建好<small>还剩 ${left} 样</small>` : `${M.icon('bigpack')}新手大礼包<small>¥0.1 一次建齐</small>`;
+    bp.disabled = !!st.busy;
+    bp.onclick = () => (st.freeBuild ? handlers.buildAll && handlers.buildAll() : handlers.bigpack && handlers.bigpack());
     const cabin = (R) => R.category === 'cabin' || R.id === 'bed' || R.id === 'lamp';
     el.cards.innerHTML = D.RECIPES.filter((R) => cabin(R) === (buildGroup === 'cabin')).map((R) => {
       const done = st.built[R.id];
@@ -500,14 +508,14 @@
         return `<span class="${have >= v ? 'ok' : 'lack'}" title="${D.MAT[k].name}">${I[k]}<em>${D.MAT[k].name}</em><b>${have}/${v}</b></span>`;
       }).join('');
       const lack = Object.entries(R.cost).filter(([k, v]) => (st.inv[k] || 0) < v).map(([k]) => D.MAT[k].name);
-      const timeShort = !atCamp && st.remaining < R.t;
+      const timeShort = !atCamp && !st.freeBuild && st.remaining < R.t;
       const why = done ? '' : lack.length ? `缺少${lack.join('、')}` : timeShort ? '准备时间不够了' : '';
       const can = !done && !lack.length && !timeShort && !st.busy && !(atCamp && R.required);
       return `
         <div class="rc ${done ? 'done' : ''}" data-id="${R.id}">
           <div class="top"><div class="art">${I[R.id]}</div><div class="name">${R.name}</div></div>
           ${done ? `<div class="eff">${R.eff}</div>` : `<div class="mats">${mats}</div>`}
-          <div class="meta"><span>${atCamp ? '营地安装' : `${I.timer}${R.t} 分钟`}</span>${R.required ? '<span class="req">出发必需</span>' : R.warmth ? `<span class="w">${I.house}+${R.warmth}</span>` : ''}</div>
+          <div class="meta"><span>${atCamp ? '营地安装' : st.freeBuild ? `${I.timer}不花时间` : `${I.timer}${R.t} 分钟`}</span>${R.required ? '<span class="req">出发必需</span>' : R.warmth ? `<span class="w">${I.house}+${R.warmth}</span>` : ''}</div>
           <div class="why" title="${why}">${why}</div>
           <div class="recipe-buttons">
             ${done ? '' : `<button class="btn ghost" data-source="${R.id}" ${st.busy ? 'disabled' : ''}>找材料</button>`}

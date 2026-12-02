@@ -94,6 +94,17 @@
     note('depart'); G.depart();
   }
 
+  // at camp: pick up the camp supply once, then install whatever the stock allows
+  function campBuild(st) {
+    if (!st.campSupplied?.[st.day] && YW.Game.searchCampSupply) {
+      st.campSupplied = st.campSupplied || {}; st.campSupplied[st.day] = true;
+      note('camp supply'); YW.Game.searchCampSupply(); return true;
+    }
+    const R = D.RECIPES.find((r) => !r.required && !st.built[r.id] && Object.entries(r.cost).every(([k, n]) => (st.inv[k] || 0) >= n));
+    if (!R) return false;
+    note(`camp build ${R.id}`); YW.Game.build(R.id); return true;
+  }
+
   function scavRoom() {
     const left = q('.sc-cont:not(.done)').filter((b) => !b.disabled);
     if (left.length) { const b = left[Math.floor(rnd() * left.length)]; return click(b, 'container ' + b.textContent.trim()); }
@@ -134,6 +145,7 @@
       if (st.phase === 'intro' && !document.querySelector('#modals .pick, #titleScreen')) { G.debug.skipIntro(); note('skip intro'); }
       else if (st.phase === 'prep') prep(st);
       else if (st.phase === 'road') road(st);
+      else if ((st.phase === 'camp' || st.phase === 'dawn') && !st.busy && campBuild(st)) { /* building */ }
       else if (st.phase === 'camp' && !st.busy) {
         if (!st.campTried && YW.Game.canEnterCabin?.()) { st.campTried = true; }
         note(`end night (food ${st.inv.food} veg ${st.inv.veg} meal ${st.inv.meal} water ${st.inv.water} warmth ${st.warmth})`); G.endNight();

@@ -27,7 +27,7 @@
   function frame(now) {
     const realDt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    const dt = Math.min(0.05, realDt) * (YW.Clock.speed || 1);   // speed: debug fast-forward for automated runs
+    const dt = Math.min(0.05, realDt) * (YW.Clock.speed || 1);   // speed: fast-forward (build-all montage, automated runs)
     YW.Clock.update(dt, realDt);
     if (!YW.Clock.paused) S.update(dt);
     YW.Cabin.frame(YW.Clock.paused ? 0 : dt);

@@ -39,7 +39,7 @@
       locs: { garage: { used: 0 }, store: { used: 0 }, gas: { used: 0 }, nursery: { used: 0 } },
       built: Object.fromEntries(D.RECIPES.map((recipe) => [recipe.id, false])),
       warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {}, hero: Art.heroId(),
-      quickLeft: 2, searches: 0, moreTime: false,   // monetised boosts and scavenging danger (doc §27)
+      quickLeft: 2, searches: 0, moreTime: false, freeBuild: false,   // freeBuild: 新手大礼包, building costs no prep time   // monetised boosts and scavenging danger (doc §27)
       life: { crop: emptyCrop(), harvest: 0, purified: 0, cooked: 0, night: null, salvaged: {} },
       road: freshRoad(),
     };
@@ -373,6 +373,7 @@
   function resume(save) {
     Art.setHero(save.hero || 'kid'); st.hero = Art.heroId();
     st.remaining = save.remaining; st.spent = save.spent; st.warmth = save.warmth;
+    st.freeBuild = !!save.freeBuild;
     Object.assign(st.inv, save.inv);
     for (const id in st.locs) st.locs[id].used = (save.locs[id] && save.locs[id].used) || 0;
     // Old saves could have searched these containers before the furnishing parts were added.
@@ -473,8 +474,57 @@
     st.phase = 'prep';
     st.busy = false;
     applyStarter();
+    applyBigpack();
     sync();
   }
+  /* 新手大礼包 (¥0.1): the materials for every facility still unbuilt, and building costs no prep time
+     this run. Taken the moment the player can build (prep or camp); on the road it waits for the night. */
+  function applyBigpack() {
+    if (!st || !YW.Monet.bigpackPending() || !(st.phase === 'prep' || sheltering())) return false;
+    if (!YW.Monet.takeBigpack()) return false;
+    const atCamp = sheltering(), add = {};
+    for (const R of D.RECIPES) {
+      if (st.built[R.id] || (atCamp && R.required)) continue;
+      for (const k in R.cost) add[k] = (add[k] || 0) + R.cost[k];
+    }
+    for (const k in add) st.inv[k] = (st.inv[k] || 0) + add[k];
+    st.freeBuild = true;
+    UI.setInv(st.inv); UI.setGoals(st);
+    persist(); sync();
+    if (st.sheet) renderSheet();
+    UI.toast(`新手大礼包已装车<small>${UI.lootText(add)}<br>本局建造不花准备时间</small>`, YW.Monet.icon('bigpack'), 4.2);
+    return true;
+  }
+  YW.Monet.onChange(() => { if (st && st.freeBuild !== true) applyBigpack(); });
+  async function buyBigpack() {
+    const paused = YW.Clock.paused;
+    YW.Clock.paused = true;
+    await YW.Monet.buy('bigpack');
+    YW.Clock.paused = paused;
+    if (!st.freeBuild) { if (st.sheet) renderSheet(); return; }
+    const go = await UI.ask('新手大礼包已装车', '<p>车里所有设备的材料都备齐了，这一局建造也不再花准备时间。</p><p>现在就把剩下的设备全部建好吗？</p>',
+      [{ label: '我自己慢慢建', value: false }, { label: '一键全部建好', value: true, cls: 'primary' }]);
+    if (go) G.buildAll(); else if (st.sheet) renderSheet();
+  }
+  /* build every remaining facility one after another (after the big pack) */
+  G.buildAll = async function () {
+    if (!st || !st.freeBuild || st.buildingAll) return;
+    st.buildingAll = true;
+    const atCamp = sheltering();
+    YW.Clock.speed = 3.5;                          // a fast-forward montage rather than thirteen full builds
+    UI.toast('一键建造中…', YW.Monet.icon('bigpack'), 2);
+    for (const R of D.RECIPES) {
+      if (st.built[R.id] || (atCamp && R.required) || !hasMats(R.cost)) continue;
+      while (st.busy) await wait(0.1);
+      if (!(st.phase === 'prep' || sheltering())) break;
+      await G.build(R.id);
+    }
+    st.buildingAll = false;
+    YW.Clock.speed = 1;
+    if (st.sheet) renderSheet();
+    sync();
+    UI.toast('车里的设备全部建好了', YW.Monet.icon('bigpack'), 2.6);
+  };
   function applyStarter() {
     const pack = YW.Monet.takeStarter();
     if (!pack) return;
@@ -643,6 +693,8 @@
       },
       build: (id) => G.build(id),
       source: (id) => showRecipeSources(id),
+      bigpack: () => buyBigpack(),
+      buildAll: () => G.buildAll(),
     });
     if (st.sticky) UI.focusCard(st.sticky);
   }
@@ -721,7 +773,7 @@
     if (!R || !st || st.busy || st.built[id]) return;
     const atCamp = sheltering() && !R.required;
     if (!atCamp && st.phase !== 'prep') return;
-    if (!hasMats(R.cost) || (!atCamp && st.remaining < R.t)) return;
+    if (!hasMats(R.cost) || (!atCamp && !st.freeBuild && st.remaining < R.t)) return;
     YW.Cabin.inspectBuild(id);
     st.busy = true;
     S.bus.ghost = null; st.sticky = null;
@@ -912,7 +964,7 @@
     const standX = id === 'bed' ? slot + 66 : slot + 10;
     await toBus(standX);
     hero().dir = slot < standX ? -1 : 1;
-    if (st.phase === 'prep') spendTime(R.t);
+    if (st.phase === 'prep' && !st.freeBuild) spendTime(R.t);
     await workAt(slot, ['lamp', 'crossbow', 'purifier', 'wardrobe'].includes(id) ? -110 : -24, 'bus', 1.5);
     const b = S.bus;
     if (id === 'bed') {
@@ -945,7 +997,7 @@
     const slot = BUS.slots[id];
     await toRoof(slot + (id === 'barrel' ? -44 : 64));
     hero().dir = id === 'barrel' ? 1 : -1;
-    if (st.phase === 'prep') spendTime(R.t);
+    if (st.phase === 'prep' && !st.freeBuild) spendTime(R.t);
     await workAt(slot, BUS.roof - 30, 'bus', 1.4);
     const b = S.bus;
     if (id === 'garden') {
@@ -972,7 +1024,7 @@
     await toWorld(b.x - 296);
     hero().dir = 1;
     await tween(b, { hatch: 1 }, 0.5, Ease.outBack);
-    spendTime(R.t);
+    if (!st.freeBuild) spendTime(R.t);
     await workAt(b.x - 250, S.floorY() - 64, 'world', 1.8, 'engine');
     await tween(b, { hatch: 0 }, 0.3, Ease.inQuad);
     S.addTrauma(0.15);
@@ -1777,6 +1829,7 @@
     UI.show(['chase', 'stopx', 'morningDeparture'], false);
     UI.show(['nightBtn', 'inv', 'pauseBtn', 'campProduction'], true);
     refreshLife();
+    applyBigpack();          // bought on the road: unpacked at the first safe stop
   }
 
   function roadReport() {

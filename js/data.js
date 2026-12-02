@@ -30,15 +30,17 @@
     util: ['fuel', 'rain', 'radio'],
   };
 
+  /* 准备阶段的物资只够修好发动机、再布置两三样；其余设备靠路上的停靠点和营地慢慢攒齐
+     （想一次建齐可以买 ¥0.1 新手大礼包，见 monet.js）。 */
   const LOCS = [
     { id: 'garage', name: '老周修理铺', short: '修理铺', desc: '工具柜里有合页和螺丝，旁边还有木板和修车零件。',
-      rounds: [ { loot: { wood: 7, scrap: 6, wire: 4, hardware: 3 }, t: 20 }, { loot: { wood: 5, scrap: 4, wire: 1, hardware: 2 }, t: 25 } ] },
+      rounds: [ { loot: { wood: 4, scrap: 5, wire: 3, hardware: 1 }, t: 20 }, { loot: { wood: 3, scrap: 2, wire: 1, hardware: 1 }, t: 25 } ] },
     { id: 'store', name: '街角超市', short: '超市', desc: '货架上还有罐头、瓶装水和布料，饮料冰柜里能找到制冷组件。',
-      rounds: [ { loot: { food: 4, water: 4, cloth: 5, cooler: 1 }, t: 20 }, { loot: { food: 2, cloth: 3, wood: 2, cooler: 1 }, t: 25 } ] },
+      rounds: [ { loot: { food: 4, water: 4, cloth: 3, cooler: 1 }, t: 20 }, { loot: { food: 2, cloth: 1, wood: 1, cooler: 1 }, t: 25 } ] },
     { id: 'gas', name: '远山加油站', short: '加油站', desc: '油桶里还有燃油，值班室留着软管和喷头。',
-      rounds: [ { loot: { fuel: 24, scrap: 2, wire: 1 }, t: 25 }, { loot: { fuel: 10, food: 1, water: 2, plumbing: 1 }, t: 20 } ] },
+      rounds: [ { loot: { fuel: 24, scrap: 1, wire: 1 }, t: 25 }, { loot: { fuel: 10, food: 1, water: 2, plumbing: 1 }, t: 20 } ] },
     { id: 'nursery', name: '路边小花圃', short: '花圃', desc: '种子、育苗木箱，还有能接进车里做淋浴的浇灌备件。',
-      rounds: [ { loot: { seed: 3, wood: 4, water: 2, plumbing: 1 }, t: 15 }, { loot: { wood: 4, seed: 2, cloth: 1, hardware: 1 }, t: 20 } ] },
+      rounds: [ { loot: { seed: 3, wood: 2, water: 2, plumbing: 1 }, t: 15 }, { loot: { wood: 2, seed: 2, cloth: 1, hardware: 1 }, t: 20 } ] },
   ];
 
   /* 容器和货架决定物资藏在哪，数量取自上面 rounds 的 loot。
