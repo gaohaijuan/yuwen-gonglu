@@ -830,6 +830,15 @@
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
     campPass: { draw: (g, searched) => drawCampShed(g, searched, true),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
+    // 第三章 (sizes and spot x are set once the Codex exteriors are in)
+    roadDock: { w: 760, h: 229, img: 'dock', park: -760, lights: [{ x: -230, y: -120, r: 60, c: '#ffe0a8', i: 0.4 }, { x: 225, y: -140, r: 46, c: '#fff0c4', i: 0.4, flicker: true }],
+      spots: { fishstall: -228, boathouse: -15, fuel: 160 } },
+    roadClinic: { w: 496, h: 250, img: 'clinic', park: -560, lights: [{ x: -50, y: -167, r: 50, c: '#ffe7b8', i: 0.45 }, { x: -35, y: -75, r: 56, c: '#fff0c4', i: 0.4, flicker: true }],
+      spots: { pharmacy: -159, ward: -35, boiler: 139 } },
+    campLake: { draw: (g, searched) => drawCampShed(g, searched, false),
+      lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
+    campTown: { draw: (g, searched) => drawCampShed(g, searched, true),
+      lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
   };
   for (const id in Art.SITES) {
     const S = Art.SITES[id];

@@ -1,0 +1,149 @@
+/* Daily care, perishable stock, and the survivor radio messages. */
+(function () {
+  'use strict';
+  const YW = window.YW;
+  const { NIGHT } = YW.DATA;
+  const RULES = { thirst: 3, hunger: 5, cold: 3, toilet: 4, waste: 3, freshness: 5, coatCloth: 3 };
+  const FOODS = ['meal', 'veg', 'food'];
+  const FRESH = ['veg', 'meal'];
+  const TRACKS = [
+    { id: 'rain', name: '雨夜留声', song: '车窗上的雨', step: 0.52, voice: 'triangle',
+      notes: [72, 76, 79, 76, 74, 0, 72, 69, 67, 69, 72, 0, 76, 79, 81, 79, 76, 74, 72, 0] },
+    { id: 'road', name: '公路音乐台', song: '向西的车轮', step: 0.29, voice: 'triangle',
+      notes: [65, 69, 72, 74, 72, 0, 69, 72, 67, 71, 74, 76, 74, 0, 71, 74, 69, 72, 76, 79, 76, 74, 72, 0] },
+    { id: 'signal', name: '幸存者联络频段' },
+    { id: 'porch', name: '公路唱片 · 第一面', song: '门廊的灯', step: 0.43, voice: 'sine', album: true,
+      notes: [76, 79, 83, 84, 0, 83, 79, 74, 76, 79, 81, 83, 81, 79, 76, 0, 74, 76, 79, 76, 74, 71, 72, 0] },
+    { id: 'lake', name: '公路唱片 · 第二面', song: '湖上清晨', step: 0.63, voice: 'triangle', album: true,
+      notes: [67, 72, 0, 76, 74, 72, 71, 0, 65, 69, 0, 72, 76, 74, 67, 0, 69, 74, 79, 76, 72, 0] },
+  ];
+  const SIGNALS = [
+    { id: 'marker', day: 1, label: '路况播报', name: '西行补给联络',
+      text: '这里是西行互助台。看到营地旁的白色反光带了吗？我们在那里放了瓶装水和一包种子。',
+      action: '按坐标取补给', reward: { water: 2, seed: 1 }, reply: '反光带下面真的有个补给袋。' },
+    { id: 'sos', day: 3, label: '求救', name: '护林员阿禾',
+      text: '车台收到请回答。我躲在护林站，水已经喝完了。能在营地路牌下放一瓶水吗？我有一盒旧冰箱备件。',
+      action: '留 1 瓶水援助', cost: { water: 1 }, reward: { cooler: 1, cloth: 2 }, reply: '阿禾取走了水，按约留下一盒备件和两卷布。' },
+    { id: 'crew', day: 5, label: '招募', name: '领航员阿栖',
+      text: '我是阿栖，守着湖边电台。我认识下一段路，你们有空就回个信号。我可以加入车队，从这里给你们报路和准备补给。',
+      action: '邀请阿栖加入车队', reply: '阿栖加入了车队，答应在明早的出发点提前放好补给。' },
+  ];
+  const FATAL = {
+    thirst: '连续三天没喝净水，死于脱水。',
+    hunger: '连续五天没吃东西，死于饥饿。',
+    cold: '连续三晚没穿棉衣，死于失温。',
+    toilet: '连续四天没有如厕，身体撑不住了。',
+    waste: '污物箱连续三晚没有清理，死于严重污染。',
+    condition: '饥饿、寒冷或卫生问题耗尽了生命值。',
+  };
+  const DAILY = () => ({ ration: '', drank: false, relieved: false, settled: false });
+
+  function create(saved) {
+    return {
+      hp: 100, thirst: 0, hunger: 0, cold: 0, toilet: 0, wasteDays: 0, waste: 0, coat: false,
+      outdoorDay: 0, crew: '', delivery: 0, ...saved,
+      daily: { ...DAILY(), ...saved?.daily },
+      fresh: Object.fromEntries(FRESH.map((key) => [key, (saved?.fresh?.[key] || []).map((batch) => ({ ...batch }))])),
+      radio: { station: 'rain', on: true, answered: {}, ...saved?.radio },
+    };
+  }
+
+  function trackStock(st) {
+    for (const key of FRESH) {
+      const queue = st.survival.fresh[key];
+      const change = (st.inv[key] || 0) - queue.reduce((sum, batch) => sum + batch.count, 0);
+      if (change > 0) {
+        const last = queue[queue.length - 1];
+        if (last?.day === st.day) last.count += change;
+        else queue.push({ day: st.day, count: change });
+      }
+      let used = -change;
+      while (used > 0 && queue.length) {
+        const take = Math.min(used, queue[0].count);
+        queue[0].count -= take;
+        used -= take;
+        if (!queue[0].count) queue.shift();
+      }
+    }
+  }
+
+  function food(st) { return FOODS.find((key) => st.inv[key] >= NIGHT.food); }
+
+  function eat(st) {
+    const d = st.survival.daily;
+    if (d.ration || d.settled) return false;
+    const ration = food(st);
+    if (!ration) return false;
+    st.inv[ration] -= NIGHT.food;
+    d.ration = ration;
+    trackStock(st);
+    return true;
+  }
+
+  function drink(st) {
+    const d = st.survival.daily;
+    if (d.drank || d.settled || st.inv.water < NIGHT.water) return false;
+    st.inv.water -= NIGHT.water;
+    d.drank = true;
+    return true;
+  }
+
+  function relieve(st) {
+    const h = st.survival;
+    if (h.daily.relieved || h.daily.settled) return false;
+    h.daily.relieved = true;
+    if (st.built.toilet) h.waste++;
+    return true;
+  }
+
+  function spoil(st) {
+    const lost = {};
+    if (st.built.fridge) return lost;
+    for (const key of FRESH) {
+      const queue = st.survival.fresh[key];
+      while (queue.length && st.day - queue[0].day + 1 >= RULES.freshness) {
+        const { count } = queue.shift();
+        lost[key] = (lost[key] || 0) + count;
+        st.inv[key] -= count;
+      }
+    }
+    return lost;
+  }
+
+  function settle(st, freezing) {
+    const h = st.survival, d = h.daily;
+    if (d.settled) return null;
+    trackStock(st);
+    const autoFood = eat(st), autoWater = drink(st);
+    d.settled = true;
+    const cold = freezing && !h.coat;
+    h.thirst = d.drank ? 0 : h.thirst + 1;
+    h.hunger = d.ration ? 0 : h.hunger + 1;
+    h.cold = cold ? h.cold + 1 : 0;
+    h.toilet = d.relieved ? 0 : h.toilet + 1;
+    h.wasteDays = h.waste ? h.wasteDays + 1 : 0;
+    const harms = [
+      ['thirst', h.thirst, 12, '缺水'], ['hunger', h.hunger, 6, '饥饿'],
+      ['cold', h.cold, 9, '寒冷'], ['toilet', h.toilet, 3, '未如厕'], ['waste', h.wasteDays, 5, '污物未清'],
+    ];
+    const missing = harms.filter(([, days]) => days > 0);
+    const fatal = missing.find(([type, days]) => days >= RULES[type]);
+    const lost = spoil(st);
+    const before = h.hp;
+    const damage = missing.reduce((sum, [, days, base]) => sum + base + (days - 1) * 2, 0);
+    h.hp = fatal ? 0 : Math.max(0, Math.min(100, h.hp + (damage ? -damage : 8)));
+    return {
+      ration: d.ration, drink: d.drank, autoFood, autoWater, lost, hp: h.hp, hpChange: h.hp - before,
+      harms: missing.map(([, , , label]) => label), death: h.hp ? '' : FATAL[fatal?.[0] || 'condition'],
+    };
+  }
+
+  function freshRemaining(st) {
+    const oldest = Math.min(...FRESH.map((key) => st.survival.fresh[key][0]?.day ?? Infinity));
+    return Number.isFinite(oldest) ? Math.max(1, RULES.freshness - (st.day - oldest)) : null;
+  }
+
+  const newDay = (st) => { st.survival.daily = DAILY(); };
+  const freezing = (day) => !!YW.DATA.dayDef(day)?.freezing;
+  YW.Survival = { RULES, TRACKS, SIGNALS, create, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay, freezing };
+})();

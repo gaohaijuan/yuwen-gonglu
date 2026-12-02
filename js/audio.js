@@ -138,18 +138,21 @@
     set(amb.eng2.frequency, rpm * 2.01, 0.2);
     set(amb.engF.frequency, 160 + b.speed * 1.2, 0.3);
     set(amb.humG.gain, inside ? b.lampOn * 0.006 : 0, 0.6);
-    // the old radio plays a slow little tune once it is on the shelf
-    const radioOn = b.decor && b.decor.radio > 0.95 && !paused;
+    const radio = YW.Game.state()?.survival.radio;
+    const track = radio?.on && YW.Survival.TRACKS.find((entry) => entry.id === radio.station);
+    const radioOn = b.decor.radio > 0.95 && !paused && musicOn && !!track?.notes;
     set(musicG.gain, radioOn ? (inside ? 0.9 : 0.35) : 0, 0.5);
     score(paused, radioOn && inside);
+    if (track !== playingTrack) { playingTrack = track; noteI = 0; nextNote = 0; }
     if (radioOn && ctx.currentTime >= nextNote) {
-      const n = TUNE[noteI % TUNE.length];
-      noteI++;
-      if (n) {
-        tone('triangle', n, n, 0.9, 0.035, 0, musicG);
-        tone('sine', n / 2, n / 2, 1.1, 0.02, 0, musicG);
+      const pitch = track.notes[noteI++ % track.notes.length];
+      if (pitch) {
+        const n = mtof(pitch);
+        tone(track.voice, n, n, track.step * 1.7, 0.038, 0, musicG);
+        tone('sine', n / 2, n / 2, track.step * 2, 0.023, 0, musicG);
       }
-      nextNote = Math.max(ctx.currentTime, nextNote) + 0.42;
+      if (track.id === 'road' && noteI % 4 === 1) tone('sine', 115, 58, 0.19, 0.028, 0, musicG);
+      nextNote = ctx.currentTime + track.step;
     }
   };
   /* ---------- background score ----------
@@ -261,9 +264,7 @@
     }
   }
 
-  // a gentle pentatonic loop (0 = rest)
-  const TUNE = [523, 659, 784, 659, 587, 0, 523, 440, 392, 440, 523, 0, 659, 784, 880, 784, 659, 587, 523, 0];
-  let noteI = 0, nextNote = 0, musicG = null;
+  let noteI = 0, nextNote = 0, musicG = null, playingTrack = null;
 
   /* ---------- one-shot effects ---------- */
   function tone(type, f0, f1, dur, vol, when, dest) {
@@ -318,6 +319,8 @@
     simmer() { burst('highpass', 1400, 0.7, 1.65, 0.09, 0, 0.25); },
     shower() { burst('highpass', 2000, 0.7, 1.85, 0.14, 0, 0.2); },
     crossbow() { tone('triangle', 270, 69, 0.18, 0.19); burst('bandpass', 1400, 1.5, 0.13, 0.17); },
+    // the dog: two short barks (a rough falling tone with a puff of breath)
+    bark() { [0, 0.2].forEach((w) => { tone('sawtooth', 560, 330, 0.1, 0.07, w); tone('square', 280, 180, 0.08, 0.03, w); burst('bandpass', 1100, 1.4, 0.08, 0.08, w); }); },
     boltHit() { burst('lowpass', 580, 0.9, 0.18, 0.2, 0.09); },
     // baseball bat: an airy whoosh on the swing, then a hard wooden crack with a low body thump
     gunshot() { burst('bandpass', 2600, 0.7, 0.06, 0.4); burst('lowpass', 380, 0.7, 0.28, 0.3, 0.01); tone('sine', 130, 45, 0.2, 0.22); },

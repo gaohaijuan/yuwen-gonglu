@@ -31,6 +31,9 @@
     YW.Clock.update(dt, realDt);
     if (!YW.Clock.paused) S.update(dt);
     YW.Cabin.frame(YW.Clock.paused ? 0 : dt);
+    YW.SurvivalUI.frame();
+    YW.Roadside.frame();
+    YW.Bridge.frame();
     S.render();
     UI.frame(dt);
     YW.Audio && YW.Audio.frame(dt);
@@ -56,7 +59,7 @@
 
     window.addEventListener('keydown', (e) => {
       YW.Audio && YW.Audio.unlock();
-      if (e.repeat) return;
+      if (e.repeat && !(G.state()?.fieldTrip && ['ArrowLeft', 'ArrowRight'].includes(e.key))) return;
       G.key(e);
     });
 
@@ -79,7 +82,7 @@
       YW.Clock.hold();
       try { await YW.Monet.openShop(); } finally { YW.Clock.release(); }
     });
-    el.plantBtn.addEventListener('click', () => G.plantAction());
+    UI.chips.seed.addEventListener('click', () => G.seedAction());
     // every UI click unlocks audio (mobile browsers need a gesture) and plays a soft tick
     document.getElementById('ui').addEventListener('click', (e) => {
       YW.Audio && YW.Audio.unlock();
@@ -101,6 +104,9 @@
     UI.init();
     S.init(canvas);
     YW.Cabin.init();
+    YW.SurvivalUI.init();
+    YW.Roadside.init();
+    YW.Bridge.init();
     resize();
     wireInput();
     G.boot();

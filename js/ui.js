@@ -11,7 +11,6 @@
   const anchored = new Set();
   const compactStock = new Set(['veg', 'meal', ...D.FURNISHING_PARTS, 'gunpart']);
   const campStations = [
-    { id: 'garden', name: '车顶菜园' },
     { id: 'barrel', name: '雨水桶' },
     { id: 'purifier', name: '净水器' },
     { id: 'stove', name: '灶台' },
@@ -19,7 +18,6 @@
   let campButtons;
   let buildGroup = 'vehicle';
   let sheetGroup;
-  let plantIcon;
 
   function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
   const fmtTime = (m) => `${Math.floor(m / 60)}:${String(Math.max(0, Math.round(m % 60))).padStart(2, '0')}`;
@@ -102,13 +100,6 @@
           <button class="act build" id="buildBtn">${I.hammer}<span>建造</span></button>
           <button class="act go" id="goBtn" disabled>${I.wheel}<span>出发</span><span class="sub" id="goSub">先修车加油</span></button>
         </div>
-        <div class="plant paper fx gone" id="plant">
-          <span class="pico" id="plantIco">${I.sprout}</span>
-          <div class="t"><span id="plantName">车顶小菜园</span><b id="plantPct">0%</b></div>
-          <div class="bar"><i id="plantBar"></i></div>
-          <button class="btn green" id="plantBtn">浇水</button>
-          <div class="s" id="plantSub">优先用雨水，没有就用 1 份净水</div>
-        </div>
         <div class="stopx paper fx gone" id="stopx"></div>
       </div>
       <div class="sheet paper" id="sheet">
@@ -132,14 +123,14 @@
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
       'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'workbenchBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
-      'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'cabinSheetLink', 'bigpackBtn', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
+      'sheet', 'sheetSub', 'cabinSheetLink', 'bigpackBtn', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
     UI.el = el;
     el.nightBtn.addEventListener('click', () => YW.Game.endNight());
     el.dayGoBtn.addEventListener('click', () => YW.Game.departDayTwo());
     el.campSupplyBtn.addEventListener('click', () => YW.Game.searchCampSupply());
-    el.workbenchBtn.addEventListener('click', () => YW.Game.craftWeapon('pistol'));
+    el.workbenchBtn.addEventListener('click', () => YW.Game.craftWeapon());
     campButtons = campStations.map(({ id, cost }) => {
       const button = el.campProduction.querySelector(`[data-camp-station="${id}"]`);
       button.addEventListener('click', () => YW.Game.openCampStation(id));
@@ -161,7 +152,11 @@
       </button>`).join('');
     // inventory
     const keys = D.MAT_ORDER.concat(['rain']);
-    el.inv.innerHTML = keys.map((k) => `<div class="chip zero${k === 'rain' ? ' rain' : ''}${compactStock.has(k) ? ' extra' : ''}" data-k="${k}"${k === 'rain' || compactStock.has(k) ? ' hidden' : ''}>${I[k]}<b>0</b><small title="${D.MAT[k].name}">${D.MAT[k].chip || D.MAT[k].name}</small></div>`).join('');
+    el.inv.innerHTML = keys.map((k) => {
+      const tag = k === 'seed' ? 'button' : 'div';
+      const hint = k === 'seed' ? ' type="button" title="点击种子播种" aria-label="点击种子播种"' : '';
+      return `<${tag}${hint} class="chip zero${k === 'rain' ? ' rain' : ''}${compactStock.has(k) ? ' extra' : ''}" data-k="${k}"${k === 'rain' || compactStock.has(k) ? ' hidden' : ''}>${I[k]}<b>0</b><small>${D.MAT[k].chip || D.MAT[k].name}</small></${tag}>`;
+    }).join('');
     UI.chips = {};
     el.inv.querySelectorAll('.chip').forEach((c) => (UI.chips[c.dataset.k] = c));
     // ticker
@@ -587,19 +582,28 @@
     el.vWarm.textContent = warmth;
     el.vWarmBar.style.transform = `scaleX(${warmth / 100})`;
   };
-  UI.nightStock = function (inv) {
+  UI.nightStock = function (st) {
+    const { inv, survival: { daily, waste, coat } } = st;
     const food = (inv.meal || 0) + (inv.food || 0) + (inv.veg || 0);
     const water = inv.water || 0;
+    const cold = YW.Survival.freezing(st.day) && !coat;
+    const outstanding = !daily.relieved ? ' · 待如厕' : waste ? ' · 待清理' : '';
     return {
-      short: food < D.NIGHT.food || water < D.NIGHT.water,
-      text: `口粮 ${food}/${D.NIGHT.food} · 净水 ${water}/${D.NIGHT.water}`,
+      short: (!daily.ration && food < D.NIGHT.food) || (!daily.drank && water < D.NIGHT.water) || cold || !!outstanding,
+      text: `${daily.ration ? '已用餐' : '口粮 ' + food} · ${daily.drank ? '已喝水' : '净水 ' + water}${cold ? ' · 寒冷' : outstanding}`,
     };
   };
   UI.dayName = (n) => '零一二三四五六七八九十'[n] || String(n);
   UI.nightLabel = (day) => `第${UI.dayName(day)}晚`;
-  UI.setNight = function (inv, day = 1) {
-    const stock = UI.nightStock(inv);
-    const line = `${UI.nightLabel(day)} · ${stock.text}`;
+  UI.nightAction = (day) => ({
+    rescue: '接听桥边呼救', gate: '守车等开闸', signal: '给港湾送信号', arrival: '进入海边安全区',
+  })[D.dayDef(day)?.nightEvent] || '熄灯过夜';
+  UI.setNight = function (st) {
+    const action = UI.nightAction(st.day);
+    el.nightBtn.querySelector('strong').textContent = action;
+    el.nightBtn.setAttribute('aria-label', action);
+    const stock = UI.nightStock(st);
+    const line = `${UI.nightLabel(st.day)} · ${stock.text}`;
     if (el.nightStock.textContent !== line) el.nightStock.textContent = line;
     el.nightBtn.classList.toggle('short', stock.short);
   };
@@ -609,7 +613,7 @@
     return { fuel, minimum, reserve: Math.max(0, minimum - fuel) };
   };
   UI.setJourney = function (st) {
-    if (st.phase === 'camp') UI.setNight(st.inv, st.day);
+    if (st.phase === 'camp') UI.setNight(st);
     const dawn = st.phase === 'dawn';
     const n = '零一二三四五六七八九十'[st.day] || st.day;
     const title = dawn ? `第${n}天 · 营地准备` : `第${n}晚 · 营地生活`;
@@ -635,27 +639,24 @@
     button.title = taken ? label : UI.lootText(supply.loot);
     button.disabled = taken || busy;
   };
-  // camp workbench: shows the pistol's parts until it is made
-  UI.setWorkbench = function (st, show) {
-    const b = el.workbenchBtn, W = D.WEAPONS.pistol;
-    b.hidden = !show || st.weapon === 'pistol';
+  // camp workbench: shows the next weapon's parts until it is made (id null = nothing to make)
+  UI.setWorkbench = function (st, id) {
+    const b = el.workbenchBtn, W = D.WEAPONS[id];
+    b.hidden = !W;
     if (b.hidden) return;
-    const have = st.inv.gunpart || 0, need = W.cost.gunpart;
+    const part = Object.keys(W.cost).find((k) => k.endsWith('part'));
+    const have = st.inv[part] || 0, need = W.cost[part];
     const ready = Object.entries(W.cost).every(([k, n]) => (st.inv[k] || 0) >= n);
-    const label = ready ? '造手枪' : `手枪 零件 ${have}/${need}`;
+    const label = ready ? `造${W.name}` : `${W.name} 零件 ${have}/${need}`;
+    if (b.dataset.w !== id) { b.dataset.w = id; b.firstElementChild.outerHTML = I[part]; }
     if (b.lastElementChild.textContent !== label) b.lastElementChild.textContent = label;
     b.classList.toggle('ready', ready);
     b.title = W.desc;
     b.disabled = st.busy;
   };
   UI.setCampProduction = function (st) {
-    const { inv, built, life } = st;
-    const crop = life.crop;
-    const garden = !crop.planted ? (inv.seed ? '播种' : '缺种子')
-      : crop.growth >= 1 ? '收获生菜'
-      : crop.wateredBy ? `生长 ${Math.floor(crop.growth * 100)}%` : '浇水';
+    const { inv, built } = st;
     const statuses = {
-      garden,
       barrel: `雨水 ${inv.rain || 0} 份`,
       purifier: `净水 ${inv.water || 0} 份`,
       stove: `热餐 ${inv.meal || 0} 份`,
@@ -669,19 +670,6 @@
       if (button.dataset.state !== state) button.dataset.state = state;
       if (button.disabled !== st.busy) button.disabled = st.busy;
     }
-  };
-  UI.setPlant = function (o) {
-    const growth = o.growth ?? 0;
-    const pct = o.growth == null ? '' : Math.round(growth * 100) + '%';
-    if (el.plantPct.textContent !== pct) el.plantPct.textContent = pct;
-    el.plantBar.parentElement.hidden = o.growth == null;
-    el.plantBar.style.transform = `scaleX(${growth})`;
-    if (el.plantName.textContent !== o.name) el.plantName.textContent = o.name;
-    if (el.plantBtn.textContent !== o.btn) el.plantBtn.textContent = o.btn;
-    el.plantBtn.disabled = !o.enabled;
-    if (el.plantSub.textContent !== o.sub) el.plantSub.textContent = o.sub;
-    const icon = o.growth == null ? 'seed' : growth >= 1 ? 'lettuce' : 'sprout';
-    if (plantIcon !== icon) { plantIcon = icon; el.plantIco.innerHTML = I[icon]; }
   };
 
   /* ---------- roadside stop panel ---------- */
@@ -705,7 +693,7 @@
       : `回车出发 · 约 ${v.walkBack} 秒`;
     el.stopx.dataset.spotCount = v.spots.length;
     el.stopx.innerHTML = `
-      <div class="hd">${v.site.id === 'roadMarket' ? I.store : I.gas}<b>${v.site.name}</b><span class="tag">停车中</span>
+      <div class="hd">${v.site.id === 'roadMarket' ? I.store : v.spots[0].outside ? I.wrench : I.gas}<b>${v.site.name}</b><span class="tag">停车中</span>
         ${v.spots.length === 3 ? '<span class="stop-keys">按 1–3 前往</span>' : ''}</div>
       <div class="spots">${spots}</div>
       <div class="bag"><span class="lb">背包<small>还没带回车上</small></span><span class="items">${bag}</span></div>
@@ -714,6 +702,10 @@
     const ab = el.stopx.querySelector('[data-a="abort"]');
     if (ab) ab.onclick = handlers.abort;
     el.stopx.querySelector('[data-a="leave"]').onclick = handlers.leave;
+  };
+  UI.stopProgress = (id, progress) => {
+    const bar = el.stopx.querySelector(`.spot[data-id="${id}"] .prog i`);
+    if (bar) bar.style.transform = `scaleX(${progress})`;
   };
   /* ---------- modals ---------- */
   UI.modal = function (html, cls) {
@@ -877,33 +869,40 @@
   };
 
   UI.title = function (save) {
+    const arrived = save?.checkpoint === 'arrival';
     const dawn = save?.checkpoint === 'dawn' && save.day >= 2;
     const dn = dawn ? UI.dayName(save.day) : '';
     const chap = dawn && D.dayDef(save.day)?.chapter;
+    const continueLabel = arrived ? '回看结局' : dawn ? `继续第${dn}天` : '继续准备';
     return new Promise((resolve) => {
       const v = h(`
         <div class="title" id="titleScreen">
-          <div class="eyebrow">${dawn ? `${chap ? chap.name + ' · ' : ''}第${dn}天 · 清晨` : '序章 · 最后三小时'}</div>
+          <div class="eyebrow">${arrived ? '旅程完成 · 海边安全区' : dawn ? `${chap ? chap.name + ' · ' : ''}第${dn}天 · 清晨` : '序章 · 最后三小时'}</div>
           <h1><span>余</span><span>温</span><span>公</span><span>路</span></h1>
           <div class="tagline">外面的世界越来越<em>危险</em>，车里却越来越<em>温暖</em>。</div>
           <div class="start">
             <div class="campaign-start">
-              ${save ? `<button class="btn primary" id="contBtn">${dawn ? `继续第${dn}天` : '继续准备'}</button><button class="btn ghost light" id="startBtn">重新开始</button>`
+              ${save ? `<button class="btn primary" id="contBtn">${continueLabel}</button><button class="btn ghost light" id="startBtn">重新开始</button>`
                 : '<button class="btn primary" id="startBtn">开始准备</button>'}
-              <div class="meta">${dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第${dn}天清晨的营地`
+              <div class="meta">${arrived ? '余温号已在港湾停稳。' : dawn ? `已保存车辆与库存 · 燃油 <b>${save.inv.fuel || 0}</b> 升<br>继续会回到第${dn}天清晨的营地`
                 : save ? `存档：距离封城 <b>${fmtTime(save.remaining)}</b> · 家的温度 <b>${save.warmth}</b>/100<br>继续会回到出发前的准备阶段`
-                : '<b>从离开小镇开始</b><br>搜集物资、布置大巴，带着你的家过两晚'}</div>
+                : '<b>从离开小镇开始</b><br>搜集物资、布置大巴，带着家往西走'}</div>
             </div>
             <div class="m2-start">
-              <button class="btn green" id="m2Btn" aria-describedby="m2StartNote">${I.sprout}<span>直接试玩 M2</span></button>
-              <div class="meta" id="m2StartNote">从第一晚营地起步 · 可玩到第二晚</div>
+              <button class="btn green" id="m2Btn" title="从第一晚营地起步">${I.sprout}<span>直接试玩 M2</span></button>
+              <button class="btn ghost light" id="bridgeBtn" title="从第七天清晨开始">${I.wheel}<span>试玩第四章</span></button>
+              <button class="btn ghost light" id="coastBtn" title="从第九天清晨开始">${I.lamp}<span>试玩第五章</span></button>
             </div>
           </div>
-          <button class="title-shop" id="shopBtn">${YW.Monet.icon('starter')}<span><b>补给站</b><small>新手补给箱 · 去广告 · 月卡</small></span></button>
-          <div class="keys">键盘：1–4 前往地点 · B 打开建造 · Enter 确认 · Esc 菜单 · M 静音</div>
+          <div class="title-footer">
+            <div class="keys">键盘：1–4 前往地点 · B 打开建造 · Enter 确认 · Esc 菜单 · M 静音</div>
+            <button class="title-shop" id="shopBtn">${YW.Monet.icon('starter')}<span><b>补给站</b><small>新手补给箱 · 去广告 · 月卡</small></span></button>
+          </div>
         </div>`);
       el.modals.appendChild(v);
       const go = (choice) => {
+        if (v.inert) return;
+        v.inert = true;
         v.style.opacity = '0';
         v.style.pointerEvents = 'none';
         setTimeout(() => v.remove(), 900);
@@ -913,6 +912,8 @@
       setTimeout(() => b.focus({ preventScroll: true }), 300);
       v.querySelector('#startBtn').addEventListener('click', () => go('new'));
       v.querySelector('#m2Btn').addEventListener('click', () => go('m2'));
+      v.querySelector('#bridgeBtn').addEventListener('click', () => go('bridge'));
+      v.querySelector('#coastBtn').addEventListener('click', () => go('coast'));
       v.querySelector('#shopBtn').addEventListener('click', () => YW.Monet.openShop());
       const c = v.querySelector('#contBtn');
       if (c) c.addEventListener('click', () => go('continue'));

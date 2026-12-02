@@ -1,0 +1,54 @@
+.bridge-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.bridge-layer [hidden] { display: none !important; }
+.bridge-active :is(#campProduction, #nightBtn, #inv, #vstat, #walletBtn, .life-toolbar) { visibility: hidden; }
+.bridge-hud {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(344px, calc(100% - 130px));
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.bridge-hud > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bridge-hud strong { color: #39574d; font-size: 17px; }
+.bridge-timer { color: #884c34; font-size: 13px; font-weight: 900; white-space: nowrap; }
+.bridge-hud progress { display: block; width: 100%; height: 7px; margin: 5px 0 0; accent-color: #688d66; }
+.bridge-hud p { margin: 5px 0 0; color: #61533e; font-size: 12px; font-weight: 700; }
+.bridge-withdraw {
+  position: absolute;
+  min-height: 41px;
+  left: 50%;
+  bottom: 17px;
+  transform: translateX(-50%);
+  padding: 0 15px;
+  border-radius: 9px;
+  color: #80513d;
+  font-weight: 850;
+}
+.bridge-enemy, .bridge-worker { position: absolute; top: 0; left: 0; }
+.bridge-enemy { display: grid; justify-items: center; width: 57px; height: 68px; border-radius: 12px; }
+.bridge-enemy span, .bridge-worker {
+  color: #fff0d1;
+  border: 1px solid #b28462;
+  border-radius: 7px;
+  background: #644333;
+  box-shadow: 0 2px 5px #1c171a65;
+  font-size: 12px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+.bridge-enemy span {
+  position: absolute;
+  bottom: calc(50% + 33px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+}
+.bridge-enemy svg { width: 17px; height: 17px; }
+.bridge-enemy.urgent span { background: #8c4c36; border-color: #deaa75; }
+.bridge-enemy:hover span { filter: brightness(1.18); }
+.bridge-worker { padding: 3px 6px; background: #3f594a; border-color: #7c9476; }
+.bridge-choice .row { flex-wrap: wrap; }
+#bridgeBtn svg { width: 22px; height: 22px; }

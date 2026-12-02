@@ -67,7 +67,10 @@
       const next = veil.querySelector('#nextChapterBtn');
       if (next && A.opts.chapters) { A.tally.chapters = (A.tally.chapters || 0) + 1; return click(next, 'end → 继续旅程 (' + veil.querySelector('h2')?.textContent + ')'); }
       const end = veil.querySelector('#againBtn');
-      if (end) { if (!A.done) { A.done = true; note('== END: ' + veil.querySelector('h2')?.textContent); summary(); } return true; }
+      if (end || veil.querySelector('h2')?.textContent.includes('生命 0')) {
+        if (!A.done) { A.done = true; note('== END: ' + veil.querySelector('h2')?.textContent); summary(); }
+        return true;
+      }
       const h2 = veil.querySelector('h2')?.textContent || '';
       // never buy anything with money: on a priced dialog take the other button
       const priced = q('.btn.primary', veil)[0]?.textContent.includes('¥');
@@ -105,9 +108,10 @@
       st.campSupplied = st.campSupplied || {}; st.campSupplied[key] = true;
       note('camp supply'); YW.Game.searchCampSupply(); return true;
     }
-    const P = D.WEAPONS?.pistol;
-    if (P && st.weapon !== 'pistol' && Object.entries(P.cost).every(([k, n]) => (st.inv[k] || 0) >= n)) {
-      note('craft pistol'); YW.Game.craftWeapon('pistol'); return true;
+    if (G.lifeInfo().canCoat) { note('craft warm coat'); G.lifeAction('coat'); return true; }
+    const wid = D.nextWeapon?.(D.dayDef(st.day)?.chapter.id || 1, st.weapon), P = D.WEAPONS?.[wid];
+    if (P && Object.entries(P.cost).every(([k, n]) => (st.inv[k] || 0) >= n)) {
+      note(`craft ${wid}`); YW.Game.craftWeapon(wid); return true;
     }
     const R = D.RECIPES.find((r) => !r.required && !st.built[r.id] && Object.entries(r.cost).every(([k, n]) => (st.inv[k] || 0) >= n));
     if (!R) return false;
@@ -151,11 +155,17 @@
       if (A.done) return;
       if (overlays()) return;
       if (YW.Scav.open) { scavRoom(); return; }
+      if (YW.Bridge.active()) { YW.Bridge.attackClosest(); return; }
+      const threat = YW.VehicleDefense.hint();
+      if (threat && !threat.text.startsWith('已锁定')) { YW.VehicleDefense.attack(); note('counter zombie'); return; }
       if (st.phase === 'intro' && !document.querySelector('#modals .pick, #titleScreen')) { G.debug.skipIntro(); note('skip intro'); }
       else if (st.phase === 'prep') prep(st);
       else if (st.phase === 'road') road(st);
       else if ((st.phase === 'camp' || st.phase === 'dawn') && !st.busy && campBuild(st)) { /* building */ }
       else if (st.phase === 'camp' && !st.busy) {
+        if (!st.survival.daily.relieved) { G.lifeAction('toilet'); return; }
+        if (st.survival.waste) { G.lifeAction('clean'); return; }
+        if (st.inv.water < 1 && !G.cabinActivityBlocked('purify')) { G.completeCabinActivity('purify'); return; }
         if (!st.campTried && YW.Game.canEnterCabin?.()) { st.campTried = true; }
         note(`end night (food ${st.inv.food} veg ${st.inv.veg} meal ${st.inv.meal} water ${st.inv.water} warmth ${st.warmth})`); G.endNight();
       } else if (st.phase === 'dawn' && !st.busy) { note(`depart day two (fuel ${st.inv.fuel})`); G.departDayTwo(); }

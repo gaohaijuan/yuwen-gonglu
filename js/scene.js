@@ -29,6 +29,8 @@
   };
   S.floorY = () => W.GROUND - BUS.ground;
   S.hero = { space: 'bus', x: BUS.slots.idle, y: 0, dir: 1, state: 'idle', phase: 0, bag: 0, alpha: 1, hold: null, seed: 3, scale: 1, weapon: 'bat' };
+  // 豆包 (chapter 3): follows the hero around the bus and the world; dozes while the bus drives
+  S.dog = { space: 'bus', x: 110, y: 0, dir: 1, state: 'lie', phase: 0, alpha: 1, still: 0 };
   S.horde = { x: -1400, list: null, show: 0 };
   S.buildingState = { garage: 0, store: 0, gas: 0, nursery: 0 };
   S.buildingShake = { garage: 0, store: 0, gas: 0, nursery: 0 };
@@ -195,6 +197,7 @@
     const poles = [];
     for (let k = Math.max(0, k0); k <= k1; k++) {
       for (const it of chunk(k)) {
+        if (S.look.coast && it.kind === 'tree') continue;
         if (S.site && it.kind !== 'pole' && Math.abs(it.x - S.site.x) < 240) continue;
         if (it.x < 780 || it.x < x0 - 200 || it.x > x1 + 200) { if (it.kind === 'pole' && it.x > 780) poles.push(it); continue; }
         if (it.kind === 'pole') { poles.push(it); Art.blit(g, Art.prop('pole', 0), it.x, W.BASE + 6, 1, 1, it.lean); }
@@ -282,6 +285,7 @@
     // horde
     S.horde.show = damp(S.horde.show, S.horde.goalShow || 0, 2, dt);
     if (S.look.flash > 0) S.look.flash = Math.max(0, S.look.flash - dt * 2.2);
+    updateDog(dt);
     S.onUpdate && S.onUpdate(dt);
   };
 
@@ -338,6 +342,7 @@
     if (S.phase === 'road' || S.phase === 'depart') barricadeLights(L, S.t);
     if (S.site) {
       for (const l of Art.SITES[S.site.id].lights) {
+        if (l.state && !(S.site.state & l.state)) continue;
         let i = l.i * clamp(nightK + 0.25, 0, 1);
         if (l.flicker) i *= Math.sin(S.t * 19) > -0.2 ? 1 : 0.15;
         L.push({ x: S.site.x + l.x, y: W.BASE + l.y, r: l.r, c: l.c, i });
@@ -369,7 +374,11 @@
     if (wx0 < 760 && wx1 > -760) drawTown(g, env);
     drawHorde(g, env);
     drawBus(g, env);
+    YW.Roadside.draw(g, S.field, wx0, wx1);
+    YW.VehicleDefense.draw(g);
+    YW.Bridge.draw(g);
     drawLifeShot(g);
+    drawDogAt(g, 'world');
     if (S.hero.space === 'world' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, S.hero.y);
     drawParticles(g, false);
 
@@ -468,36 +477,39 @@
       const hy = fixedH + (horizonScreen - fixedH) * f;
       return { s, tx: vw / 2 - c.cx * f * s, ty: hy - W.HORIZON * s, dpr };
     };
-    // town fillers & street lamps are near-world; skip. mid layer:
-    Art.drawFar(g, 'mid', layer(0.42), vw, env, S.t, look.cityness);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    Art.haze(g, vw, vh, layer(0.42).ty + W.HORIZON * layer(0.42).s + 30, 160, env.hor, 0.18 + look.rain * 0.2);
-    // sirens on the skyline
-    if (look.sirens > 0.01) {
-      for (let i = 0; i < 3; i++) {
-        const sx = vw * (0.12 + i * 0.3), sy = layer(0.16).ty + (W.HORIZON - 10) * layer(0.16).s;
-        const on = Math.sin(S.t * 8 + i * 2) > 0;
-        const gr = g.createRadialGradient(sx, sy, 0, sx, sy, 60);
-        gr.addColorStop(0, css(on ? '#ff5a4a' : '#4a7dff', 0.45 * look.sirens)); gr.addColorStop(1, css('#ff5a4a', 0));
-        g.fillStyle = gr; g.fillRect(sx - 60, sy - 60, 120, 120);
-      }
-    }
-    Art.drawSmokeColumns(g, layer(0.16), vw, env, S.t, look.smoke);
-    Art.drawFar(g, 'skyline', layer(0.16), vw, env, S.t, look.cityness);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    Art.haze(g, vw, vh, layer(0.16).ty + W.HORIZON * layer(0.16).s + 20, 200, env.hor, 0.3 + look.rain * 0.2);
-    if (look.farHorde > 0.01) {
-      const L = layer(0.1);
+    if (look.coast) {
+      Art.drawCoastSea(g, layer(0.31), vw, env, S.t);
+    } else {
+      Art.drawFar(g, 'mid', layer(0.42), vw, env, S.t, look.cityness);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const hx = vw * 0.04 + ((S.t * 6) % 40), hy = L.ty + (W.HORIZON + 4) * L.s;
-      g.globalAlpha = look.farHorde;
-      Art.drawFarHorde(g, hx, hy, 22, S.t, css(mix(env.mid, '#20242c', 0.75)), Math.max(0.8, L.s));
-      g.globalAlpha = 1;
+      Art.haze(g, vw, vh, layer(0.42).ty + W.HORIZON * layer(0.42).s + 30, 160, env.hor, 0.18 + look.rain * 0.2);
+      if (look.sirens > 0.01) {
+        for (let i = 0; i < 3; i++) {
+          const sx = vw * (0.12 + i * 0.3), sy = layer(0.16).ty + (W.HORIZON - 10) * layer(0.16).s;
+          const on = Math.sin(S.t * 8 + i * 2) > 0;
+          const gr = g.createRadialGradient(sx, sy, 0, sx, sy, 60);
+          gr.addColorStop(0, css(on ? '#ff5a4a' : '#4a7dff', 0.45 * look.sirens)); gr.addColorStop(1, css('#ff5a4a', 0));
+          g.fillStyle = gr; g.fillRect(sx - 60, sy - 60, 120, 120);
+        }
+      }
+      Art.drawSmokeColumns(g, layer(0.16), vw, env, S.t, look.smoke);
+      Art.drawFar(g, 'skyline', layer(0.16), vw, env, S.t, look.cityness);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      Art.haze(g, vw, vh, layer(0.16).ty + W.HORIZON * layer(0.16).s + 20, 200, env.hor, 0.3 + look.rain * 0.2);
+      if (look.farHorde > 0.01) {
+        const L = layer(0.1);
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const hx = vw * 0.04 + ((S.t * 6) % 40), hy = L.ty + (W.HORIZON + 4) * L.s;
+        g.globalAlpha = look.farHorde;
+        Art.drawFarHorde(g, hx, hy, 22, S.t, css(mix(env.mid, '#20242c', 0.75)), Math.max(0.8, L.s));
+        g.globalAlpha = 1;
+      }
+      Art.drawFar(g, 'hillsNear', layer(0.1), vw, env, S.t, look.cityness);
+      Art.drawFar(g, 'hillsFar', layer(0.06), vw, env, S.t, look.cityness);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      Art.haze(g, vw, vh, layer(0.06).ty + W.HORIZON * layer(0.06).s, 220, env.hor, 0.35);
     }
-    Art.drawFar(g, 'hillsNear', layer(0.1), vw, env, S.t, look.cityness);
-    Art.drawFar(g, 'hillsFar', layer(0.06), vw, env, S.t, look.cityness);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    Art.haze(g, vw, vh, layer(0.06).ty + W.HORIZON * layer(0.06).s, 220, env.hor, 0.35);
     Art.drawSky(g, vw, vh, env, S.t, c.cx, layer(0.06).ty + W.HORIZON * layer(0.06).s);
 
     // 5. overlays
@@ -609,6 +621,47 @@
     g.restore();
   }
 
+  const dogOn = () => YW.Game?.state?.()?.companion === 'dog';
+  S.dogBedX = () => S.bus.x + 10;     // its bed (豆包的小窝) sits on the ground in front of the parked bus
+  function updateDog(dt) {
+    if (!dogOn()) return;
+    const d = S.dog, h = S.hero, gs = YW.Game.state();
+    const parked = gs.phase === 'camp' || gs.phase === 'dawn';
+    const bed = parked && YW.Monet?.owned('dogbed') && h.space !== 'world';
+    let space = h.space === 'roof' ? 'bus' : h.space, tx, rest = false;
+    if (bed) { space = 'world'; tx = S.dogBedX(); rest = true; }
+    else if (h.space === 'bus' && (h.state === 'drive' || S.bus.speed > 8)) { tx = 118; rest = true; }
+    else tx = h.x - (h.dir || 1) * 30;
+    if (h.space === 'bus' && !bed) tx = clamp(tx, BUS.rear + 40, BUS.door + 12);
+    if (d.space !== space) {                      // hops in / out with the hero
+      d.space = space; d.x = space === 'world' ? (bed ? tx : h.x - (h.dir || 1) * 24) : clamp(h.x, BUS.rear + 40, BUS.door + 12);
+      d.y = space === 'world' ? W.WALK : 0; d.alpha = 0;
+    }
+    d.alpha = Math.min(space === 'world' && !bed ? h.alpha : 1, d.alpha + dt * 3);
+    if (space === 'world') d.y = bed ? W.WALK + 6 : h.y;
+    const dx = tx - d.x;
+    if (Math.abs(dx) > 5) {
+      const v = Math.min(Math.abs(dx) * 3.2, Math.abs(dx) > 90 ? 210 : 120);
+      d.x += Math.sign(dx) * Math.min(Math.abs(dx), v * dt);
+      d.dir = Math.sign(dx); d.state = v > 150 ? 'run' : 'walk'; d.still = 0;
+      d.phase += v * dt * 0.16;
+    } else {
+      d.still += dt;
+      d.state = rest || d.still > 7 ? 'lie' : 'sit';
+      if (!rest && h.space === d.space && Math.abs(h.x - d.x) > 2) d.dir = Math.sign(h.x - d.x);
+    }
+  }
+  function drawDogAt(g, space) {
+    const d = S.dog;
+    if (!dogOn() || d.space !== space || d.alpha <= 0.01) return;
+    if (space === 'world' && YW.Game.state().phase !== 'road' && YW.Monet?.owned('dogbed')) Art.drawDogBed?.(g, S.dogBedX(), W.WALK + 8);
+    g.save();
+    g.translate(d.x, d.y);
+    if (d.alpha < 1) g.globalAlpha = d.alpha;
+    Art.drawDog?.(g, d, S.t);
+    g.restore();
+  }
+
   function drawHeroAt(g, x, y) {
     const h = S.hero;
     g.save();
@@ -628,28 +681,15 @@
     g.translate(b.x, S.floorY() + b.bob);
     if (b.tilt) g.rotate(b.tilt);
     Art.drawBusInterior(g, b, S.t, env, (gg) => {
+      drawDogAt(gg, 'bus');
       if (S.hero.space === 'bus' && S.hero.alpha > 0) drawHeroAt(gg, S.hero.x, S.hero.y);
       // interior dust motes
     }, S.hero.space === 'bus' && S.hero.alpha > 0 ? Art.bedRestAmount(S.hero) : 0);
     Art.drawBusBody(g, b, S.t, env);
+    Art.drawWasteBox(g, b);
     Art.drawBusRoof(g, b, S.t, env);
     if (S.hero.space === 'roof' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, BUS.roof - 14 + S.hero.y);
-    if (b.clinger) drawClinger(g, b.clinger);
     g.restore();
-  }
-
-  /* road ambush: a walker sprawled over the bonnet, clawing at the windscreen; flung off when off → 1 */
-  function drawClinger(g, c) {
-    const t = S.t - c.t0, off = c.off || 0;
-    g.save();
-    // standing on the front bumper, chest against the windscreen, clawing; hits knock it back
-    const hit = c.hit || 0;
-    g.translate(BUS.front + 16 + off * 150 + hit * 10, 30 + off * off * 60);
-    g.rotate(0.32 + Math.sin(t * 11) * 0.05 + off * 1.6 + hit * 0.25);
-    g.scale(-1.18, 1.18);
-    Art.drawZombie(g, { kind: c.kind, scale: 1, speed: 14, phase: c.phase, shade: 0, eye: 1, lean: 0.15, reach: -0.25, tilt: 0.1 }, S.t, 0.8);
-    g.restore();
-    c.hit = Math.max(0, (c.hit || 0) - 0.06);
   }
 
   function drawRain(g, env) {

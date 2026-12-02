@@ -16,7 +16,7 @@
     hatch: { x: -270, y: -104, w: 40, h: 72 },
     slots: {
       bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
-      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22,
+      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22, toilet: 114, waste: -24,
       idle: -36, driver: 177, hatchRoof: -30,
     },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
@@ -44,6 +44,7 @@
     wardrobe: { bounds: STORAGE_BOUNDS.wardrobe, anchorY: -94, draw: drawWardrobe },
     stove: { bounds: [53, -75, 52, 75], anchorY: 0, draw: drawStove },
     purifier: { bounds: [-49, -141, 55, 94], anchorY: -106, draw: drawPurifier },
+    toilet: { bounds: [103, -49, 24, 49], anchorY: 0, draw: drawToilet },
   };
   const CABIN_FIXTURE_ENTRIES = Object.entries(CABIN_FIXTURES);
 
@@ -373,12 +374,16 @@
   }
 
   /* old radio from the roadside station: a small shelf under the third window, notes drift up while it plays */
+  Art.radioPosition = (bus) => [
+    bus.built.cabinet > 0 || bus.built.stove > 0 ? 25 : 62,
+    bus.built.cabinet > 0 ? -72 : -58,
+  ];
+
   function drawRadio(g, bus, t) {
     const k = Ease.outBack(clamp(bus.decor.radio, 0, 1));
     if (k <= 0) return;
     g.save();
-    const furnished = bus.built.cabinet > 0 || bus.built.stove > 0;
-    g.translate(furnished ? 25 : 62, bus.built.cabinet > 0 ? -72 : -58);
+    g.translate(...Art.radioPosition(bus));
     g.scale(k, k);
     // shelf + brackets
     g.beginPath(); g.rect(-34, 0, 68, 5); g.fillStyle = P.woodHi; g.fill(); stroke(g, 1.2);
@@ -390,7 +395,8 @@
     for (let y = -13; y <= -7; y += 3) { g.beginPath(); g.moveTo(-17, y); g.lineTo(-3, y); g.stroke(); }
     g.fillStyle = '#f3e3c4'; g.beginPath(); g.arc(6, -13, 3, 0, TAU); g.fill(); g.beginPath(); g.arc(6, -5, 2, 0, TAU); g.fill();
     // dial glow
-    const on = bus.decor.radio > 0.95;
+    const radio = YW.Game.state()?.survival.radio;
+    const on = bus.decor.radio > 0.95 && radio?.on;
     g.fillStyle = on ? 'rgba(255,214,120,0.95)' : '#8a7a62'; g.fillRect(-2, -18, 14, 2);
     // antenna
     g.strokeStyle = '#3a3a36'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(10, -20); g.lineTo(22, -40); g.stroke();
@@ -401,7 +407,7 @@
     g.fillStyle = '#7fa9c0'; g.fillRect(-4, -14, 8, 7); g.fillStyle = '#7cc06a'; g.fillRect(-4, -8, 8, 3);
     g.restore();
     // music notes
-    if (on) {
+    if (on && radio.station !== 'signal') {
       for (let i = 0; i < 3; i++) {
         const p = (t * 0.35 + i / 3) % 1;
         const a = Math.sin(p * Math.PI);
@@ -645,6 +651,34 @@
     stroke(g, 2, 'rgba(255,219,189,0.26)');
     fixturePanel(g, -103, -10, 51, 10, 3, '#b4c3ba', '#7d9491');
   }
+
+  function drawToilet(g) {
+    g.save(); g.translate(103, -49);
+    fixturePanel(g, 8, 5, 14, 22, 3, '#b6c9bd', '#708e86');
+    fixturePanel(g, 1, 25, 21, 5, 2, '#f1efdb', '#b8c8b6');
+    g.beginPath(); g.moveTo(2, 30); g.quadraticCurveTo(4, 39, 10, 39);
+    g.lineTo(8, 46); g.lineTo(20, 46); g.lineTo(18, 37); g.lineTo(22, 30); g.closePath();
+    g.fillStyle = '#a8bdb1'; g.fill(); stroke(g, 1.4); g.stroke();
+    g.fillStyle = '#e9c88c'; g.fillRect(16, 9, 3, 4);
+    g.restore();
+  }
+
+  Art.drawWasteBox = function (g, bus) {
+    const p = bus.built.toilet;
+    if (!p) return;
+    g.save();
+    g.translate(BUS.slots.waste, 40);
+    g.globalAlpha *= clamp(p, 0, 1);
+    fixturePanel(g, -30, -9, 60, 20, 4, '#647971', '#354740');
+    fixturePanel(g, -24, -5, 25, 12, 2, '#354540', '#24302b');
+    const fill = Math.min(3, bus.wasteLevel || 0);
+    if (fill) {
+      g.fillStyle = fill > 1 ? '#d9935d' : '#a9ab69';
+      g.fillRect(-22, 4 - fill * 2, 21, fill * 2);
+    }
+    fixturePanel(g, 8, -3, 16, 6, 2, '#b3b5a7', '#7b8175');
+    g.restore();
+  };
 
   function drawCrossbow(g) {
     fixturePanel(g, -212, -71, 41, 10, 2.4, '#aebbb5', '#5b6c6b');

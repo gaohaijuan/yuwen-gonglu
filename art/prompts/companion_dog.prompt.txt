@@ -1,0 +1,13 @@
+A character sprite sheet for a cozy post-apocalyptic road-trip game: the heroes' new companion, a scruffy medium-sized mixed-breed dog with a warm honey-brown and cream coat, floppy ears, a fluffy curled tail, a worn red bandana around the neck, big kind eyes. Lovable, a little scruffy, clean, no wounds.
+
+Everything is drawn in pure side view facing RIGHT, at exactly the same scale, cozy storybook 2D cartoon illustration exactly in the rendering of the attached reference sheet: thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted warm colours.
+
+This sheet is for a simple jointed 2D cutout rig. Layout on a wide canvas, every item separated by wide empty gaps, no two items touching, nothing touching the image edges:
+Left: the fully assembled dog standing still, side view facing right, as a proportion reference.
+Right, the same dog split into separate loose pieces in a tidy grid, each piece complete and closed:
+1. the head with ears and the bandana knot, facing right, with a short rounded neck stub at the back;
+2. the body (torso) only, no head, no legs, no tail, rounded at both ends;
+3. one FRONT leg with its paw, hanging straight down, rounded cap at the top;
+4. one BACK leg with its paw, hanging straight down, rounded cap at the top;
+5. the tail only, curled up, with a rounded cap at its base.
+Background: one flat pure magenta #FF00FF everywhere. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows, do not reference or imitate any existing game. Wide 16:9 image.

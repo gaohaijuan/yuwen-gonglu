@@ -521,11 +521,13 @@
      grip = where the fist closes (fractions of the sprite), len = full length in hero heights. */
   const WEAPONS = {
     bat: { grip: [0.13, 0.5], len: 0.52, back: true },
-    pistol: { grip: [0.21, 0.6], len: 0.2, tip: [1, 0.26] },
+    pistol: { grip: [0.21, 0.6], len: 0.2, tip: [1, 0.26], ranged: true },
+    crossbow: { grip: [0.1, 0.78], len: 0.34, tip: [0.97, 0.47], ranged: true },
   };
   for (const id in WEAPONS) { const img = new Image(); img.src = `assets/weapons/${id}.webp`; WEAPONS[id].img = img; }
   const weaponReady = (id) => !!(WEAPONS[id] && WEAPONS[id].img.complete && WEAPONS[id].img.naturalWidth);
   Art.weaponReady = weaponReady;
+  Art.weaponRanged = (id) => !!WEAPONS[id]?.ranged;
   function drawWeapon(g, id, x, y, ang) {
     if (!weaponReady(id)) return;
     const W = WEAPONS[id], img = W.img, L = W.len * Art.heroHeight(), H = L * img.naturalHeight / img.naturalWidth;
@@ -565,7 +567,7 @@
   ];
   const GRAB = 0.18, STOW = 0.55;                          // where the bat changes between back and hand
   function swingPose(h) {
-    const gun = h.weapon === 'pistol';
+    const gun = !!WEAPONS[h.weapon]?.ranged;
     const keys = h.sheath != null && !gun ? SHEATH : h.attack != null ? (gun ? SHOOT : SWING) : null;
     if (!keys) return null;
     const p = clamp(h.sheath != null && !gun ? h.sheath : h.attack, 0, 1);

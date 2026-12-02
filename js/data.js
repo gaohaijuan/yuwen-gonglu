@@ -10,7 +10,7 @@
     cloth: { name: '布料', use: '床品、衣柜、浴帘和滤料' },
     seed:  { name: '种子', use: '车顶小菜园' },
     water: { name: '净水', unit: '瓶', use: '饮用、做饭、淋浴和浇灌' },
-    food:  { name: '食物', use: '现成口粮或烹饪食材' },
+    food:  { name: '罐头', use: '耐储存的口粮，也可以拿来做饭' },
     veg:   { name: '生菜', use: '车顶种植的作物，可用来做热餐' },
     meal:  { name: '热餐', use: '在餐桌享用，或留作过夜口粮' },
     fuel:  { name: '燃油', unit: '升', use: '出发至少要 12 升' },
@@ -20,9 +20,10 @@
     cooler: { chip: '制冷件', name: '制冷组件', use: '旧冰柜的备件，用来装车载冰箱' },
     plumbing: { chip: '淋浴件', name: '淋浴配件', use: '软管和喷头，用来装淋浴隔间' },
     gunpart: { chip: '枪零件', name: '枪械零件', use: '凑齐两个，在营地工作台造一把手枪' },
+    bowpart: { chip: '弩件', name: '弩的部件', use: '弩臂和绞盘，凑齐两个，在营地工作台造一把猎弩' },
   };
   const FURNISHING_PARTS = ['hardware', 'cooler', 'plumbing'];
-  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart'];
+  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart', 'bowpart'];
   const CABIN_STOCK = {
     cabinet: ['wood', 'scrap', 'wire', 'cloth', 'seed', 'food'],
     fridge: ['water', 'veg', 'meal'],
@@ -81,7 +82,7 @@
     { id: 'cabinet', name: '储物柜', cost: { wood: 3, hardware: 1 }, t: 3, warmth: 5, category: 'cabin',
       eff: '存放罐头、种子和建造材料。', line: '每件东西都有自己的位置了。' },
     { id: 'fridge', name: '车载冰箱', cost: { scrap: 3, wire: 2, cooler: 1 }, t: 4, warmth: 5, category: 'cabin',
-      eff: '集中摆放瓶装水、生菜和做好的热餐。', line: '水和吃的都收在一处，伸手就拿得到。' },
+      eff: '生菜和热餐自动放入冰箱，避免五天后变质。', line: '把新鲜的都放进冰箱，能多留一阵了。' },
     { id: 'wardrobe', name: '衣柜', cost: { wood: 3, cloth: 2, hardware: 2 }, t: 4, warmth: 5, category: 'cabin',
       eff: '把布料和换洗衣物收进床边的吊柜。', line: '叠好的衣服终于有地方收了。' },
     { id: 'stove', name: '简易灶台', cost: { scrap: 2, wire: 2 }, t: 3, warmth: 8, category: 'cabin',
@@ -91,7 +92,9 @@
     { id: 'shower', name: '淋浴隔间', cost: { scrap: 2, cloth: 2, plumbing: 1 }, t: 4, warmth: 8, category: 'cabin',
       eff: '用一份净水冲去一路的尘土。', line: '拉上帘子，外面就安静了一点。' },
     { id: 'crossbow', name: '车窗弩', cost: { wood: 2, scrap: 2 }, t: 3, warmth: 0, category: 'cabin',
-      eff: '从车窗瞄准逼近的僵尸。', line: '如果有东西追上来，可以在窗边守住。' },
+      eff: '自动射退跳向车尾的僵尸，也能点击敌人主动攻击。', line: '听见车尾有动静，它会替我们守住。' },
+    { id: 'toilet', name: '车载马桶', cost: { scrap: 2, cloth: 1 }, t: 5, warmth: 4, category: 'cabin',
+      eff: '安全如厕。每天用完后，停车点击车底污物箱清理。', line: '夜里再也不用摸黑下车了。' },
   ];
 
   const PRODUCTION = {
@@ -109,6 +112,18 @@
       loot: { wood: 3, cloth: 2, seed: 2, hardware: 1, gunpart: 1 } },
     { id: 'campPass', name: '山口观景台', short: '观景台', when: '第四晚',
       loot: { scrap: 2, wire: 1, cloth: 2, plumbing: 1, cooler: 1 } },
+    { id: 'campLake', name: '湖畔钓鱼小屋', short: '钓鱼屋', when: '第五晚',
+      loot: { wood: 2, cloth: 2, water: 3, food: 2, bowpart: 1 } },
+    { id: 'campTown', name: '小镇消防站', short: '消防站', when: '第六晚',
+      loot: { scrap: 3, wire: 2, cloth: 1, hardware: 1, plumbing: 1 } },
+    { id: 'campBridgeHead', name: '桥头工棚', short: '桥头工棚', when: '第七晚',
+      loot: { water: 2, wood: 2, scrap: 2, wire: 1, food: 1 } },
+    { id: 'campFloodgate', name: '水闸值班房', short: '值班房', when: '第八晚',
+      loot: { water: 2, food: 2, wood: 1, scrap: 2 } },
+    { id: 'campBeacon', name: '海堤信号亭', short: '信号亭', when: '第九晚',
+      loot: { scrap: 1, wire: 1, wood: 2, water: 2 } },
+    { id: 'campHarbor', name: '港湾接应站', short: '接应站', when: '第十晚',
+      loot: { food: 2, water: 2, cloth: 1 } },
   ];
 
   const RULES = {
@@ -122,6 +137,7 @@
     fuelBurn: 0.11,      // 全速行驶每秒耗油（升）；停车不耗油
     dayTwoFuel: 5,      // 清晨的最低短途备油（升）
     nextDayFuel: 12,     // 结尾提示：明天上路需要的燃油
+    tideWindowBonus: 8,  // 海堤信标接通后，港湾派人接应，多出的搜刮秒数
   };
 
   /* M1 第一次停车 (doc §9.6): one roadside station with a quick and a deep search.
@@ -182,6 +198,73 @@
           desc: '把发电机的柴油抽出来，再拆两截电线。' },
       ],
     },
+    // 第三章 · 湖边小镇
+    roadDock: {
+      id: 'roadDock', name: '湖边码头', short: '码头',
+      desc: '湖边一排木栈道：鱼摊、架在水上的船屋，栈桥尽头还有一台给小船加油的油泵。',
+      safeSeconds: 31, hordeSpeed: 70, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'fishstall', name: '鱼摊冰柜', kind: '快速', dur: 5, loot: { food: 3, water: 1 },
+          desc: '冰柜早就不冷了，但罐头和瓶装水还在。' },
+        { id: 'boathouse', name: '船屋', kind: '深入', dur: 11, loot: { bowpart: 1, cloth: 2, wood: 2 },
+          desc: '船屋里有人留下的猎弩部件。角落里好像有什么在动。' },
+        { id: 'fuel', name: '栈桥油泵', kind: '绕行', dur: 8, loot: { fuel: 12 },
+          desc: '给小船加油的油泵，里面还剩不少。' },
+      ],
+    },
+    roadClinic: {
+      id: 'roadClinic', name: '小镇诊所', short: '诊所',
+      desc: '小镇路口的两层诊所，药房窗口开着，后面锅炉房里还有一罐柴油。',
+      safeSeconds: 30, hordeSpeed: 74, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'pharmacy', name: '药房', kind: '快速', dur: 5, loot: { water: 3, cloth: 1, food: 1 },
+          desc: '柜台后面有纯净水和纱布。' },
+        { id: 'ward', name: '病房', kind: '深入', dur: 10, loot: { cloth: 2, plumbing: 1, bowpart: 1, food: 2 },
+          desc: '床头柜和储物箱里还有毯子、淋浴软管，箱底压着一个弩的部件。' },
+        { id: 'boiler', name: '锅炉房', kind: '绕行', dur: 8, loot: { fuel: 10, wire: 2, scrap: 1 },
+          desc: '锅炉旁的柴油罐还没空，架子上有电线和废铁。' },
+      ],
+    },
+    roadCheckpoint: {
+      id: 'roadCheckpoint', name: '桥头检查站', short: '检查站',
+      desc: '横杆还拦着路。旁边有应急物资车、检修柜和一只备用油桶，翻找时抬头就能看到余温号。',
+      safeSeconds: 32, hordeSpeed: 73, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'bridgeRelief', name: '应急物资车', kind: '快速', dur: 3, outside: true, loot: { water: 2, food: 2 } },
+        { id: 'bridgeParts', name: '护栏检修柜', kind: '建材', dur: 4, outside: true, loot: { wood: 2, scrap: 2, wire: 1 } },
+        { id: 'bridgeReserve', name: '备用油桶', kind: '绕行', dur: 5, outside: true, loot: { fuel: 10 } },
+      ],
+    },
+    roadBridge: {
+      id: 'roadBridge', name: '断桥引道', short: '断桥',
+      desc: '桥面缺了一截。得从桥下的检修道绕过去，沿引道还能找到上一班巡检员留下的物资。',
+      safeSeconds: 29, hordeSpeed: 76, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'bridgeCache', name: '巡检补给箱', kind: '快速', dur: 3, outside: true, loot: { water: 2, food: 2 } },
+        { id: 'bridgeLocker', name: '护堤工具柜', kind: '建材', dur: 4, outside: true, loot: { wood: 2, scrap: 2, cloth: 1 } },
+        { id: 'bridgeDiesel', name: '闸机储油桶', kind: '绕行', dur: 5, outside: true, loot: { fuel: 9, wire: 1 } },
+      ],
+    },
+    roadLighthouse: {
+      id: 'roadLighthouse', name: '海崖灯塔', short: '海崖灯塔',
+      desc: '海崖上的老灯塔熄了，巡灯人把补给和备件留在了门外。',
+      safeSeconds: 31, hordeSpeed: 73, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
+      spots: [
+        { id: 'lightRations', name: '巡灯员补给箱', kind: '食水', dur: 3, outside: true, loot: { food: 2, water: 2 } },
+        { id: 'lightParts', name: '灯塔备件柜', kind: '建材', dur: 4, outside: true, loot: { scrap: 2, wire: 2 } },
+        { id: 'lightDiesel', name: '电机旁的油桶', kind: '燃油', dur: 5, outside: true, loot: { fuel: 9 } },
+      ],
+    },
+    roadSeawall: {
+      id: 'roadSeawall', name: '退潮装卸点', short: '退潮装卸点',
+      desc: '退过潮的装卸区连着港湾。码头的人在外面留了食水和来年能播的种子。',
+      safeSeconds: 27, hordeSpeed: 74, catchGap: 300, warnSeconds: 15, dangerSeconds: 8,
+      spots: [
+        { id: 'tideRations', name: '防潮补给箱', kind: '食水', dur: 3, outside: true, loot: { food: 2, water: 3 } },
+        { id: 'tideSeeds', name: '封好的种子箱', kind: '种子', dur: 5, outside: true, loot: { seed: 2, cloth: 2 } },
+        { id: 'tideDiesel', name: '码头储油桶', kind: '燃油', dur: 5, outside: true, loot: { fuel: 8 } },
+      ],
+    },
   };
 
   /* 章节 (doc §32): a chapter is a run of days; each day drives past one roadside site and ends at one
@@ -196,11 +279,44 @@
       teaser: '高速收费站和山间林场。路边也会有僵尸闯进来；凑齐枪械零件，在营地造一把手枪。',
       opening: '收费站的警车里也许有枪械零件。凑齐两个，就能在营地造一把手枪。',
       days: [
-        { site: 'roadToll', camp: 'campRanger', icon: 'fuel', intro: '收费站边停着一辆警车和一辆油罐车。', ambush: 0.6, ambushDanger: 0.5, tough: 0.3,
+        { site: 'roadToll', camp: 'campRanger', icon: 'fuel', intro: '收费站边停着一辆警车和一辆油罐车。', freezing: true, ambush: 0.6, ambushDanger: 0.5, tough: 0.3,
           go: '往山里开，天黑前要赶到山脚。', night: ['第三晚，停在山脚的护林站。', '护林站里有木料和布，也许还有枪械零件。'] },
-        { site: 'roadLumber', camp: 'campPass', icon: 'wood', intro: '林场里有锯木棚、护林员小屋和一台柴油发电机。', ambush: 0.75, ambushDanger: 0.7, tough: 0.5,
+        { site: 'roadLumber', camp: 'campPass', icon: 'wood', intro: '林场里有锯木棚、护林员小屋和一台柴油发电机。', freezing: true, ambush: 0.75, ambushDanger: 0.7, tough: 0.5,
           go: '山路越来越窄，尸群还跟在后面。', night: ['第四晚，翻过了山口。', '山下就是湖边小镇。'] },
       ] },
+    { id: 3, name: '第三章', title: '湖边小镇',
+      teaser: '湖边码头和小镇诊所。船屋里有一只等人来救的小狗；凑齐弩的部件，造一把没有声音的猎弩。',
+      opening: '码头的船屋里好像有动静。去看看，也许有谁在等人来救。',
+      days: [
+        { site: 'roadDock', camp: 'campLake', icon: 'water', intro: '湖边有鱼摊、船屋和栈桥油泵。船屋里传来几声狗叫。', freezing: true, ambush: 0.65, ambushDanger: 0.65, tough: 0.4,
+          go: '沿着湖岸开，天黑前找个能过夜的地方。', night: ['第五晚，停在湖边的钓鱼小屋旁。', '小屋里有渔具、毯子，还有一个弩的部件。'] },
+        { site: 'roadClinic', camp: 'campTown', icon: 'store', intro: '诊所的药房、病房和锅炉房都还能进去。', ambush: 0.8, ambushDanger: 0.8, tough: 0.55,
+          go: '穿过小镇，尸群越来越多了。', night: ['第六晚，躲进了小镇消防站。', '远处的大桥上亮着军用探照灯。'] },
+      ] },
+    { id: 4, name: '第四章', title: '大桥封锁线',
+      teaser: '检查站和断桥之间，有人用手电发出求救信号。留在桥头接应，或趁天黑前绕走。',
+      opening: '桥口设了封锁线。先备好净水和弩箭，桥另一头还亮着一盏灯。',
+      days: [
+        { site: 'roadCheckpoint', camp: 'campBridgeHead', icon: 'wrench', nightEvent: 'rescue',
+          intro: '检查站旁停着一辆应急物资车。', go: '沿着桥头的路标往前，先找能停车的位置。',
+          night: ['桥那头闪了三下。', '有人在工棚附近发求救信号。准备妥当后，可以接应他。'] },
+        { site: 'roadBridge', camp: 'campFloodgate', icon: 'wheel', nightEvent: 'gate',
+          intro: '正桥断了，得绕水闸检修道。', go: '往引道走，今晚从水闸绕过断桥。',
+          night: ['水闸就在前面。', '趁关闸前补好物资，守到闸门打开就能过去。'] },
+      ],
+    },
+    { id: 5, name: '第五章', title: '海边安全区', coast: true,
+      teaser: '过闸就是海。港湾只在退潮时放行，入夜后先想办法送出信号。',
+      opening: '海堤的信标坏了。灯塔有备件，老孟也懂这套老线路。',
+      days: [
+        { site: 'roadLighthouse', camp: 'campBeacon', icon: 'lamp', nightEvent: 'signal',
+          intro: '灯塔门外留着干粮、备件和一桶油。', go: '沿海崖走，赶在天黑前找到信号亭。',
+          night: ['海对岸回了两下灯。', '港湾在听。清点手里的备件，再联系他们。'] },
+        { site: 'roadSeawall', camp: 'campHarbor', icon: 'house', nightEvent: 'arrival',
+          intro: '下了海堤就是港口，装卸点还有几箱物资。', go: '趁退潮开过海堤，沿路找接应的人。',
+          night: ['海湾里亮着灯。', '港口有人在等余温号。准备好今晚的食水，就能进去。'] },
+      ],
+    },
   ];
   const DAYS = CHAPTERS.flatMap((c) => c.days.map((d, i) => Object.assign({ chapter: c, first: i === 0, last: i === c.days.length - 1 }, d)));
   const dayDef = (n) => DAYS[n - 1] || null;
@@ -208,7 +324,17 @@
   /* weapons made at the camp workbench (doc §32); the bat is carried from the start */
   const WEAPONS = {
     bat: { name: '棒球棒', desc: '点一下僵尸，冲过去一棒打飞。' },
-    pistol: { name: '手枪', cost: { gunpart: 2, scrap: 2, wire: 1 }, desc: '站在原地一枪打退僵尸，不用跑过去。' },
+    pistol: { name: '手枪', chapter: 2, cost: { gunpart: 2, scrap: 2, wire: 1 }, desc: '站在原地一枪打退僵尸，不用跑过去。',
+      where: '枪械零件在收费站的警车、山脚护林站和林场小屋里能找到。' },
+    crossbow: { name: '猎弩', chapter: 3, cost: { bowpart: 2, wood: 2, wire: 1 }, desc: '没有声音，一箭打退大块头；停靠点被僵尸闯进来的机会减半。',
+      where: '弩的部件在码头船屋、湖畔钓鱼小屋和诊所病房里能找到。', quiet: 0.5 },
+  };
+  // the workbench offers the best weapon this chapter allows that the bus doesn't have yet
+  const WEAPON_ORDER = ['bat', 'pistol', 'crossbow'];
+  const nextWeapon = (chapter, have) => {
+    const ids = WEAPON_ORDER.filter((id) => WEAPONS[id].chapter && WEAPONS[id].chapter <= chapter);
+    const best = ids[ids.length - 1];
+    return best && WEAPON_ORDER.indexOf(best) > WEAPON_ORDER.indexOf(have) ? best : null;
   };
 
   const BROADCAST = [
@@ -252,6 +378,7 @@
     stove: svg(`<g ${O}><rect x="5" y="18" width="22" height="9" rx="2" fill="#6f8a96"/><path d="M8 17c0-3 2-5 6-5s7 2 7 5zm4-5V9h4v3m5 4 5-3v3l-5 2" fill="#b95b4a"/><path d="M10 8c0-4 8-4 8 0" fill="none"/><circle cx="22.7" cy="22.5" r="1.8" fill="#efbb63"/></g>`),
     shower: svg(`<g ${O}><path d="M7 24V7h10l4 4" fill="none" stroke-width="2.2"/><path d="M17 14c-1-3 2-5 4-4l4 3-2 3z" fill="#b4c3bc"/><path d="M4.5 25h22l-2 3h-18z" fill="#8facaa"/></g><path d="M19 17.5 17 20m5-1.5-1.5 3m4.5-2.5-1 3" stroke="#71adc1" stroke-width="1.5" stroke-linecap="round"/>`),
     crossbow: svg(`<g ${O}><path d="M5 9Q16 17 27 9L23 14 16 18 9 14z" fill="#87a5a7"/><path d="M14 12h4v14h-4z" fill="#ce9863"/><path d="M5 9l11 10L27 9" fill="none" stroke-width="1.2"/></g><path d="M16 13V7" stroke="#eed9a9" stroke-width="1.7" stroke-linecap="round"/>`),
+    toilet: svg(`<g ${O}><rect x="5" y="5" width="8" height="16" rx="2" fill="#719290"/><path d="M7 18h21c0 4-4 6-8 7l1 3H10l3-5c-3-1-5-3-6-5Z" fill="#c7d8ce"/><path d="M13 17h15v3H13z" fill="#eef0d9"/></g>`),
 
     garage: svg(`<g ${O}><path d="M3 13 16 5l13 8v14H3z" fill="#8fa0a6"/><rect x="8" y="15" width="16" height="12" fill="#5d6c72"/></g><g stroke="#3d2c1f" stroke-width="1" opacity=".6"><path d="M8 18.5h16M8 22h16"/></g><path d="M19 9.5l4 4m-1-5.5a2.3 2.3 0 1 0 3 3" stroke="#f2973a" stroke-width="2" fill="none" stroke-linecap="round"/>`),
     store: svg(`<g ${O}><rect x="4" y="12" width="24" height="15" fill="#e9dcc0"/><path d="M3 7h26l-1.5 6H4.5z" fill="#3f9b8a"/><rect x="8" y="17" width="9" height="10" fill="#9fd0dd"/><rect x="19" y="17" width="6" height="6" fill="#9fd0dd"/></g><path d="M8.5 7l-1 6m6-6-.5 6m5.5-6 .5 6m5.5-6 1 6" stroke="#f6f0e2" stroke-width="1.6"/>`),
@@ -292,6 +419,9 @@
 
   ICON.gunpart = svg(`<g ${O}><path d="M5 11h19l2 3H14l-1 4H9l1-4H5z" fill="#6f7a80"/><path d="M10 18l-1.5 7h4.5l1-7" fill="#8a5a34"/></g><path d="M7 13.5h14" stroke="#c9d1d4" stroke-width="1.2" stroke-linecap="round"/><circle cx="25" cy="22" r="3.4" fill="#e3b35a" stroke="#3d2c1f" stroke-width="1.2"/>`);
 
+  ICON.bowpart = svg(`<g ${O}><path d="M6 6c9 3 15 9 19 20" fill="none" stroke="#8a5a34" stroke-width="3.2"/><path d="M6 6 25 26" fill="none" stroke="#e8dcc0" stroke-width="1.1"/><rect x="12" y="12.5" width="9" height="5" rx="1.2" transform="rotate(45 16.5 15)" fill="#6f7a80"/></g>`);
+  ICON.dog = svg(`<g ${O}><path d="M7 16c0-5 4-8 9-8s9 3 9 8-4 9-9 9-9-4-9-9z" fill="#d9a35c"/><path d="M7.5 10c-3 2-3.5 7-1.5 9 2-1 3-4 3.5-7zM24.5 10c3 2 3.5 7 1.5 9-2-1-3-4-3.5-7z" fill="#9a6232"/><path d="M12 21.5c2 2.2 6 2.2 8 0" fill="#f3e3c4"/></g><circle cx="13" cy="15" r="1.4" fill="#3d2c1f"/><circle cx="19" cy="15" r="1.4" fill="#3d2c1f"/><ellipse cx="16" cy="19" rx="2" ry="1.4" fill="#3d2c1f"/><path d="M10 25.5h12" stroke="#c8473a" stroke-width="2.4" stroke-linecap="round"/>`);
+
   /* playable survivors (art: assets/hero*, tools/build_hero.py). Cosmetic in the prologue. */
   const HEROES = [
     { id: 'woman', name: '林岚', age: 32, tag: '社区医院护士', bio: '值完最后一个夜班，<br>手很稳，话不多。', line: '先把能用的都带上。' },
@@ -299,5 +429,5 @@
     { id: 'kid', name: '小满', age: 12, tag: '跟着收音机长大的孩子', bio: '一个人守着车库，<br>等广播里说回家的路。', line: '我、我可以的。' },
   ];
 
-  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES, CHAPTERS, DAYS, dayDef, WEAPONS };
+  YW.DATA = { MAT, MAT_ORDER, FURNISHING_PARTS, CABIN_STOCK, LOCS, RECIPES, PRODUCTION, NIGHT, CAMP_SUPPLIES, RULES, BROADCAST, ICON, SITES, SCAV, HEROES, CHAPTERS, DAYS, dayDef, WEAPONS, WEAPON_ORDER, nextWeapon };
 })();

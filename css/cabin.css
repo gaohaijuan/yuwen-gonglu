@@ -251,8 +251,6 @@
 body.in-cabin :is(#timer, #radio, #goals, #vstat, #chase, #pauseBtn, #nightBtn, #anchors, #caption, #bottom, #flyLayer, .cabin-toggle) {
   visibility: hidden;
 }
-body.in-cabin #modals { position: absolute; inset: 0; z-index: 4; }
-
 /* Keep the construction tray short enough to see the vehicle as the recipe list grows. */
 .sheet-tabs {
   display: flex;

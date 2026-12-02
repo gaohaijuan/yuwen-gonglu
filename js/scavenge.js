@@ -54,6 +54,13 @@
     sawmill: { bg: 'lumber-sawmill', title: '山间林场 · 锯木棚', action: '搬木料', doing: '挑拣木料中', prop: 'lumber', place: [63, 77, 16], key: '1' },
     cabin: { bg: 'lumber-cabin', title: '山间林场 · 护林员小屋', action: '翻找柜子', doing: '翻找柜子中', prop: 'cabinet', place: [63, 76, 30], key: '2' },
     generator: { bg: 'lumber-generator', title: '山间林场 · 发电机棚', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    // 第三章 · 湖边小镇
+    fishstall: { bg: 'dock-fishstall', title: '湖边码头 · 鱼摊', action: '翻冰柜', doing: '翻找冰柜中', prop: 'fridge', place: [63, 76, 22], key: '1' },
+    boathouse: { bg: 'dock-boathouse', title: '湖边码头 · 船屋', action: '撬开木箱', doing: '撬木箱中', prop: 'crate', place: [63, 77, 21], key: '2' },
+    fuel: { bg: 'dock-fuel', title: '湖边码头 · 栈桥油泵', action: '抽取燃油', doing: '抽取燃油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    pharmacy: { bg: 'clinic-pharmacy', title: '小镇诊所 · 药房', action: '翻找药柜', doing: '翻找药柜中', prop: 'cabinet', place: [63, 76, 30], key: '1' },
+    ward: { bg: 'clinic-ward', title: '小镇诊所 · 病房', action: '翻储物箱', doing: '翻找储物箱中', prop: 'box', place: [63, 77, 17], key: '2' },
+    boiler: { bg: 'clinic-boiler', title: '小镇诊所 · 锅炉房', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
   };
 
   // Latch and opening coordinates on the sprite sheet, followed by its aspect ratio.
@@ -215,7 +222,7 @@
          (onImpact fires at contact, after a short hit-stop), follow through, guard, then sling it back */
       async strike(tx, onImpact, reachH = 0.72) {
         const side = tx < actor.x ? -1 : 1;
-        if (actor.weapon === 'pistol') {
+        if (Art.weaponRanged(actor.weapon)) {
           // no running: turn, raise, fire, kick, lower
           const id = ++sequence;
           actor.dir = side; actor.state = 'idle'; actor.interaction = actor.reach = null;
@@ -316,6 +323,50 @@
     return { z, canvas, remove() { cancelAnimationFrame(frame); canvas.remove(); } };
   }
 
+  /* 豆包 in a search room: its own little canvas, walked about in stage % like the walker */
+  function makeDog(stage) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 400; canvas.height = 260;
+    canvas.className = 'sc-dog';
+    stage.appendChild(canvas);
+    const g = canvas.getContext('2d');
+    const fitted = stage.classList.contains('sc-art-stage');
+    const scaleOf = () => (fitted ? stage.clientHeight : Math.max(stage.clientHeight, stage.clientWidth * 810 / 1439)) / 175;
+    const d = { x: HOME.x + 5, y: HOME.y + 1, dir: 1, state: 'sit', phase: 0, alpha: 1, carry: null };
+    const density = 5, heel = 6, Wd = canvas.width / density, Hd = canvas.height / density;
+    let frame, last = YW.Clock.t;
+    const paint = () => {
+      const sc = scaleOf(), t = YW.Clock.t;
+      if (d.state === 'walk' || d.state === 'run') d.phase += (t - last) * (d.state === 'run' ? 15 : 9);
+      last = t;
+      canvas.style.left = d.x + '%';
+      canvas.style.setProperty('--sc-floor', d.y + '%');
+      canvas.style.width = Wd * sc + 'px'; canvas.style.height = Hd * sc + 'px';
+      canvas.style.setProperty('--sc-heel', heel * sc + 'px');
+      canvas.style.opacity = d.alpha;
+      g.setTransform(density, 0, 0, density, canvas.width / 2, canvas.height - heel * density);
+      g.clearRect(-Wd / 2, heel - Hd, Wd, Hd);
+      Art.drawDog?.(g, d, t);
+      frame = requestAnimationFrame(paint);
+    };
+    paint();
+    // trot to stage x (in %), then settle into a pose
+    const go = async (x, pose = 'sit', speed = 22) => {
+      const x0 = d.x, dist = Math.abs(x - x0);
+      if (dist > 0.5) {
+        d.dir = x > x0 ? 1 : -1; d.state = speed > 30 ? 'run' : 'walk';
+        await YW.animate(dist / speed, (e) => { d.x = x0 + (x - x0) * e; }, Ease.linear);
+      }
+      d.state = pose;
+    };
+    // its head, in effects-layer coordinates (for items it carries back)
+    const head = () => {
+      const r = canvas.getBoundingClientRect();
+      return [(r.left + r.width * (0.5 + 0.2 * d.dir) - UI.rect.left) / UI.s, (r.top + r.height * 0.35 - UI.rect.top) / UI.s];
+    };
+    return { d, canvas, go, head, remove() { cancelAnimationFrame(frame); canvas.remove(); } };
+  }
+
   function mountRoom(bg, title, status, mode, spots, footer, fitted = false) {
     const root = html(`
       <div class="scav sc-${mode}${fitted ? ' sc-built-in' : ''}" aria-label="${title}">
@@ -338,6 +389,7 @@
     return {
       root, actor, effects, status: root.querySelector('.sc-status'),
       close() {
+        this.dog?.remove();
         actor.stop();
         effects.remove();
         root.remove();
@@ -380,7 +432,7 @@
     if (!room.root.isConnected) return;
     const node = html(markup);
     room.effects.appendChild(node);
-    node.animate(frames, { duration, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
+    return node.animate(frames, { duration, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
       .finished.then(() => node.remove(), () => node.remove());
   }
 
@@ -406,6 +458,15 @@
       { transform: `translate(${x0}px,${y0}px) rotate(${a}rad) scaleX(0.2)`, opacity: 1 },
       { transform: `translate(${x0}px,${y0}px) rotate(${a}rad) scaleX(1)`, opacity: 0 },
     ], 110);
+  }
+
+  // crossbow: a bolt flies straight from the bow to the target (quick, but you can see it travel)
+  function bolt(room, [x0, y0], [x1, y1]) {
+    const a = Math.atan2(y1 - y0, x1 - x0), d = Math.hypot(x1 - x0, y1 - y0);
+    return effect(room, '<i class="sc-bolt"></i>', [
+      { transform: `translate(${x0}px,${y0}px) rotate(${a}rad)`, opacity: 1 },
+      { transform: `translate(${x0 + Math.cos(a) * d}px,${y0 + Math.sin(a) * d}px) rotate(${a}rad)`, opacity: 1 },
+    ], Math.max(90, d * 0.45));
   }
 
   // a blow landing: a white flash disc and three short streaks flying off it
@@ -492,8 +553,8 @@
     });
   }
 
-  async function collect(room, button, items, destination, onLand, fast = false, lead = 0) {
-    const [mx, my] = contact(button);
+  async function collect(room, button, items, destination, onLand, fast = false, lead = 0, from = null) {
+    const [mx, my] = from || contact(button);
     await Promise.all(items.map(async ([key, quantity], j) => {
       await YW.wait(lead + j * (fast ? 0.04 : 0.07));
       if (!room.root.isConnected) return;
@@ -662,9 +723,10 @@
     const Z = makeIntruder(room.root.querySelector('.sc-stage'), tough ? 'brute' : null);
     const z = Z.z;
     const hero = room.actor;
-    let hp = tough && hero.weapon() !== 'pistol' ? 2 : 1;
+    const W = hero.weapon(), ranged = Art.weaponRanged(W), bow = W === 'crossbow';
+    let hp = tough && !ranged ? 2 : 1;
     const standoff = tough ? 1.1 : 0.72;                 // hero heights between the hero and the walker's middle
-    const prompt = html(`<div class="sc-alarm${tough ? ' tough' : ''}" role="alert"><b>${tough ? '闯进来一只大块头！' : '有僵尸闯进来了！'}</b><span>${hero.weapon() === 'pistol' ? '点它，开枪打退' : tough ? '点它，要打两棒' : '点它，抡棒球棒打跑'}</span></div>`);
+    const prompt = html(`<div class="sc-alarm${tough ? ' tough' : ''}" role="alert"><b>${opts.rescue ? '僵尸冲着小狗去了！' : tough ? '闯进来一只大块头！' : '有僵尸闯进来了！'}</b><span>${bow ? '点它，一箭射退' : ranged ? '点它，开枪打退' : tough ? '点它，要打两棒' : '点它，抡棒球棒打跑'}</span></div>`);
     room.root.appendChild(prompt);
     let result = null;
     sfx('alert');
@@ -712,7 +774,11 @@
     // the blow: hit-stop is inside strike(); here the crack, the jolt and the walker flying off
     const knockOut = async (tip) => {
       const [px, py] = zPoint(), away = z.x < hero.x() ? -1 : 1;
-      if (hero.weapon() === 'pistol') {
+      if (bow) {
+        sfx('crossbow');
+        if (tip) await bolt(room, tip, [px, py]);
+        sfx('boltHit');
+      } else if (ranged) {
         sfx('gunshot');
         if (tip) muzzle(room, tip, [px, py]);
       } else sfx('batHit');
@@ -731,7 +797,7 @@
     if (result === 'gone') {
       result = 'fled';
     } else if (result === 'hit') {
-      prompt.querySelector('b').textContent = hero.weapon() === 'pistol' ? '砰！' : '看棒！';
+      prompt.querySelector('b').textContent = bow ? '嗖！' : ranged ? '砰！' : '看棒！';
       prompt.querySelector('span').textContent = '';
       let flying;
       await hero.strike(z.x, (tip) => {
@@ -750,7 +816,7 @@
       });
       if (pick) {
         let flying;
-        await hero.strike(z.x, (tip) => { UI.toast(hero.weapon() === 'pistol' ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); }, standoff);
+        await hero.strike(z.x, (tip) => { UI.toast(bow ? '一箭把它射退了' : ranged ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); }, standoff);
         await flying;
         result = 'hit';
       } else result = 'fled';
@@ -759,6 +825,7 @@
     Z.remove();
     UI.el.ui.classList.remove('sc-danger');
     Scav.next = prevNext;
+    if (result === 'hit') opts.onWon?.();
     return result === 'hit' ? 'ok' : 'fled';
   }
 
@@ -824,6 +891,7 @@
     back.addEventListener('click', onAbort);
     leave.addEventListener('click', onLeave);
     for (const [key, amount] of Object.entries(carried)) showBagItem(room, key, amount);
+    if (YW.Game.state()?.companion === 'dog') room.dog = makeDog(room.root.querySelector('.sc-stage'));
     roadRoom = room;
     Scav.open = true;
     combo = 0;
@@ -843,6 +911,45 @@
       }
       return result;
     } finally { room.fighting = false; }
+  };
+
+  /* the dog's moments in a road room: 'cower' (the boathouse rescue), 'join' (after it), 'fetch' */
+  Scav.roadDog = async function (what, loot) {
+    const room = roadRoom;
+    if (!room || !room.root.isConnected) return;
+    const stage = room.root.querySelector('.sc-stage');
+    if (what === 'cower') {
+      room.dog = room.dog || makeDog(stage);
+      Object.assign(room.dog.d, { x: 83, y: 73, dir: -1, state: 'cower' });
+      return;
+    }
+    const dog = room.dog;
+    if (!dog) return;
+    if (what === 'join') {
+      sfx('bark');
+      await dog.go(room.actor.x() - 9, 'sit', 34);
+      if (!room.root.isConnected) return;
+      const [x, y] = dog.head();
+      for (let i = 0; i < 3; i++) effect(room, '<i class="sc-heart"></i>', [
+        { transform: at(x + (i - 1) * 14, y, 0.4), opacity: 0 },
+        { transform: at(x + (i - 1) * 22, y - 40 - i * 8, 1.1), opacity: 1, offset: 0.4 },
+        { transform: at(x + (i - 1) * 26, y - 70 - i * 10, 0.9), opacity: 0 },
+      ], 1100 + i * 120);
+      return;
+    }
+    if (what === 'fetch' && loot) {
+      // sniffs past the prop, digs out one more thing and trots back with it
+      const near = clamp(room.actor.x() + 12, 10, 90);
+      await dog.go(near, 'sniff', 30);
+      await YW.wait(0.45);
+      if (!room.root.isConnected) return;
+      sfx('bark');
+      await dog.go(clamp(room.actor.x() - 9, 4, 90), 'sit', 34);
+      if (!room.root.isConnected) return;
+      const items = Object.entries(loot);
+      UI.toast(`豆包叼回来 ${UI.lootText(loot)}`, 'dog', 2.2);
+      collect(room, room.button, items, () => room.bag, (key, amount) => showBagItem(room, key, amount), true, 0, dog.head());
+    }
   };
 
   Scav.roadProgress = function (p) {

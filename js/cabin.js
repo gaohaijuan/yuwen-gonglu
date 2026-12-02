@@ -14,6 +14,7 @@
     { id: 'fridge', item: 'fridge', name: '车载冰箱', bounds: Art.storageBounds.fridge, actions: ['fridge'] },
     { id: 'stove', item: 'stove', name: '小灶台', bounds: [53, -75, 52, 75], actions: ['cook', 'cookVeg'] },
     { id: 'purifier', item: 'purifier', name: '净水器', bounds: [-49, -141, 55, 66], actions: ['purify'] },
+    { id: 'toilet', item: 'toilet', name: '马桶', bounds: [107, -49, 20, 49], actions: ['toilet'] },
   ];
   const activities = {
     eat: { label: '坐下吃饭', doing: '正在吃饭', duration: 2.8 },
@@ -27,6 +28,7 @@
     storage: { label: '打开储物柜', doing: '打开柜门', duration: 0.46 },
     fridge: { label: '打开冰箱', doing: '打开冰箱门', duration: 0.46 },
     wardrobe: { label: '打开衣柜', doing: '打开衣柜门', duration: 0.65 },
+    toilet: { label: '使用马桶' },
   };
   const el = {};
   let selected, action, storageOpen = null, feedbackUntil = 0, entryShown = false;
@@ -73,7 +75,9 @@
       </header>
       <div class="cabin-stock" aria-label="车厢物资统计">
         ${Object.entries(D.CABIN_STOCK).map(([id, keys]) => `<div class="cabin-stock-group paper" data-group="${id}">
-          <strong></strong>${keys.map((key) => `<span data-count="${key}">${D.ICON[key]}<b>0</b></span>`).join('')}
+          <strong></strong>${keys.map((key) => key === 'seed'
+            ? `<button type="button" class="cabin-stock-seed" data-count="seed">${D.ICON.seed}种子 <b>0</b></button>`
+            : `<span data-count="${key}">${D.ICON[key]}<b>0</b></span>`).join('')}
         </div>`).join('')}
       </div>
       <div class="cabin-marker" aria-hidden="true" hidden></div>
@@ -124,6 +128,7 @@
       else G.stopLeave();
     });
     el.night.addEventListener('click', () => G.endNight());
+    el.stock.querySelector('.cabin-stock-seed').addEventListener('click', () => G.seedAction());
     el.controls.addEventListener('click', (event) => {
       const button = event.target.closest('[data-action]');
       if (button) use(button.dataset.action);
@@ -254,6 +259,7 @@
       return;
     }
     if (!station.actions.includes(id)) return;
+    if (id === 'toilet') { G.lifeAction(id); return; }
     if (storageAction(id) && storageOpen === station.id) {
       setStorage(null);
       sound('thunk');
@@ -328,11 +334,12 @@
     setText(el.leave, dawn ? '第二天出发' : '回车出发');
     setHidden(el.night, !camp);
     setDisabled(el.night, st.busy || !!action);
-    const nightStock = camp ? UI.nightStock(st.inv) : null;
+    if (camp) setText(el.night, UI.nightAction(st.day));
+    const nightStock = camp ? UI.nightStock(st) : null;
     const fuel = dawn ? UI.dayFuel(st.inv) : null;
     setText(el.status, st.phase === 'prep' ? `距封城 ${UI.fmtTime(st.remaining)} · 家的温度 ${st.warmth}`
       : nightStock ? `${UI.nightLabel(st.day)} · ${nightStock.text}`
-      : fuel ? `第二天清晨 · 燃油 ${fuel.fuel} 升${fuel.reserve ? ' · 有应急油' : ''}`
+      : fuel ? `第${UI.dayName(st.day)}天清晨 · 燃油 ${fuel.fuel} 升${fuel.reserve ? ' · 有应急油' : ''}`
       : `${UI.el.chaseLbl.textContent} · ${UI.el.chaseState.textContent}`);
     const level = st.phase === 'prep' ? (st.remaining <= 40 ? 'warn' : 'safe')
       : nightStock ? (nightStock.short ? 'warn' : 'safe')
@@ -344,7 +351,8 @@
       const visible = built ? selected.actions.includes(id) : id === 'build';
       setHidden(button, !visible);
       if (!visible) continue;
-      setDisabled(button, st.busy || (id === 'defend' && (camp || dawn)));
+      setDisabled(button, st.busy || (id === 'defend' && (camp || dawn)) ||
+        (id === 'toilet' && (!G.lifeInfo().parked || st.survival.daily.relieved)));
       if (id === 'defend') setText(button, st.phase === 'prep' ? `车窗弩 · ${defense.bolts} 支弩箭`
         : camp ? '今晚可以安心休息' : dawn ? '营地暂时安全'
         : defense.reload > 0 ? '装填中…' : `击退僵尸 · ${defense.bolts} 支弩箭`);
@@ -382,7 +390,8 @@
         setHidden(row, (key === 'radio' || id === 'parts') && !amount ||
           id === 'cabinet' && key === 'cloth' && st.built.wardrobe);
         setText(value, String(amount));
-        const tip = `${key === 'water' ? '瓶装净水' : D.MAT[key].name} ${amount} ${D.MAT[key].unit || '份'}`;
+        const quantity = `${key === 'water' ? '瓶装净水' : D.MAT[key].name} ${amount} ${D.MAT[key].unit || '份'}`;
+        const tip = key === 'seed' ? `${quantity} · 点击播种` : quantity;
         if (row.title !== tip) {
           row.title = tip;
           row.setAttribute('aria-label', tip);
