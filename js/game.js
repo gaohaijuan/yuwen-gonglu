@@ -1434,7 +1434,7 @@
           if (ss.progress >= ambushAt) {
             ambushAt = 2;
             const fightStart = YW.Clock.t;
-            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5);
+            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5, { tough: Math.random() < (today().tough || 0) });
             startedAt += YW.Clock.t - fightStart;
             if (outcome === 'fled') { stop.abort = true; break; }
           }

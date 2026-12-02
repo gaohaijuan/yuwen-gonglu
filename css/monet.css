@@ -128,6 +128,7 @@
 .sc-alarm { position: absolute; left: 50%; top: 20%; z-index: 4; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 22px 12px; border-radius: 16px; background: rgba(60, 14, 8, 0.82); color: #fff1dc; box-shadow: 0 0 0 2px rgba(216, 81, 63, 0.7), 0 10px 26px rgba(0, 0, 0, 0.5); animation: sc-banner 0.3s var(--ease-pop) both; cursor: pointer; }
 .sc-alarm b { font-family: var(--font-display); font-size: 24px; letter-spacing: 0.08em; }
 .sc-alarm span { font-size: 13px; opacity: 0.9; }
+.sc-alarm.tough { background: rgba(90, 30, 8, 0.9); box-shadow: 0 0 0 3px rgba(240, 140, 60, 0.85), 0 10px 26px rgba(0, 0, 0, 0.5); }
 .sc-alarm.won { background: rgba(38, 70, 30, 0.88); box-shadow: 0 0 0 2px rgba(150, 210, 110, 0.8), 0 10px 26px rgba(0, 0, 0, 0.5); animation: sc-won 0.36s var(--ease-pop) both; }
 @keyframes sc-won { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.18); } 100% { transform: translateX(-50%) scale(1); } }
 .sc-taps { display: flex; gap: 5px; margin-top: 4px; }

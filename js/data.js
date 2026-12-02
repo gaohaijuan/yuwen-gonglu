@@ -196,9 +196,9 @@
       teaser: '高速收费站和山间林场。路边也会有僵尸闯进来；凑齐枪械零件，在营地造一把手枪。',
       opening: '收费站的警车里也许有枪械零件。凑齐两个，就能在营地造一把手枪。',
       days: [
-        { site: 'roadToll', camp: 'campRanger', icon: 'fuel', intro: '收费站边停着一辆警车和一辆油罐车。', ambush: 0.6, ambushDanger: 0.5,
+        { site: 'roadToll', camp: 'campRanger', icon: 'fuel', intro: '收费站边停着一辆警车和一辆油罐车。', ambush: 0.6, ambushDanger: 0.5, tough: 0.3,
           go: '往山里开，天黑前要赶到山脚。', night: ['第三晚，停在山脚的护林站。', '护林站里有木料和布，也许还有枪械零件。'] },
-        { site: 'roadLumber', camp: 'campPass', icon: 'wood', intro: '林场里有锯木棚、护林员小屋和一台柴油发电机。', ambush: 0.75, ambushDanger: 0.7,
+        { site: 'roadLumber', camp: 'campPass', icon: 'wood', intro: '林场里有锯木棚、护林员小屋和一台柴油发电机。', ambush: 0.75, ambushDanger: 0.7, tough: 0.5,
           go: '山路越来越窄，尸群还跟在后面。', night: ['第四晚，翻过了山口。', '山下就是湖边小镇。'] },
       ] },
   ];

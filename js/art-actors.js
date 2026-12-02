@@ -521,7 +521,7 @@
      grip = where the fist closes (fractions of the sprite), len = full length in hero heights. */
   const WEAPONS = {
     bat: { grip: [0.13, 0.5], len: 0.52, back: true },
-    pistol: { grip: [0.24, 0.62], len: 0.24, tip: [1, 0.3] },
+    pistol: { grip: [0.21, 0.6], len: 0.2, tip: [1, 0.26] },
   };
   for (const id in WEAPONS) { const img = new Image(); img.src = `assets/weapons/${id}.webp`; WEAPONS[id].img = img; }
   const weaponReady = (id) => !!(WEAPONS[id] && WEAPONS[id].img.complete && WEAPONS[id].img.naturalWidth);
@@ -559,7 +559,7 @@
     [0.00, 0.10, -0.15, 0.00, 0],
     [0.30, -1.50, -0.05, -0.02, 0],
     [0.42, -1.50, -0.05, -0.02, 0],
-    [0.50, -1.85, -0.25, -0.06, -0.2],
+    [0.50, -1.70, -0.15, -0.05, -0.08],
     [0.75, -1.50, -0.05, -0.02, 0],
     [1.00, 0.10, -0.15, 0.00, 0],
   ];
@@ -889,7 +889,10 @@
     }
   }
   const ZIDS = Object.keys(ZOMBIES);
-  Art.zombieKinds = () => ZIDS.slice();
+  // special kinds (the brute) only appear where the game asks for them, never in the ordinary horde
+  const SPECIAL = ['brute'];
+  Art.zombieKinds = (all) => ZIDS.filter((id) => all || !SPECIAL.includes(id));
+  Art.hasZombie = (id) => ZIDS.includes(id);
 
   function zpart(g, Z, P, n, x, y, rot) {
     const m = Z.meta[n], u = Z.rig.upp;

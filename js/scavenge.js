@@ -213,7 +213,7 @@
       },
       /* run up to a walker at stage x and swing the bat: dash, grab it off the back, wind up, strike
          (onImpact fires at contact, after a short hit-stop), follow through, guard, then sling it back */
-      async strike(tx, onImpact) {
+      async strike(tx, onImpact, reachH = 0.72) {
         const side = tx < actor.x ? -1 : 1;
         if (actor.weapon === 'pistol') {
           // no running: turn, raise, fire, kick, lower
@@ -227,7 +227,7 @@
           if (id === sequence) actor.state = 'idle';
           return;
         }
-        const reach = 0.72 * Art.heroHeight() * actorScale() / stage.clientWidth * 100;   // a bat's length from the walker
+        const reach = reachH * Art.heroHeight() * actorScale() / stage.clientWidth * 100;   // a bat's length from the walker
         const standX = clamp(tx - side * reach, 4, 94);
         if (Math.abs(standX - actor.x) > 1.5) await this.walk(standX, actor.y, 2.4);
         const id = ++sequence;
@@ -283,7 +283,7 @@
   }
 
   /* a walker that shuffles in through the doorway when the search gets too loud */
-  function makeIntruder(stage) {
+  function makeIntruder(stage, kind) {
     const canvas = document.createElement('canvas');
     canvas.width = 560; canvas.height = 650;
     canvas.className = 'sc-intruder';
@@ -292,7 +292,7 @@
     const fitted = stage.classList.contains('sc-art-stage');
     const scaleOf = () => (fitted ? stage.clientHeight : Math.max(stage.clientHeight, stage.clientWidth * 810 / 1439)) / 175;
     const kinds = Art.zombieKinds ? Art.zombieKinds() : [];
-    const z = { x: 3, y: 74, kind: kinds[Math.floor(Math.random() * kinds.length)], scale: 1, speed: 5.5, phase: Math.random() * 6, shade: 0, eye: 1, lean: 0.05, reach: -0.1, tilt: 0, hit: 0, alpha: 1, dir: 1 };
+    const z = { x: 3, y: 74, kind: kind || kinds[Math.floor(Math.random() * kinds.length)], scale: 1, speed: 5.5, phase: Math.random() * 6, shade: 0, eye: 1, lean: 0.05, reach: -0.1, tilt: 0, hit: 0, alpha: 1, dir: 1 };
     const density = 5, heel = 8, W = canvas.width / density, H = canvas.height / density;
     let frame;
     const paint = () => {
@@ -656,11 +656,15 @@
 
   /* the walker: one tap (or Space) and the hero runs up and bats it out of the room; if it reaches
      the hero first, pay or run */
-  async function fightIntruder(room, danger = 0) {
-    const Z = makeIntruder(room.root.querySelector('.sc-stage'));
+  async function fightIntruder(room, danger = 0, opts = {}) {
+    // the brute (chapter 2): big and slow, takes two swings of the bat but only one shot
+    const tough = !!opts.tough && Art.hasZombie?.('brute');
+    const Z = makeIntruder(room.root.querySelector('.sc-stage'), tough ? 'brute' : null);
     const z = Z.z;
     const hero = room.actor;
-    const prompt = html(`<div class="sc-alarm" role="alert"><b>有僵尸闯进来了！</b><span>${room.actor.weapon() === 'pistol' ? '点它，开枪打退' : '点它，抡棒球棒打跑'}</span></div>`);
+    let hp = tough && hero.weapon() !== 'pistol' ? 2 : 1;
+    const standoff = tough ? 1.1 : 0.72;                 // hero heights between the hero and the walker's middle
+    const prompt = html(`<div class="sc-alarm${tough ? ' tough' : ''}" role="alert"><b>${tough ? '闯进来一只大块头！' : '有僵尸闯进来了！'}</b><span>${hero.weapon() === 'pistol' ? '点它，开枪打退' : tough ? '点它，要打两棒' : '点它，抡棒球棒打跑'}</span></div>`);
     room.root.appendChild(prompt);
     let result = null;
     sfx('alert');
@@ -676,12 +680,33 @@
     prompt.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
     const prevNext = Scav.next;
     Scav.next = tap;
-    let last = YW.Clock.t;
-    while (!result) {
-      await YW.wait(0.03);
-      const now = YW.Clock.t, dt = now - last; last = now;
-      z.x += dt * (4.2 + danger * 2.6);               // % of the stage per second
-      if (z.x >= hero.x() - 8) result = 'reached';
+    const approach = async () => {
+      result = null;
+      let last = YW.Clock.t;
+      while (!result) {
+        await YW.wait(0.03);
+        const now = YW.Clock.t, dt = now - last; last = now;
+        z.x += dt * (4.2 + danger * 2.6) * (tough ? 0.75 : 1);   // % of the stage per second
+        if (z.x >= hero.x() - 8) result = 'reached';
+      }
+    };
+    await approach();
+    // first swing at the brute: it staggers back a few steps and keeps coming
+    while (result === 'hit' && hp > 1) {
+      hp--;
+      prompt.querySelector('b').textContent = '看棒！';
+      prompt.querySelector('span').textContent = '';
+      await hero.strike(z.x, () => {
+        const [px, py] = zPoint(), away = z.x < hero.x() ? -1 : 1;
+        sfx('batHit'); jolt(room, 0.55);
+        hitSpark(room, px, py); puff(room, px, py + 40);
+        z.hit = 1.5;
+        const x0 = z.x;
+        YW.animate(0.35, (e) => { z.x = x0 + away * e * 7; }, Ease.outCubic);
+        prompt.querySelector('b').textContent = '它还没倒！';
+        prompt.querySelector('span').textContent = '再点一下';
+      }, standoff);
+      await approach();
     }
     // the blow: hit-stop is inside strike(); here the crack, the jolt and the walker flying off
     const knockOut = async (tip) => {
@@ -710,7 +735,7 @@
         prompt.querySelector('b').textContent = '打跑了！';
         prompt.classList.add('won');
         flying = knockOut(tip);
-      });
+      }, standoff);
       await flying;
     } else {
       prompt.remove();
@@ -722,7 +747,7 @@
       });
       if (pick) {
         let flying;
-        await hero.strike(z.x, (tip) => { UI.toast(hero.weapon() === 'pistol' ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); });
+        await hero.strike(z.x, (tip) => { UI.toast(hero.weapon() === 'pistol' ? '一枪把它打退了' : '一棒把它打出门去', 'zombie', 2.2); flying = knockOut(tip); }, standoff);
         await flying;
         result = 'hit';
       } else result = 'fled';
@@ -802,12 +827,12 @@
   };
 
   /* a walker wanders into the roadside room mid-search (chapter 2 on); resolves 'ok' or 'fled' */
-  Scav.roadIntrude = async function (danger = 0.5) {
+  Scav.roadIntrude = async function (danger = 0.5, opts = {}) {
     const room = roadRoom;
     if (!room || !room.root.isConnected || room.fighting) return 'ok';
     room.fighting = true;
     try {
-      const result = await fightIntruder(room, danger);
+      const result = await fightIntruder(room, danger, opts);
       // back to work on the same spot
       if (result === 'ok' && room.working && room.root.isConnected) {
         await room.actor.approach(room.button);
