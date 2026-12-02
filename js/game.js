@@ -39,6 +39,7 @@
       locs: { garage: { used: 0 }, store: { used: 0 }, gas: { used: 0 }, nursery: { used: 0 } },
       built: Object.fromEntries(D.RECIPES.map((recipe) => [recipe.id, false])),
       warmth: 0, busy: false, seen: {}, here: null, sheet: false, said: {}, hero: Art.heroId(),
+      quickLeft: 2, searches: 0, moreTime: false,   // monetised boosts and scavenging danger (doc §27)
       life: { crop: emptyCrop(), harvest: 0, purified: 0, cooked: 0, night: null, salvaged: {} },
       road: freshRoad(),
     };
@@ -182,6 +183,17 @@
 
   async function checkFeasible() {
     if (minTimeToLeave() <= st.remaining) return;
+    if (!st.moreTime) {
+      st.moreTime = true;
+      const pick = await YW.Monet.offer('moreTime', { title: '再争取 30 分钟', icon: 'pass',
+        desc: '照现在的物资已经赶不上封城了。拦下一辆撤离的车问路，抄一条近道，能多出 <b>30 分钟</b>。', decline: '认了' });
+      if (pick) {
+        const from = st.remaining; st.remaining += 30; UI.countTime(from, st.remaining, 1.2);
+        UI.caption('抄近道，多出半小时。', '这次别浪费了。', 3);
+        persist(); sync();
+        if (minTimeToLeave() <= st.remaining) return;
+      }
+    }
     YW.Cabin.close();
     if (st.sheet) G.closeBuild();
     st.phase = 'fail';
@@ -310,6 +322,8 @@
     sync();
     UI.radio('应急广播', D.BROADCAST[0].text, false);
     const save = YW.Save.load();
+    const gift = YW.Monet.claimDaily();
+    if (gift) later(1.4, () => UI.toast(`每日补给 +${gift} 火种<small>${YW.Monet.passActive ? '含公路月卡 30 火种' : '每天打开都能领'}</small>`, YW.Monet.icon('spark'), 3.2));
     UI.title(save).then((choice) => {
       if (choice === 'continue' && save) resume(save);
       else if (choice === 'm2') G.startM2();
@@ -418,7 +432,8 @@
     UI.show(['timer', 'radio', 'goals', 'dock', 'actions', 'inv', 'vstat', 'chase', 'pauseBtn', 'plant', 'stopx', 'nightBtn', 'campProduction', 'morningDeparture'], false);
   }
 
-  G.restart = function () {
+  G.restart = async function () {
+    await YW.Monet.interstitial('restart');
     resetRunUI();
     if (st.m2Preview) { G.boot(); return; }
     YW.Save.clear();
@@ -457,7 +472,15 @@
     UI.peekGoals(6);
     st.phase = 'prep';
     st.busy = false;
+    applyStarter();
     sync();
+  }
+  function applyStarter() {
+    const pack = YW.Monet.takeStarter();
+    if (!pack) return;
+    for (const k in pack) st.inv[k] += pack[k];
+    UI.setInv(st.inv); UI.setGoals(st);
+    UI.toast(`新手补给箱已装车<small>${UI.lootText(pack)}</small>`, YW.Monet.icon('starter'), 3.6);
   }
 
   /* ---------------- flow: locations ---------------- */
@@ -480,16 +503,25 @@
     UI.locCard(L, st.locs[id].used, st.remaining, needs(), () => [B.x, W.BASE - B.h + 6], {
       leave: () => { UI.closeLocCard(); sync(); },
       search: () => G.search(id),
+      quick: st.quickLeft > 0 ? () => G.search(id, { quick: true }) : null,
+      quickLeft: st.quickLeft,
     });
     UI.clearMarker();
   }
 
-  G.search = async function (id) {
+  G.search = async function (id, opts = {}) {
     const L = L_BY_ID[id], B = Art.BUILDINGS[id];
     const used = st.locs[id].used;
     if (st.busy || used >= 2) return;
     const round = L.rounds[used];
-    if (st.remaining < round.t) return;
+    if (opts.quick) {
+      if (st.quickLeft <= 0) return;
+      st.busy = true;
+      const pick = await YW.Monet.offer('quickSearch', { title: '免时搜刮', icon: 'video', desc: `这一趟<b>${L.name}</b>不花准备时间（省下 ${round.t} 分钟）。每局可用 ${st.quickLeft} 次。` });
+      st.busy = false;
+      if (!pick) return;
+      st.quickLeft--;
+    } else if (st.remaining < round.t) return;
     st.busy = true;
     UI.closeLocCard(); UI.clearMarker();
     sync();
@@ -500,16 +532,21 @@
     sfx('door');
     await tween(h, { alpha: 0, y: W.WALK - 10, scale: 0.92 }, 0.38);
     h.state = 'idle';
-    spendTime(round.t);
+    if (!opts.quick) spendTime(round.t);
+    else UI.toast(`免时搜刮<small>准备时间没有减少</small>`, 'clock', 2);
     UI.clearBubble();
     const entries = Object.entries(round.loot);
+    // the later it gets, the louder the town: the first two searches are always calm
+    const danger = st.searches < 2 ? 0 : clamp(0.3 + (D.RULES.budget - st.remaining) / D.RULES.budget * 0.7, 0, 1);
+    st.searches++;
     // 搜刮现场: open containers one by one; every icon that lands adds its share to the inventory
-    await YW.Scav.run(L, used, round.loot, (k, n) => {
+    const result = await YW.Scav.run(L, used, round.loot, (k, n) => {
       st.inv[k] += n;
       UI.bumpChip(k, st.inv[k]);
       S.bus.fuelGauge = clamp(st.inv.fuel / 34, 0, 1);
       UI.setGoals(st);
-    });
+    }, { danger, bonus: () => bonusLoot() });
+    if (result && result.fled) later(0.6, () => UI.toast(`仓皇逃了出来<small>还有 ${result.left} 处没来得及翻。</small>`, 'zombie', 3, 'warn'));
     st.locs[id].used++;
     S.buildingState[id] = st.locs[id].used;
     S.buildingShake[id] = 1; later(0.3, () => (S.buildingShake[id] = 0));
@@ -530,6 +567,18 @@
     hintAfterSearch();
     checkFeasible();
   };
+
+  /* the corner tin: what the run is short of right now */
+  function bonusLoot() {
+    const want = needs();
+    const keys = Object.keys(want).filter((k) => want[k] > 0 && D.MAT[k]);
+    const pool = keys.length ? keys : ['wood', 'scrap', 'wire', 'cloth'];
+    const k = pool[Math.floor(Math.random() * pool.length)];
+    const out = { [k]: k === 'fuel' ? 4 : 3 };
+    const k2 = pool.find((x) => x !== k);
+    if (k2 && Math.random() < 0.6) out[k2] = 2;
+    return out;
+  }
 
   function hintAfterSearch() {
     if (!st.built.engine && hasMats(R_BY_ID.engine.cost) && !st.said.repair) {
@@ -1041,6 +1090,9 @@
       r.burn = (r.burn || 0) + dt * D.RULES.fuelBurn * Math.min(1.2, b.speed / 255);
       if (r.burn >= 1) { r.burn -= 1; st.inv.fuel = Math.max(0, st.inv.fuel - 1); r.fuelUsed = (r.fuelUsed || 0) + 1; UI.setInv(st.inv); }
     }
+    // a walker leaps onto the bonnet once per road (doc §27 节奏): tap to shake it off
+    if (!holding && !r.ambush && !r.ending && !r.ambushAt && stop && (stop.phase === 'done' || stop.phase === 'passed')) r.ambushAt = t + 4 + Math.random() * 3;
+    if (!holding && !r.ambush && r.ambushAt && t > r.ambushAt) { r.ambush = true; ambush(); }
     // roadside station appears a little after leaving town
     if (!stop && t > 9) spawnSite();
     if (stop && stop.phase === 'approach' && S.site.x - b.x < 780) offerStop();
@@ -1066,6 +1118,34 @@
     // ending
     if (t > 40 && !r.ending) { r.ending = true; ending(); }
     UI.setVstat(st.inv.fuel, st.warmth);
+  }
+
+  /* ================= road ambush (QTE) ================= */
+  async function ambush() {
+    const b = S.bus, r = st.road;
+    const kinds = Art.zombieKinds();
+    b.clinger = { kind: kinds[Math.floor(Math.random() * kinds.length)], t0: S.t, hit: 0, off: 0, phase: Math.random() * 6 };
+    S.addTrauma(0.3); b.shake = 1;
+    sfx('thunk', 0.6); sfx('alert');
+    const ok = await UI.qte({ title: '甩掉车头的僵尸！', hint: '连点画面 / 连按空格', taps: 7, secs: 3.6,
+      onTap: (n) => { b.clinger.hit = 1; b.shake = 0.7; S.addTrauma(0.08); sfx('thunk', 0.8 + n * 0.07); } });
+    let shaken = ok;
+    if (!ok) {
+      YW.Clock.paused = true;
+      const pick = await YW.Monet.offer('shakeOff', { title: '它在砸挡风玻璃！', icon: 'video', timer: 5,
+        desc: '再不甩掉，玻璃一碎，<b>燃油 -3</b>、<b>家的温度 -5</b>。猛打方向盘撞向护栏，能把它甩下去。', decline: '硬扛' });
+      YW.Clock.paused = false;
+      shaken = !!pick;
+      if (!pick) {
+        st.inv.fuel = Math.max(0, st.inv.fuel - 3); st.warmth = Math.max(0, st.warmth - 5);
+        UI.setInv(st.inv); S.addTrauma(0.5); sfx('fail');
+        UI.toast('挡风玻璃裂了<small>燃油 -3，家的温度 -5</small>', 'zombie', 3, 'warn');
+      }
+    }
+    if (shaken) { UI.toast('甩下去了！', 'zombie', 1.8); sfx('pop', 0.6); }
+    await tween(b.clinger, { off: 1 }, 0.7, Ease.inCubic);
+    b.clinger = null;
+    r.ambushDone = true;
   }
 
   /* ================= roadside searches ================= */
@@ -1167,8 +1247,33 @@
     S.horde.goalShow = 1;
     UI.show(['plant', 'inv'], false);
     renderStop();
+    showHold();
     UI.caption('停稳了。', `尸群还在后面，大约 ${site.safeSeconds} 秒后追到车边。`, 3.2);
   }
+
+  /* 拖住尸群: once per stop, +10 seconds for an ad or 火种 */
+  function showHold() {
+    const stop = st.road.stop;
+    if (stop.held) return;
+    UI.el.holdBtn.innerHTML = `${YW.Monet.icon('video')}<span>拖住尸群<small>+10 秒</small></span>`;
+    UI.show('holdBtn', true);
+    UI.el.holdBtn.onclick = G.holdHorde;
+  }
+  function hideHold() { UI.show('holdBtn', false); }
+  G.holdHorde = async function () {
+    const stop = st.road && st.road.stop;
+    if (!stop || stop.phase !== 'parked' || stop.held || stop.leaving) return;
+    YW.Clock.paused = true;
+    const pick = await YW.Monet.offer('holdHorde', { title: '拖住尸群', icon: 'video', desc: '把车上的旧闹钟拧响扔到路对面，尸群会被引开 <b>10 秒</b>。每次停车一次。' });
+    YW.Clock.paused = false;
+    if (!pick || stop.phase !== 'parked') return;
+    stop.held = true;
+    hideHold();
+    S.horde.x -= roadSite().hordeSpeed * 10;
+    stop.warned = stop.warnedWarn = false;
+    sfx('alert', 1.6);
+    UI.toast('闹钟在路对面响起<small>尸群转向了声音，多出 10 秒。</small>', 'clock', 2.6);
+  };
 
   function heroOut() { return hero().space === 'world'; }
   function walkBackSecs() {
@@ -1308,6 +1413,7 @@
     if (!stop || stop.phase !== 'parked' || stop.leaving) return;
     YW.Cabin.close();
     stop.leaving = true;
+    hideHold();
     renderStop();
     await settleHero();
     if (stop.caught) return;
@@ -1359,10 +1465,27 @@
     YW.Cabin.close();
     stop.caught = true;
     stop.phase = 'leaving';
+    hideHold();
     renderStop();
     S.addTrauma(0.35);
     const outside = heroOut() || stop.active;
     if (stop.active) { stop.abort = true; while (stop.active) await wait(0.05); }
+    let rescued = false;
+    if (outside && Object.keys(stop.bag).length) {
+      YW.Clock.paused = true;
+      const pick = await YW.Monet.offer('rescueBag', { title: '背包要掉了！', icon: 'video', timer: 6,
+        desc: `尸群扑上来了。死死抓住背包冲回车上，就能保住 <b>${UI.lootText(stop.bag)}</b>。`, decline: '扔下背包' });
+      YW.Clock.paused = false;
+      rescued = !!pick;
+    }
+    if (rescued) {
+      UI.caption('抱紧背包，冲！', '', 2);
+      hideHold();
+      await boardAndBank();
+      hero().pack = false;
+      driveOff(true);
+      return;
+    }
     if (outside && Object.keys(stop.bag).length) {
       stop.lost = stop.bag; stop.bag = {};
       hero().bag = 0;
@@ -1775,8 +1898,7 @@
     st.warmth = clamp(st.warmth + change, 0, 100);
     st.life.night = { ration, drink, change: st.warmth - before };
     UI.setInv(st.inv);
-    if (st.day === 1) advanceToMorning();
-    else showEnd();
+    YW.Monet.interstitial('night').then(() => { if (st.day === 1) advanceToMorning(); else showEnd(); });
   };
 
   function nightSummary(when = '今晚') {
@@ -1934,7 +2056,8 @@
     if (document.querySelector('#modals .veil')) return;
     if (st.phase === 'prep') { UI.closeLocCard(); if (st.sheet) G.closeBuild(); }
     YW.Clock.paused = true;
-    const choice = await UI.menu(st.phase === 'road');
+    let choice = await UI.menu(st.phase === 'road');
+    while (choice === 'shop') { await YW.Monet.openShop(); choice = await UI.menu(st.phase === 'road'); }
     YW.Clock.paused = false;
     if (choice === 'restart') G.restart();
     else if (st.phase === 'prep') sync();

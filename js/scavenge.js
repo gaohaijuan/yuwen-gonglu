@@ -211,6 +211,40 @@
     };
   }
 
+  /* a walker that shuffles in through the doorway when the search gets too loud */
+  function makeIntruder(stage) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 560; canvas.height = 650;
+    canvas.className = 'sc-intruder';
+    stage.appendChild(canvas);
+    const g = canvas.getContext('2d');
+    const fitted = stage.classList.contains('sc-art-stage');
+    const scaleOf = () => (fitted ? stage.clientHeight : Math.max(stage.clientHeight, stage.clientWidth * 810 / 1439)) / 175;
+    const kinds = Art.zombieKinds ? Art.zombieKinds() : [];
+    const z = { x: 3, y: 74, kind: kinds[Math.floor(Math.random() * kinds.length)], scale: 1, speed: 5.5, phase: Math.random() * 6, shade: 0, eye: 1, lean: 0.05, reach: -0.1, tilt: 0, hit: 0, alpha: 1, dir: 1 };
+    const density = 5, heel = 8, W = canvas.width / density, H = canvas.height / density;
+    let frame;
+    const paint = () => {
+      const sc = scaleOf();
+      canvas.style.left = z.x + '%';
+      canvas.style.setProperty('--sc-floor', z.y + '%');
+      canvas.style.width = W * sc + 'px'; canvas.style.height = H * sc + 'px';
+      canvas.style.setProperty('--sc-heel', heel * sc + 'px');
+      canvas.style.opacity = z.alpha;
+      g.setTransform(density, 0, 0, density, canvas.width / 2, canvas.height - heel * density);
+      g.clearRect(-W / 2, heel - H, W, H);
+      g.save();
+      if (z.hit > 0) { g.translate(-z.hit * 6, 0); g.rotate(-z.hit * 0.25); }
+      if (z.dir < 0) g.scale(-1, 1);
+      Art.drawZombie(g, z, YW.Clock.t, 0.6);
+      g.restore();
+      z.hit = Math.max(0, z.hit - 0.08);
+      frame = requestAnimationFrame(paint);
+    };
+    paint();
+    return { z, canvas, remove() { cancelAnimationFrame(frame); canvas.remove(); } };
+  }
+
   function mountRoom(bg, title, status, mode, spots, footer, fitted = false) {
     const root = html(`
       <div class="scav sc-${mode}${fitted ? ' sc-built-in' : ''}" aria-label="${title}">
@@ -220,7 +254,7 @@
           ${spots}
           <canvas width="560" height="650" aria-hidden="true"></canvas>
         </div>
-        <div class="sc-hd"><h2>${title}</h2><span class="sc-status" role="status">${status}</span></div>
+        <div class="sc-hd"><h2>${title}</h2><span class="sc-status" role="status">${status}</span>${mode === 'prep' ? '<div class="sc-noise" title="动静越大，越容易引来僵尸"><span>动静</span><i><b></b></i></div>' : ''}</div>
         ${footer}
       </div>`);
     const effects = html('<div class="sc-effects" aria-hidden="true"></div>');
@@ -365,7 +399,7 @@
     }));
   }
 
-  Scav.run = function (location, round, loot, onGain) {
+  Scav.run = function (location, round, loot, onGain, opts = {}) {
     return new Promise((resolve) => {
       const chosen = D.SCAV[location.id].rounds[round];
       const places = layouts[location.id][round];
@@ -386,6 +420,18 @@
       let remaining = buttons.length, searching = false;
       Scav.open = true;
       combo = 0;
+      // 动静: every search makes noise; past a point a walker may wander in (none on the first visits)
+      const danger = opts.danger || 0;
+      let noise = 0, intruded = false;
+      const noiseBar = room.root.querySelector('.sc-noise');
+      const setNoise = (v) => {
+        noise = clamp(v, 0, 100);
+        if (!noiseBar) return;
+        noiseBar.querySelector('b').style.width = noise + '%';
+        noiseBar.classList.toggle('hot', noise >= 60);
+      };
+      setNoise(0);
+      if (noiseBar && danger <= 0) noiseBar.classList.add('calm');
 
       async function search(i) {
         if (i < 0 || searching || containers[i].searched) return;
@@ -413,6 +459,22 @@
         button.classList.add('done');
         c.searched = true;
         remaining--;
+        if (danger > 0) setNoise(noise + 30 + danger * 36 + Math.random() * 12);
+        if (remaining > 0 && danger > 0 && !intruded && noise >= 50 && Math.random() < (noise - 38) / 40) {
+          intruded = true;
+          const outcome = await intrusion();
+          if (outcome === 'fled') {
+            room.status.textContent = '逃出去了';
+            await room.actor.walk(7, 74);
+            room.root.classList.add('out');
+            await YW.wait(0.27);
+            room.close();
+            Scav.open = false; Scav.next = null;
+            resolve({ fled: true, left: remaining });
+            return;
+          }
+          setNoise(25);
+        }
         if (remaining > 0) {
           room.status.textContent = `还有 ${remaining} 处可搜刮`;
           searching = false;
@@ -425,13 +487,93 @@
         banner.textContent = '搜刮完成';
         banner.classList.add('show');
         sfx('harvest');
+        if (opts.bonus) await bonusStash();
         await room.actor.walk(7, 74);
         room.root.classList.add('out');
         await YW.wait(0.27);
         room.close();
         Scav.open = false;
         Scav.next = null;
-        resolve();
+        resolve({ fled: false });
+      }
+
+      /* the walker: tap it (or Space) to shove it back out; if it reaches you, pay or run */
+      async function intrusion() {
+        const Z = makeIntruder(room.root.querySelector('.sc-stage'));
+        const z = Z.z;
+        const hero = room.actor;
+        const prompt = html(`<div class="sc-alarm" role="alert"><b>有东西闯进来了！</b><span>连点它推出去</span><i class="sc-taps"></i></div>`);
+        room.root.appendChild(prompt);
+        const tapsEl = prompt.querySelector('.sc-taps');
+        const need = 6 + Math.round(danger * 3);
+        let taps = 0, result = null;
+        tapsEl.innerHTML = '<em></em>'.repeat(need);
+        sfx('alert');
+        UI.el.ui.classList.add('sc-danger');
+        const tap = () => {
+          if (result) return;
+          taps++;
+          z.hit = 1; z.x = Math.max(3, z.x - 2.2);
+          tapsEl.children[taps - 1] && tapsEl.children[taps - 1].classList.add('on');
+          sfx('thunk', 0.9 + taps * 0.06);
+          YW.Scene.addTrauma && YW.Scene.addTrauma(0.05);
+          if (taps >= need) result = 'pushed';
+        };
+        Z.canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
+        prompt.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
+        const prevNext = Scav.next;
+        Scav.next = tap;
+        const heroX = () => parseFloat(room.root.querySelector('.sc-stage canvas').style.left) || 50;
+        let last = YW.Clock.t;
+        while (!result) {
+          await YW.wait(0.03);
+          const now = YW.Clock.t, dt = now - last; last = now;
+          z.x += dt * (4.2 + danger * 2.6);               // % of the stage per second
+          if (z.x >= heroX() - 8) result = 'reached';
+        }
+        if (result === 'pushed') {
+          prompt.querySelector('b').textContent = '推出去了！';
+          sfx('pop', 0.7);
+          z.dir = -1;
+          await YW.animate(0.6, (e) => { z.x = z.x - e * 1.2; z.alpha = 1 - e; });
+        } else {
+          prompt.remove();
+          hero.pose('idle');
+          const pick = await YW.Monet.offer('escapeRoom', {
+            title: '被缠住了！', icon: 'video', timer: 6,
+            desc: '它堵在你和剩下的柜子之间。甩开它就能接着搜；不然只能扔下没翻完的地方跑出去。',
+            decline: '扔下，跑',
+          });
+          if (pick) {
+            sfx('thunk', 0.6); z.hit = 1; z.dir = -1;
+            UI.toast('一把推开，它跌出门去', 'zombie', 2.2);
+            await YW.animate(0.5, (e) => { z.x = z.x - e * 10; z.alpha = 1 - e; });
+            result = 'pushed';
+          } else result = 'fled';
+        }
+        prompt.remove();
+        Z.remove();
+        UI.el.ui.classList.remove('sc-danger');
+        Scav.next = prevNext;
+        return result === 'pushed' ? 'ok' : 'fled';
+      }
+
+      /* a locked tin in the corner: optional extra loot for an ad or 火种 */
+      async function bonusStash() {
+        const loot = opts.bonus();
+        if (!loot) return;
+        const btn = html(`<button class="sc-bonus" type="button">${YW.Monet.icon('video')}<span><b>撬开角落的铁盒</b><small>${UI.lootText(loot)}</small></span><i></i></button>`);
+        room.root.appendChild(btn);
+        const clicked = await new Promise((res) => {
+          const t = setTimeout(() => res(false), 4200);
+          btn.onclick = () => { clearTimeout(t); res(true); };
+        });
+        btn.remove();
+        if (!clicked) return;
+        const pick = await YW.Monet.offer('doubleLoot', { title: '撬开铁盒', icon: 'starter', desc: `里面是 <b>${UI.lootText(loot)}</b>。` });
+        if (!pick) return;
+        sfx('open');
+        await collect(room, room.root.querySelector('.sc-cont.done') || buttons[0], splitLoot(loot), UI.lootChip, onGain);
       }
 
       buttons.forEach((button, i) => button.addEventListener('click', () => search(i)));

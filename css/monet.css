@@ -1,0 +1,126 @@
+/* 余温公路 — monetisation & tension UI: wallet, offers, ads, shop, QTE, scavenging danger */
+.mi { width: 26px; height: 26px; object-fit: contain; flex: none; vertical-align: middle; filter: drop-shadow(0 1px 1px rgba(40, 24, 10, 0.25)); }
+
+/* ---------- 火种 wallet ---------- */
+.wallet-btn { position: absolute; top: 14px; right: 72px; z-index: 1; height: 46px; padding: 0 12px 0 8px; border-radius: 23px; display: flex; align-items: center; gap: 6px; font-family: var(--font-num); font-weight: 900; font-size: 18px; color: var(--ink); }
+.wallet-btn .mi { width: 30px; height: 30px; }
+.wallet-btn .plus { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--orange); color: #fff; font-size: 15px; line-height: 1; box-shadow: 0 2px 0 var(--orange-edge); }
+.wallet-btn:hover { filter: brightness(1.04); }
+#ui:has(#modals .veil) .wallet-btn { opacity: 0; pointer-events: none; }
+
+/* ---------- 拖住尸群 ---------- */
+.hold-btn { position: absolute; top: 72px; left: 50%; z-index: 2; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px 0 10px; border-radius: 21px; font-weight: 900; font-size: 15px; color: var(--ink); border-color: #b5651f; animation: hold-in 0.4s var(--ease-pop) both, hold-glow 1.6s ease-in-out 0.4s infinite; }
+.hold-btn small { margin-left: 6px; font-family: var(--font-num); color: var(--orange-2); }
+.hold-btn.gone { display: none; }
+@keyframes hold-in { from { opacity: 0; transform: translate(-50%, -10px) scale(0.85); } }
+@keyframes hold-glow { 50% { box-shadow: 0 0 0 4px rgba(234, 124, 47, 0.28), 0 4px 10px rgba(0, 0, 0, 0.25); } }
+
+/* ---------- offer: 看广告 / 花火种 / 算了 ---------- */
+.modal.offer { width: min(460px, 92%); }
+.offer-hd { display: flex; align-items: center; gap: 10px; position: relative; overflow: hidden; }
+.offer-ic .mi { width: 40px; height: 40px; }
+.offer-timer { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--orange); transform-origin: left; animation: offer-fuse linear forwards; }
+@keyframes offer-fuse { to { transform: scaleX(0); } }
+.offer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 8px; }
+.offer-row .btn { height: 62px; flex-direction: column; gap: 0; letter-spacing: 0.06em; position: relative; }
+.offer-row .btn .mi { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; }
+.offer-row .btn small { font-size: 11px; font-weight: 700; letter-spacing: 0; opacity: 0.85; }
+.offer-row .btn:disabled { opacity: 0.5; }
+.offer-ft { display: flex; justify-content: space-between; gap: 8px; }
+
+/* ---------- mock ad ---------- */
+.modal.admodal { width: min(420px, 92%); background: #1d2228; color: #f2ead8; border-color: #000; }
+.ad-mock { padding: 18px 20px 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.ad-tag { align-self: flex-start; font-size: 11px; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); letter-spacing: 0.06em; }
+.ad-art .mi { width: 120px; height: 120px; animation: ad-bob 1.2s ease-in-out infinite; }
+@keyframes ad-bob { 50% { transform: translateY(-6px) rotate(-2deg); } }
+.ad-copy b { color: var(--glow); }
+.ad-bar { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.ad-bar i { display: block; height: 100%; background: var(--orange); transform-origin: left; animation: ad-fill linear forwards; }
+@keyframes ad-fill { from { transform: scaleX(0); } }
+.ad-row { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+.ad-count { font-family: var(--font-num); font-weight: 900; font-size: 20px; }
+.modal.buymodal .buy-mock { display: flex; gap: 14px; align-items: center; }
+.modal.buymodal .buy-mock .mi { width: 72px; height: 72px; }
+.modal.buymodal .buy-mock b { font-family: var(--font-num); font-size: 26px; color: var(--orange-2); }
+.modal.buymodal .buy-mock small { color: var(--ink-2); font-size: 12px; }
+
+/* ---------- shop ---------- */
+.modal.shop { width: min(760px, 94%); }
+.modal.shop .mb { max-height: 440px; overflow-y: auto; padding-top: 12px; padding-bottom: 12px; }
+.shop-hd { display: flex; align-items: center; gap: 12px; }
+.shop-hd h2 { flex: 1; }
+.wallet { display: flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border-radius: 18px; background: rgba(0, 0, 0, 0.18); font-family: var(--font-num); font-size: 18px; color: #fff4dc; }
+.shop-x { width: 38px; padding: 0; }
+.shop-free { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 14px; background: linear-gradient(180deg, #fff6e2, #f3e2bf); box-shadow: inset 0 0 0 1.5px rgba(208, 98, 31, 0.35); margin-bottom: 12px; }
+.shop-free > div { flex: 1; display: flex; flex-direction: column; }
+.shop-free small { color: var(--ink-2); font-size: 12px; }
+.shop-ic .mi { width: 42px; height: 42px; }
+.shop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+.shop-card { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 16px; background: linear-gradient(180deg, #fbf3e2, #efe2c6); box-shadow: 0 2px 0 #c9b48c, 0 6px 14px rgba(0, 0, 0, 0.12), inset 0 0 0 1.5px rgba(120, 90, 50, 0.2); transition: transform 0.2s var(--ease-pop); cursor: pointer; font: inherit; color: var(--ink); border: 0; }
+.shop-card:hover:not(:disabled) { transform: translateY(-3px); }
+.shop-card .shop-ic { grid-row: span 3; }
+.shop-card .shop-ic .mi { width: 56px; height: 56px; }
+.shop-card b { font-size: 15px; }
+.shop-card small { font-size: 11.5px; line-height: 1.4; color: var(--ink-2); }
+.shop-card em { font-style: normal; font-size: 11px; color: var(--green-2); font-weight: 700; }
+.shop-price { justify-self: start; margin-top: 4px; min-width: 70px; text-align: center; padding: 5px 12px; border-radius: 10px; font-family: var(--font-num); font-weight: 900; color: #fff; background: linear-gradient(180deg, #f39a52, var(--orange) 55%, var(--orange-2)); box-shadow: 0 2px 0 var(--orange-edge); }
+.shop-card.owned { opacity: 0.6; cursor: default; }
+.shop-card.owned .shop-price { background: var(--green); box-shadow: 0 2px 0 var(--green-2); }
+.shop-tag { position: absolute; top: -6px; right: -4px; padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 900; color: #fff; background: var(--red); transform: rotate(4deg); box-shadow: 0 2px 0 #9c3326; }
+.modal.shop .shop-note { margin: 10px 2px 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+.menu-list .shop-entry small { margin-left: 6px; font-family: var(--font-num); color: var(--orange-2); letter-spacing: 0; }
+.title-shop { position: absolute; right: 7%; bottom: 6%; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 16px; background: rgba(250, 240, 220, 0.94); color: var(--ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); text-align: left; animation: title-in 1.2s 1s var(--ease-out) both; }
+.title-shop .mi { width: 50px; height: 50px; }
+.title-shop span { display: flex; flex-direction: column; }
+.title-shop small { font-size: 12px; color: var(--ink-2); }
+
+/* ---------- location card: 免时搜刮 ---------- */
+.quick-search { margin-top: 8px; width: 100%; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 6px 10px; border-radius: 12px; text-align: left; background: linear-gradient(180deg, #fff3da, #f4dfb4); box-shadow: inset 0 0 0 1.5px rgba(208, 98, 31, 0.4); color: var(--ink); }
+.quick-search .mi { grid-row: span 2; width: 30px; height: 30px; }
+.quick-search span { font-weight: 900; font-size: 14px; }
+.quick-search small { font-size: 11.5px; color: var(--ink-2); }
+
+/* ---------- QTE ---------- */
+.qte { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; gap: 18px; pointer-events: auto; cursor: pointer; background: radial-gradient(ellipse at 60% 50%, rgba(120, 20, 10, 0.05), rgba(60, 8, 4, 0.45)); animation: qte-in 0.25s ease-out both; }
+@keyframes qte-in { from { opacity: 0; } }
+.qte-ring { position: relative; width: 120px; height: 120px; }
+.qte-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.qte-ring circle { fill: rgba(30, 20, 16, 0.6); stroke-width: 9; }
+.qte-ring .bg { stroke: rgba(255, 255, 255, 0.18); }
+.qte-ring .fg { fill: none; stroke: var(--orange); stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 0; animation: qte-drain linear forwards; }
+@keyframes qte-drain { to { stroke-dashoffset: 327; stroke: var(--red); } }
+.qte-n { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-num); font-weight: 900; font-size: 46px; color: #fff4dc; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.4); }
+.qte-t { display: flex; flex-direction: column; color: #fff4dc; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+.qte-t b { font-family: var(--font-display); font-size: 30px; font-weight: 900; letter-spacing: 0.08em; }
+.qte-t span { font-size: 15px; opacity: 0.9; }
+.qte.win { animation: qte-out 0.4s ease-in forwards; }
+.qte.lose { animation: qte-out 0.4s ease-in forwards; filter: grayscale(0.6); }
+@keyframes qte-out { to { opacity: 0; transform: scale(1.1); } }
+
+/* ---------- scavenging danger ---------- */
+.sc-noise { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: #f3dfbd; }
+.sc-noise i { position: relative; width: 120px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.sc-noise b { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: linear-gradient(90deg, #8fbf6a, #e9b53f 55%, #d8513f); transition: width 0.6s var(--ease-out); }
+.sc-noise.hot span { color: #ffb08a; animation: pulse-red 0.9s ease-in-out infinite; }
+.sc-noise.calm::after { content: '刚开始，周围还算安静'; margin-left: 4px; opacity: 0.75; }
+.sc-intruder { cursor: pointer; pointer-events: auto !important; z-index: 3 !important; }
+.sc-alarm { position: absolute; left: 50%; top: 20%; z-index: 4; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 22px 12px; border-radius: 16px; background: rgba(60, 14, 8, 0.82); color: #fff1dc; box-shadow: 0 0 0 2px rgba(216, 81, 63, 0.7), 0 10px 26px rgba(0, 0, 0, 0.5); animation: sc-banner 0.3s var(--ease-pop) both; cursor: pointer; }
+.sc-alarm b { font-family: var(--font-display); font-size: 24px; letter-spacing: 0.08em; }
+.sc-alarm span { font-size: 13px; opacity: 0.9; }
+.sc-taps { display: flex; gap: 5px; margin-top: 4px; }
+.sc-taps em { width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); transition: background 0.15s, transform 0.15s; }
+.sc-taps em.on { background: var(--orange); transform: scale(1.2); }
+#ui.sc-danger .sc-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; box-shadow: inset 0 0 90px rgba(170, 20, 10, 0.55); animation: pulse-vignette 0.9s ease-in-out infinite; }
+@keyframes pulse-vignette { 50% { opacity: 0.55; } }
+.sc-bonus { position: absolute; left: 50%; top: 52%; z-index: 4; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 16px; background: linear-gradient(180deg, #fff6e2, #f3e2bf); box-shadow: 0 0 0 2px rgba(208, 98, 31, 0.5), 0 8px 20px rgba(0, 0, 0, 0.4); color: var(--ink); text-align: left; overflow: hidden; animation: sc-banner 0.32s var(--ease-pop) both; }
+.sc-bonus span { display: flex; flex-direction: column; }
+.sc-bonus small { font-size: 12px; color: var(--ink-2); }
+.sc-bonus i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--orange); transform-origin: left; animation: offer-fuse 4.2s linear forwards; }
+
+@media (max-width: 700px) {
+  .shop-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* make room for the wallet between the broadcast ticker and the pause button */
+.radio { right: 194px; width: 352px; }

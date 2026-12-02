@@ -71,6 +71,15 @@
     el.goBtn.addEventListener('click', () => G.depart());
     el.sheetClose.addEventListener('click', () => G.closeBuild());
     el.pauseBtn.addEventListener('click', () => G.pause());
+    // 火种 wallet: always visible, opens the shop (the game pauses while it is open)
+    const wallet = () => { el.walletN.textContent = YW.Monet.sparks; };
+    wallet(); YW.Monet.onChange(wallet);
+    el.walletBtn.addEventListener('click', async () => {
+      if (document.querySelector('#modals .shop')) return;
+      const C = YW.Clock, was = C.paused; C.paused = true;
+      await YW.Monet.openShop();
+      C.paused = was;
+    });
     el.plantBtn.addEventListener('click', () => G.plantAction());
     // every UI click unlocks audio (mobile browsers need a gesture) and plays a soft tick
     document.getElementById('ui').addEventListener('click', (e) => {

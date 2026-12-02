@@ -628,7 +628,22 @@
     Art.drawBusBody(g, b, S.t, env);
     Art.drawBusRoof(g, b, S.t, env);
     if (S.hero.space === 'roof' && S.hero.alpha > 0) drawHeroAt(g, S.hero.x, BUS.roof - 14 + S.hero.y);
+    if (b.clinger) drawClinger(g, b.clinger);
     g.restore();
+  }
+
+  /* road ambush: a walker sprawled over the bonnet, clawing at the windscreen; flung off when off → 1 */
+  function drawClinger(g, c) {
+    const t = S.t - c.t0, off = c.off || 0;
+    g.save();
+    // standing on the front bumper, chest against the windscreen, clawing; hits knock it back
+    const hit = c.hit || 0;
+    g.translate(BUS.front + 16 + off * 150 + hit * 10, 30 + off * off * 60);
+    g.rotate(0.32 + Math.sin(t * 11) * 0.05 + off * 1.6 + hit * 0.25);
+    g.scale(-1.18, 1.18);
+    Art.drawZombie(g, { kind: c.kind, scale: 1, speed: 14, phase: c.phase, shade: 0, eye: 1, lean: 0.15, reach: -0.25, tilt: 0.1 }, S.t, 0.8);
+    g.restore();
+    c.hit = Math.max(0, (c.hit || 0) - 0.06);
   }
 
   function drawRain(g, env) {

@@ -105,6 +105,8 @@
     return muted;
   };
   A.toggle = function () { return A.setMuted(!muted); };
+  /* full-screen ads: drop the game's sound without touching the saved mute setting */
+  A.duck = function (on) { if (ctx && master) set(master.gain, on || muted ? 0 : 0.9, 0.1); };
   A.setMusic = function (on) {
     musicOn = !!on;
     YW.Save && YW.Save.pref('music', musicOn);

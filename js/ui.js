@@ -89,6 +89,8 @@
       </section>
       <button class="cabin-toggle paper fx gone" id="cabinToggle" aria-label="查看车厢生活" title="进入车厢（V）">${I.house}<span>进车厢</span></button>
       <button class="pause-btn paper fx gone" id="pauseBtn" aria-label="暂停">${I.pause}</button>
+      <button class="wallet-btn paper fx" id="walletBtn" aria-label="补给站">${(I.m_spark || "").replace("<svg", "<svg class=\"mi\"")}<b id="walletN">0</b><span class="plus">+</span></button>
+      <button class="hold-btn paper fx gone" id="holdBtn" type="button"></button>
       <div class="toasts" id="toasts"></div>
       <div id="anchors"></div>
       <div class="caption hide" id="caption"></div>
@@ -127,7 +129,7 @@
       <div class="rotate" id="rotate"><div>${I.rotate}<p>横过手机，体验会更好。</p><button class="btn ghost" id="rotateGo">继续竖屏</button></div></div>
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
-      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'cabinToggle', 'pauseBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
+      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
       'plant', 'plantIco', 'plantName', 'plantPct', 'plantBar', 'plantBtn', 'plantSub', 'sheet', 'sheetSub', 'cabinSheetLink', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
@@ -462,11 +464,14 @@
             <button class="btn ghost" data-a="leave">离开</button>
             ${done ? '' : `<button class="btn primary" data-a="search" ${short ? 'disabled' : ''}>搜刮 · <span class="num">${round.t}</span> 分钟</button>`}
           </div>
+          ${!done && handlers.quick ? `<button class="quick-search" data-a="quick">${YW.Monet.icon('video')}<span>免时搜刮</span><small>不花时间 · 本局剩 ${handlers.quickLeft} 次</small></button>` : ''}
         </div>
       </div>`);
     node.querySelector('[data-a="leave"]').onclick = handlers.leave;
     const sb = node.querySelector('[data-a="search"]');
     if (sb) sb.onclick = handlers.search;
+    const qb = node.querySelector('[data-a="quick"]');
+    if (qb) qb.onclick = handlers.quick;
     UI._loc = anchor(node, getPos, { clamp: true });
     UI._loc.id = L.id;
     setTimeout(() => sb && !sb.disabled && sb.focus({ preventScroll: true }), 60);
@@ -700,6 +705,7 @@
           <button class="btn primary" data-a="go">继续</button>
           <button class="btn ghost" data-a="sound">${label()}</button>
           <button class="btn ghost" data-a="music">${mlabel()}</button>
+          <button class="btn ghost shop-entry" data-a="shop">${YW.Monet.icon('spark')}补给站<small>${YW.Monet.sparks} 火种</small></button>
           <button class="btn ghost" data-a="restart">重新开始</button>
         </div></div>`, 'menu');
       const close = (c) => { if (UI._menu !== api) return; UI._menu = null; UI.closeModal(v); resolve(c); };
@@ -710,12 +716,55 @@
       snd.onclick = () => { YW.Audio.unlock(); YW.Audio.toggle(); snd.innerHTML = label(); };
       const mus = v.querySelector('[data-a="music"]');
       mus.onclick = () => { YW.Audio.unlock(); YW.Audio.toggleMusic(); mus.innerHTML = mlabel(); };
+      v.querySelector('[data-a="shop"]').onclick = () => close('shop');
       const rs = v.querySelector('[data-a="restart"]');
       rs.onclick = () => {
         if (rs.dataset.armed) close('restart');
         else { rs.dataset.armed = '1'; rs.textContent = '再点一次，放弃当前进度'; rs.classList.add('warn'); }
       };
       setTimeout(() => v.querySelector('[data-a="go"]').focus({ preventScroll: true }), 80);
+    });
+  };
+
+  /* quick-time event: tap / Space N times before the ring runs out (road ambush) */
+  UI.qte = function ({ title, hint, taps, secs, onTap }) {
+    return new Promise((resolve) => {
+      const v = h(`<div class="qte" role="alert">
+          <div class="qte-ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" cx="60" cy="60" r="52" style="animation-duration:${secs}s"/></svg><b class="qte-n">${taps}</b></div>
+          <div class="qte-t"><b>${title}</b><span>${hint}</span></div>
+        </div>`);
+      el.ui.insertBefore(v, el.flyLayer);
+      let n = 0, done = false;
+      const count = v.querySelector('.qte-n');
+      const end = (ok) => {
+        if (done) return; done = true;
+        window.removeEventListener('keydown', key, true);
+        v.classList.add(ok ? 'win' : 'lose');
+        setTimeout(() => v.remove(), 420);
+        resolve(ok);
+      };
+      const tap = () => {
+        if (done || YW.Clock.paused) return;
+        n++;
+        count.textContent = Math.max(0, taps - n);
+        v.querySelector('.qte-ring').animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 140, easing: 'ease-out' });
+        onTap && onTap(n);
+        if (n >= taps) end(true);
+      };
+      const key = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) tap(); } };
+      window.addEventListener('keydown', key, true);
+      v.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
+      // the ring pauses with the game clock (menus, ads)
+      let left = secs, last = performance.now();
+      const loop = () => {
+        if (done) return;
+        const now = performance.now();
+        if (!YW.Clock.paused) left -= (now - last) / 1000;
+        v.querySelector('.fg').style.animationPlayState = YW.Clock.paused ? 'paused' : 'running';
+        last = now;
+        if (left <= 0) end(false); else requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
     });
   };
 
@@ -794,6 +843,7 @@
               <div class="meta" id="m2StartNote">从第一晚营地起步 · 可玩到第二晚</div>
             </div>
           </div>
+          <button class="title-shop" id="shopBtn">${YW.Monet.icon('starter')}<span><b>补给站</b><small>新手补给箱 · 去广告 · 月卡</small></span></button>
           <div class="keys">键盘：1–4 前往地点 · B 打开建造 · Enter 确认 · Esc 菜单 · M 静音</div>
         </div>`);
       el.modals.appendChild(v);
@@ -807,6 +857,7 @@
       setTimeout(() => b.focus({ preventScroll: true }), 300);
       v.querySelector('#startBtn').addEventListener('click', () => go('new'));
       v.querySelector('#m2Btn').addEventListener('click', () => go('m2'));
+      v.querySelector('#shopBtn').addEventListener('click', () => YW.Monet.openShop());
       const c = v.querySelector('#contBtn');
       if (c) c.addEventListener('click', () => go('continue'));
     });
