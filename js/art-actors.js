@@ -172,7 +172,7 @@
   }
 
   /* two-bone IK onto the jointed limb (cabin life, scavenging reach, bed rest) */
-  function bendLimb(g, n, x, y, target, amount, knee = false) {
+  function bendLimb(g, n, x, y, target, amount, knee = false, foot = 0) {
     const S = segments(cur, n), m = rigMeta[n], u = RIG.upp;
     const upper = (S.split - m.pivot[1]) * u, lower = (S.grip - S.split) * u;
     const boot = knee ? (m.h - S.ankle) * u * 0.8 : 0;
@@ -186,7 +186,7 @@
     const ex = x + Math.cos(ang) * upper, ey = y + Math.sin(ang) * upper;
     const hx = x + Math.cos(dir) * dist, hy = y + Math.sin(dir) * dist;
     const a = ang - Math.PI / 2, a2 = Math.atan2(hy - ey, hx - ex) - Math.PI / 2;
-    const out = limbFK(g, n, x, y, a, a2 - a, 0);
+    const out = limbFK(g, n, x, y, a, a2 - a, foot);
     return [out[0], out[1] + boot];
   }
 
@@ -373,9 +373,11 @@
     let by, lean, crouch = 0;
     if (ik) {
       crouch = life?.id === 'defend' ? 4 * life.amount
-        : reach ? clamp(reach.y - RIG.shoulderY - 11, 0, -RIG.hipY * 0.56) * reach.amount : 0;
+        : reach ? clamp(reach.y - RIG.shoulderY - 11, 0, -RIG.hipY * 0.62) * reach.amount : 0;
       by = sit ? seatY - RIG.hipY : crouch;
-      lean = life ? life.lean * life.amount : reach ? 0.15 * reach.amount : 0;
+      // squatting folds the body forward over the knees
+      const squat = reach ? clamp(crouch / (-RIG.hipY * 0.62), 0, 1) : 0;
+      lean = life ? life.lean * life.amount : reach ? (0.15 + 0.22 * squat) * reach.amount : 0;
     } else if (sit) {
       by = seatY - RIG.hipY;
       lean = cLean;
@@ -417,8 +419,11 @@
       bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3 - 3 * life.amount, -2.6 * K), 1, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, local(4 + 4 * life.amount, -2.6 * K), 1, true);
     } else if (reach && crouch > 0.7) {
-      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3.5 * K, -2.6 * K), 1, true);
-      bendLimb(g, 'legF', RIG.legX.f, hipY, local(5 * K, -2.6 * K), 1, true);
+      // a real squat: the front foot steps out so the knee juts forward past the coat;
+      // deeper down the back leg kneels, knee near the floor and the boot on its toes
+      const k = clamp(crouch / (-RIG.hipY * 0.62), 0, 1), kneel = clamp((k - 0.45) / 0.55, 0, 1);
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-(3 + 9 * k) * K, -(2.6 + 3 * kneel) * K), 1, true, -1.15 * kneel);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local((5 + 8 * k) * K, -2.6 * K), 1, true);
     } else if (ik) {
       limbFK(g, 'legB', RIG.legX.b, hipY, 0.06, 0.05, 0);
       limbFK(g, 'legF', RIG.legX.f, hipY, -0.05, 0.05, 0);

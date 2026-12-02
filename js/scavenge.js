@@ -211,6 +211,12 @@
         }, Ease.inOutSine);
         if (id === sequence) actor.state = 'idle';
       },
+      stepBack() {
+        const back = -actor.dir * 6, x = clamp(actor.x + back, 6, 94);
+        const done = this.walk(x, Math.min(actor.y + 5, 88)), id = sequence;
+        // then face into the room, where the unsearched spots are, unless the player already sent the hero on
+        return done.then(() => { if (id === sequence) actor.dir = actor.x > 50 ? -1 : 1; });
+      },
       stop() { ++sequence; cancelAnimationFrame(frameId); },
     };
   }
@@ -483,9 +489,9 @@
           room.status.textContent = `还有 ${remaining} 处可搜刮`;
           searching = false;
           buttons.forEach((b, index) => { b.disabled = containers[index].searched; });
-          // step back to the doorway instead of standing in front of the emptied shelf;
-          // not awaited, so picking the next spot mid-walk simply re-routes the hero
-          room.actor.walk(HOME.x, HOME.y);
+          // step back from the emptied fixture (towards the camera and the open floor) so it and its label
+          // stay visible; not awaited, so picking the next spot mid-step simply re-routes the hero
+          room.actor.stepBack();
           return;
         }
 

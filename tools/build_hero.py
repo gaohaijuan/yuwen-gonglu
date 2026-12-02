@@ -140,7 +140,23 @@ def width_at(a, row):
     return (cols[0], cols[-1]) if len(cols) else (0, 0)
 
 
-def join_limb(up, lo, leg):
+def vsplice(img, a, b, new_len):
+    """stretch rows [a, b) of a piece to new_len rows, leaving the round caps / boot / hand untouched"""
+    a, b = int(round(a)), int(round(b))
+    mid = Image.fromarray(np.ascontiguousarray(img[a:b]), 'RGBA').resize((img.shape[1], max(1, int(round(new_len)))), Image.LANCZOS)
+    return np.concatenate([img[:a], np.asarray(mid), img[b:]], 0)
+
+
+def shin_ankle(a, top, bottom):
+    """ankle row of a shin piece: walking up from the sole, where the boot narrows to the shin width"""
+    rows = np.arange(int(top), int(bottom))
+    widths = np.array([np.ptp(np.where(a[r])[0]) if a[r].any() else 0 for r in rows])
+    shin = np.median(widths[: max(1, len(widths) // 2)])
+    foot = [r for r, w in zip(rows, widths) if w > shin * 1.3]
+    return float((foot[0] if foot else bottom - (bottom - top) * 0.25) - shin * 0.25)
+
+
+def join_limb(up, lo, leg, balance=True):
     """stack the upper and lower segment so their round joint caps share one centre; returns the
     composite plus each segment drawn alone in the same frame, and joint rows in frame pixels"""
     ua, la = up['img'][..., 3] > 128, lo['img'][..., 3] > 128
@@ -151,6 +167,24 @@ def join_limb(up, lo, leg):
     ru_top, cx_top = half(ua, u0 + max(2, (u1 - u0) // 12))
     ru, cxu = half(ua, u1 - max(2, (u1 - u0) // 12))
     rl, cxl = half(la, l0 + max(2, (l1 - l0) // 12))
+    if balance:
+        # Codex draws the thigh / upper arm too short and the shin / forearm too long, which folds the knee
+        # into odd places when crouching. Re-proportion the plain middle of each piece (caps, boot and hand
+        # keep their drawn shape): thigh = shin (knee→ankle); upper arm 45% / forearm+hand 55%.
+        U = (u1 - ru) - (u0 + ru_top)
+        if leg:
+            fixed_from = shin_ankle(la, l0 + rl, l1)
+            L = fixed_from - (l0 + rl); tot = U + L; U2, L2 = tot / 2, tot / 2
+        else:
+            fixed_from = l1 - (l1 - l0) * 0.22
+            L = fixed_from - (l0 + rl); fixed = l1 - fixed_from; tot = U + L + fixed
+            U2 = 0.45 * tot; L2 = 0.55 * tot - fixed
+        if L > 0 and U > 0 and abs(U2 / U - 1) > 0.08:
+            print(f"  {'leg' if leg else 'arm'}: upper {U:.0f}px -> {U2:.0f}px, lower {L:.0f}px -> {L2:.0f}px")
+            up = dict(up, img=vsplice(up['img'], u0 + ru_top, u1 - ru, U2))
+            lo = dict(lo, img=vsplice(lo['img'], l0 + rl, fixed_from, L2))
+            for d in (up, lo): d['h'], d['w'] = d['img'].shape[0], d['img'].shape[1]
+            return join_limb(up, lo, leg, balance=False)
     ju, jl = u1 - ru, l0 + rl                       # joint centres inside each piece
     dx, dy = cxu - cxl, ju - jl                     # where the lower piece goes, relative to the upper
     x0 = min(0, dx); y0 = min(0, dy)
