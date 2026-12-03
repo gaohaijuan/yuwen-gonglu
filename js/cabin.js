@@ -27,7 +27,7 @@
     bedRead: { label: '坐床上看书', doing: '坐在床上看书', duration: 5.2, sound: 'page' },
     drawer: { label: '打开床底抽屉', doing: '拉开床底抽屉', duration: 0.82 },
     rest: { label: '躺一会儿', doing: '正在小睡', duration: 3.4 },
-    shower: { label: '洗澡 · 净水 1', doing: '拉上浴帘', duration: 4.5 },
+    shower: { label: '洗澡 · 净水 1', doing: '拉上浴帘', duration: 6.5 },
     washClothes: { label: '洗衣服' },
     dryrack: { label: '管理屋顶衣服' },
     cook: { doing: '正在煮饭', sound: 'simmer' },
@@ -203,7 +203,10 @@
   };
   C.cancelActivity = function () {
     if (!action) return;
+    const was = action;
     action = null;
+    G.setCabinHold(null);
+    if (was.id === 'shower' && was.showerStarted && was.progress < 1) G.dressAfterShower(was.fresh);
     G.setCabinPose(null);
   };
   C.inspectBuild = function (id) {
@@ -320,17 +323,34 @@
       updateControls();
       return;
     }
-    const blocked = id === 'defend' ? defenseBlocked() : storageAction(id) ? '' : G.cabinActivityBlocked(id);
+    const change = id === 'shower' ? G.showerChange() : null;
+    const blocked = id === 'defend' ? defenseBlocked() : storageAction(id) ? '' : G.cabinActivityBlocked(id) || change?.blocked;
     if (blocked) { note(blocked, 'warn'); return; }
     setStorage(null);
     const job = { id, target, progress: 0, walking: true,
       duration: D.PRODUCTION[id]?.duration || activities[id].duration };
-    if (id === 'shower') job.garment = st.survival.clothing.worn;
     feedbackUntil = 0;
     action = job;
+    if (id === 'shower') {
+      // 1. fetch the clean change from the wardrobe and carry it over
+      job.garment = st.survival.clothing.worn;
+      job.fresh = change.fresh;
+      setText(el.doing, '走向衣柜');
+      updateControls();
+      if (!await G.walkCabin('wardrobe', 'wardrobe', () => action === job)) { if (action === job) C.cancelActivity(); return; }
+      setText(el.doing, `拿出${CLOTHES.items[job.fresh].name}`);
+      sound('open');
+      await G.playCabinPose('wardrobe', 1.15, { take: job.fresh }, (p) => { if (p > 0.6) G.setCabinHold('clothes:' + job.fresh); });
+      if (action !== job) return;
+      G.setCabinPose(null);
+      sound('thunk');
+      await YW.wait(0.45);   // a beat holding the folded clothes before heading over
+      if (action !== job) return;
+    }
     setText(el.doing, `走向${station.name}`);
     updateControls();
-    const reached = await G.walkCabin(station.id, id, () => action === job);
+    const reached = await G.walkCabin(station.id, id, () => action === job, id === 'shower');
+    if (id === 'shower') G.setCabinHold(null);   // the change goes up on the hook by the shower
     if (action !== job) return;
     if (!reached) { C.cancelActivity(); return; }
     job.walking = false;
@@ -352,9 +372,9 @@
         sound('shower');
       }
       const running = !!action.showerStarted && p < timing.waterOff;
-      G.setCabinPose('shower', p, { garment: action.garment, running });
-      setText(el.doing, p < timing.undress ? '拉上浴帘' : p < timing.waterOn ? '脱下外衣'
-        : running ? '放水冲洗' : '关水，穿上打底衣');
+      G.setCabinPose('shower', p, { garment: action.garment, fresh: action.fresh, running });
+      setText(el.doing, p < timing.undress ? '挂好干净衣服，拉上浴帘' : p < timing.waterOn ? '脱下脏衣服，放进洗衣盆'
+        : running ? '放水冲洗' : p < timing.dressed ? '关水擦干' : `换上${CLOTHES.items[action.fresh].name}`);
     } else G.setCabinPose(action.id, action.progress);
     if (storageAction(action.id)) {
       if (!storageOpen && action.progress >= 0.54) {
@@ -371,8 +391,10 @@
         else note(defenseBlocked() || '附近暂时没有可以瞄准的目标。', 'warn');
       }
     } else if (action.progress >= 1) {
-      const result = G.completeCabinActivity(action.id, action.showerStarted);
+      const done = action;
+      const result = G.completeCabinActivity(done.id, done.showerStarted, done.fresh);
       note(result.text, result.tone);
+      if (done.id === 'shower' && done.garment) { C.cancelActivity(); G.offerWash(done.garment); return; }
     }
     if (action.progress >= 1) C.cancelActivity();
   }

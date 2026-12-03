@@ -145,7 +145,8 @@
     },
     labels: { clean: '干衣', dirty: '待洗', wet: '洗好待晾', hanging: '晾晒中', dry: '已晾干' },
     drySeconds: 14,
-    shower: { undress: 0.29, waterOn: 0.45, waterOff: 0.85 },
+    // 洗澡: hang the clean change on the hook, curtain, dirty clothes off into the basin, water, dress in the clean set
+    shower: { undress: 0.2, waterOn: 0.34, waterOff: 0.74, dressed: 0.86 },
   };
   const NIGHT = { food: 1, water: 1, warmMeal: 8, shortfall: 6 };
   const CAMP_SUPPLIES = [

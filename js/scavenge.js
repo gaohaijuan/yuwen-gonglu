@@ -68,6 +68,11 @@
     pharmacy: { bg: 'clinic-pharmacy', title: '小镇诊所 · 药房', action: '翻找药柜', doing: '翻找药柜中', prop: 'cabinet', place: [63, 76, 30], key: '1' },
     ward: { bg: 'clinic-ward', title: '小镇诊所 · 病房', action: '翻储物箱', doing: '翻找储物箱中', prop: 'box', place: [63, 77, 17], key: '2' },
     boiler: { bg: 'clinic-boiler', title: '小镇诊所 · 锅炉房', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    // 路边临时停车: two connected places, picked by the day
+    rsWreck: { bg: 'rs-wreck', title: '路肩 · 抛锚的车', action: '翻后备箱', doing: '翻找后备箱中', prop: 'box', place: [63, 78, 15], key: '1' },
+    rsShack: { bg: 'rs-shack', title: '路边小店', action: '撬开柜台下的木箱', doing: '撬木箱中', prop: 'crate', place: [63, 78, 19], key: '2' },
+    rsField: { bg: 'rs-field', title: '田边农具棚', action: '翻农具棚的木箱', doing: '翻找木箱中', prop: 'crate', place: [60, 79, 19], key: '1' },
+    rsKitchen: { bg: 'rs-kitchen', title: '农舍厨房', action: '翻橱柜', doing: '翻找橱柜中', prop: 'cabinet', place: [63, 78, 28], key: '2' },
     // 第六章 · 雪线下的家 (gathering in the valley)
     wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '拾木料和柴', doing: '劈柴捡木料中', prop: 'lumber', place: [63, 77, 16], key: '1' },
     wCreek: { bg: 'w-creek', title: '松溪谷 · 溪边石滩', action: '翻找石滩', doing: '搬石头中', prop: 'box', place: [63, 77, 17], key: '2' },
@@ -257,6 +262,7 @@
         actor.interaction = { button, phase, start: YW.Clock.t, from };
       },
       x: () => actor.x,
+      place(x, y) { ++sequence; actor.x = x; actor.y = y; actor._px = x; },
       weapon: () => actor.weapon,
       // the muzzle / bat tip as last drawn, in effects-layer coordinates
       tip() {
@@ -949,30 +955,50 @@
     if (key !== 'radio') badge.querySelector('b').textContent = amount;
   }
 
-  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onBoard }) {
+  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onBoard, extras = [], doors = [], enterFrom = null,
+    mainDone = false, onExtra = null, onDoor = null, backLabel = null }) {
     Scav.closeRoad();
     const config = roadScenes[id];
-    const room = mountRoom(config.bg, config.title, config.prop ? '点选现场开始搜刮' : '点击货架拿取物资', 'road',
-      spotButton(config.action, config.prop, config.place, `<span class="sc-duration">${duration || config.duration} 秒</span>`),
+    const extraMarkup = extras.map((x) => spotButton(x.name, x.prop, x.place, x.done ? '' : `<span class="sc-duration">${x.seconds} 秒</span>`)
+      .replace('class="sc-cont"', `class="sc-cont sc-extra${x.done ? ' open done' : ''}" data-extra="${x.key}"`)).join('');
+    const doorMarkup = doors.map((d) => `<button class="sc-door sc-door-${d.side}" type="button" data-side="${d.side}">
+      <span>${d.side === 'left' ? '‹ ' : ''}${d.label}${d.side === 'right' ? ' ›' : ''}</span></button>`).join('');
+    const room = mountRoom(config.bg, config.title, mainDone ? '这里的大件已经搜过了' : config.prop ? '点选现场开始搜刮' : '点击货架拿取物资', 'road',
+      spotButton(config.action, config.prop, config.place, mainDone ? '' : `<span class="sc-duration">${duration || config.duration} 秒</span>`) + extraMarkup + doorMarkup,
       `<div class="sc-road-controls">
         <div class="sc-bag paper">${I.stack}<span>背包</span><small>带回车上才算到手</small><div class="sc-bag-items"></div></div>
         <div class="sc-road-buttons">
-          <button class="btn ghost sc-return" type="button">返回站外</button>
+          <button class="btn ghost sc-return" type="button">${backLabel || '返回站外'}</button>
           <button class="btn green sc-board" type="button">回车</button>
         </div>
       </div>`, !config.prop);
-    const button = room.root.querySelector('.sc-cont');
+    const button = room.root.querySelector('.sc-cont:not(.sc-extra)');
     const back = room.root.querySelector('.sc-return');
+    if (enterFrom) {
+      // walked in through the door on that side
+      room.actor.place(enterFrom === 'left' ? 2 : 98, 76);
+      room.actor.walk(enterFrom === 'left' ? 14 : 86, 76);
+      room.root.classList.add('sc-from-' + enterFrom);
+    }
+    if (mainDone) {
+      button.classList.add('done', 'open');
+      button.disabled = true;
+      button.querySelector('.sc-lbl b').textContent = '已搜刮';
+    }
     const board = room.root.querySelector('.sc-board');
     const progress = html('<progress class="sc-progress" max="1" value="0" aria-label="搜刮进度"></progress>');
     const bag = room.root.querySelector('.sc-bag');
     const bagItems = room.root.querySelector('.sc-bag-items');
 
     Object.assign(room, {
-      button, progress, bag, bagItems, back, board, key: config.key, prop: config.prop, working: false, complete: false,
+      button, progress, bag, bagItems, back, board, key: config.key, prop: config.prop, working: false, complete: mainDone,
+      backLabel: backLabel || '返回站外',
+      // dims the other finds while hands are full, so a click there is never silently eaten
+      sync() { room.root.classList.toggle('sc-busy', !!(room.working || room.busy || room.fighting || room.leaving)); },
       async search() {
-        if (room.working || room.complete || !room.root.isConnected) return;
+        if (room.working || room.complete || room.busy || room.leaving || !room.root.isConnected) return;
         room.working = true;
+        room.sync();
         button.disabled = true;
         button.classList.add('busy');
         back.textContent = '放弃搜刮';
@@ -995,6 +1021,49 @@
     });
     button.addEventListener('click', () => room.search());
     back.addEventListener('click', onAbort);
+    // small finds: walk over, open it, whatever is inside flies into the backpack (or it is empty)
+    room.root.querySelectorAll('.sc-extra').forEach((b) => b.addEventListener('click', async () => {
+      const x = extras.find((e) => e.key === b.dataset.extra);
+      if (!x || x.done || room.working || room.fighting || room.busy || room.leaving) return;
+      room.busy = true;
+      room.sync();
+      b.disabled = true;
+      await room.actor.approach(b);
+      if (roadRoom !== room) return;
+      room.actor.interact(b, 'open');
+      await YW.wait(0.2);
+      if (roadRoom !== room) return;
+      openProp(room, b);
+      room.actor.interact(b, 'rummage');
+      b.querySelector('.sc-duration')?.remove();
+      await YW.wait(x.seconds);
+      if (roadRoom !== room) return;
+      x.done = true;
+      b.classList.add('done');
+      room.actor.pose('idle', 0.9);
+      const loot = onExtra?.(x) || {};
+      if (Object.keys(loot).length) {
+        sfx('loot');
+        collect(room, b, splitLoot(loot), () => room.bag, (key, amount) => showBagItem(room, key, amount), true);
+      } else {
+        b.querySelector('.sc-lbl b').textContent = '空的';
+        sfx('thunk');
+      }
+      room.busy = false;
+      room.sync();
+    }));
+    // doors to the next room: walk to that edge and go through
+    room.root.querySelectorAll('.sc-door').forEach((b) => b.addEventListener('click', async () => {
+      if (room.working || room.fighting || room.busy || room.leaving) return;
+      room.leaving = true;
+      room.sync();
+      const side = b.dataset.side;
+      sfx('step');
+      await room.actor.walk(side === 'left' ? 1 : 99, 76, 1.4);
+      if (roadRoom !== room) return;
+      sfx('door');
+      onDoor?.(doors.find((d) => d.side === side));
+    }));
     board.addEventListener('click', onBoard);
     for (const [key, amount] of Object.entries(carried)) showBagItem(room, key, amount);
     if (YW.Game.state()?.companion === 'dog') room.dog = makeDog(room.root.querySelector('.sc-stage'));
@@ -1008,6 +1077,7 @@
     const room = roadRoom;
     if (!room || !room.root.isConnected || room.fighting) return 'ok';
     room.fighting = true;
+    room.sync?.();
     try {
       const result = await fightIntruder(room, danger, opts);
       // back to work on the same spot
@@ -1016,7 +1086,7 @@
         if (room.prop) room.actor.interact(room.button, 'rummage');
       }
       return result;
-    } finally { room.fighting = false; }
+    } finally { room.fighting = false; room.sync?.(); }
   };
 
   /* the dog's moments in a road room: 'cower' (the boathouse rescue), 'join' (after it), 'fetch' */
@@ -1066,6 +1136,8 @@
     const room = roadRoom;
     if (!room || room.complete) return;
     room.complete = true;
+    room.working = false;   // hands free again: the extras and doors in this room open up
+    room.sync();
     if (room.prop) {
       room.actor.pose('idle', 0.9);
       if (!room.button.classList.contains('open')) openProp(room, room.button);
@@ -1077,7 +1149,7 @@
     room.button.querySelector('.sc-lbl b').textContent = '已搜刮';
     room.status.textContent = '物资已放进背包';
     room.progress.remove();
-    room.back.textContent = '返回站外';
+    room.back.textContent = room.backLabel;
     collect(room, room.button, Object.entries(loot), () => room.bag, (key, amount) => {
       showBagItem(room, key, amount);
     }, true, room.prop ? 0 : 0.16);

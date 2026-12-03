@@ -70,6 +70,9 @@
         return true;
       }
       const h2 = veil.querySelector('h2')?.textContent || '';
+      // camping is optional: drive on through the night some of the time (opts.nightDrive = chance)
+      const onward = q('.btn', veil).find((b) => b.textContent.trim() === '连夜赶路');
+      if (onward && rnd() < (A.opts.nightDrive || 0)) { A.tally.nightDrive = (A.tally.nightDrive || 0) + 1; return click(onward, `modal「${h2}」→ 连夜赶路`); }
       // never buy anything with money: on a priced dialog take the other button
       const priced = q('.btn.primary', veil)[0]?.textContent.includes('¥');
       const primary = ((A.opts.stopVisits === 0 && /^前方/.test(h2)) || priced ? q('.btn.ghost', veil)[0] : null) || q('.btn.primary', veil)[0] || q('.btn', veil)[0];
@@ -117,17 +120,34 @@
   }
 
   function scavRoom() {
-    const left = q('.sc-cont:not(.done, .sc-stash)');
+    if (q('.scav.sc-busy')[0]) return true;            // connected room: hands are full, wait
+    const left = q('.sc-cont:not(.done, .sc-stash):not(:disabled)');
     if (left.length) { const b = left[Math.floor(rnd() * left.length)]; return click(b, 'container ' + b.textContent.trim()); }
     const stash = q('.sc-stash')[0];
     if (stash && !pressed.has(stash)) return click(stash, 'bonus stash');
     const leave = q('.sc-leave')[0];
     if (leave) return click(leave, 'leave search room');
+    // connected roadside rooms: wait out a search, then try the next room or head back to the bus
+    if (q('.sc-road')[0]) {
+      if (q('.sc-cont.busy, .sc-extra:disabled:not(.done), .sc-intruder').length) return true;
+      if (A.waitRoom === undefined) A.waitRoom = now();
+      if (now() - A.waitRoom < 1.2) return true;      // let the loot land
+      A.waitRoom = undefined;
+      const doors = q('.sc-door');
+      if (doors.length && (A.roomHops || 0) < A.opts.stopVisits) {
+        A.roomHops = (A.roomHops || 0) + 1;
+        const d = doors[Math.floor(rnd() * doors.length)];
+        return click(d, 'door ' + d.textContent.trim());
+      }
+      const board = q('.sc-board').find((b) => b.style.display !== 'none') || q('.sc-return')[0];
+      if (board) return click(board, 'leave rooms → ' + board.textContent.trim());
+    }
     return true;
   }
 
   function road(st) {
     const stop = st.road.stop;
+    if (!YW.Scav.open) A.roomHops = 0;
     if (stop?.phase !== 'parked' || stop.leaving || stop.active) return;
     const go = stop.place === 'site' ? q('#stopx [data-a="go"]') : [];
     if (go.length && (stop.visits || 0) < A.opts.stopVisits) {

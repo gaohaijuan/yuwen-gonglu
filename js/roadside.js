@@ -34,6 +34,9 @@
     roadBridge: ['reel', 'drum', 'parts', 'boards', 'waterJug', 'bag'],
     roadLighthouse: ['parts', 'reel', 'dryBag', 'can', 'ration', 'drum'],
     roadSeawall: ['creel', 'seedbox', 'dryBag', 'basket', 'can', 'waterJug'],
+    // 路边临时停车 (the two painted pairs of roadside rooms)
+    roadsideWreck: ['bag', 'can', 'tools', 'ration', 'waterJug', 'drum'],
+    roadsideFarm: ['seedbox', 'basket', 'boards', 'roll', 'waterJug', 'crate'],
     campRepair: ['bag', 'roll', 'crate', 'ration', 'boards', 'tools'],
     campMaintenance: ['tools', 'reel', 'boards', 'waterJug', 'can', 'roll'],
     campRanger: ['boards', 'seedbox', 'crate', 'roll', 'waterJug', 'can'],

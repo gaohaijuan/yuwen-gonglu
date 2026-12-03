@@ -91,17 +91,21 @@
 
   function clothingStyle(h) {
     const pose = h.lifeActivity;
+    const style = (id) => id === CLOTHES.first ? null : CLOTHES.items[id];
+    if (h.quilt && pose?.id !== 'shower') return CLOTHES.quilt;
+    if (pose?.id === 'shower' && pose.fresh && pose.progress >= CLOTHES.shower.dressed) return style(pose.fresh);
     if (pose?.id === 'shower' && pose.progress >= CLOTHES.shower.undress) return CLOTHES.base;
-    if (pose?.id === 'dress' && pose.progress > 0.65) return CLOTHES.items[pose.garment];
+    if (pose?.id === 'dress' && pose.progress > 0.65) return style(pose.garment);
     if (h.outfit === null) return CLOTHES.base;
     return h.outfit === CLOTHES.first ? null : CLOTHES.items[h.outfit];
   }
 
-  function tintedPart(part, color) {
+  function tintedPart(part, color, quilted = false) {
     if (!color) return part;
     let variants = tintedParts.get(part);
     if (!variants) { variants = new Map(); tintedParts.set(part, variants); }
-    if (!variants.has(color)) {
+    const key = quilted ? color + ':quilt' : color;
+    if (!variants.has(key)) {
       const c = Art.canvas(part.naturalWidth || part.width, part.naturalHeight || part.height);
       const x = c.getContext('2d');
       x.drawImage(part, 0, 0);
@@ -110,9 +114,17 @@
       x.fillRect(0, 0, c.width, c.height);
       x.globalCompositeOperation = 'destination-in';
       x.drawImage(part, 0, 0);
-      variants.set(color, c);
+      if (quilted) {
+        x.globalCompositeOperation = 'source-atop';
+        x.lineWidth = c.height * 0.012;
+        x.strokeStyle = 'rgba(44,69,65,.72)';
+        for (let y = c.height * 0.32; y < c.height; y += c.height * 0.14) {
+          x.beginPath(); x.moveTo(0, y); x.quadraticCurveTo(c.width / 2, y + c.height * 0.09, c.width, y); x.stroke();
+        }
+      }
+      variants.set(key, c);
     }
-    return variants.get(color);
+    return variants.get(key);
   }
 
   function part(g, n, x, y, rot, sx, sy) {
@@ -121,7 +133,7 @@
     g.translate(x, y);
     if (rot) g.rotate(rot);
     if ((sx || 1) !== 1 || (sy || 1) !== 1) g.scale(sx || 1, sy || 1);
-    const sprite = n === 'torso' ? tintedPart(PARTS[n], outfit?.color) : PARTS[n];
+    const sprite = n === 'torso' ? tintedPart(PARTS[n], outfit?.color, outfit === CLOTHES.quilt) : PARTS[n];
     g.drawImage(sprite, -m.pivot[0] * u, -m.pivot[1] * u, m.w * u, m.h * u);
     g.restore();
   }
@@ -308,6 +320,25 @@
     const p = clamp(activity.progress || 0, 0, 1);
     const amount = enterAndLeave(p);
     const { id } = activity;
+    if (id === 'watch') {
+      const seat = Art.BUS.bed.mattressY;
+      return { id, seat, bed: true, amount: ramp(p, 0, 1), lean: -0.23,
+        hand: [15, seat - 4], other: [10, seat - 5] };
+    }
+    if (id === 'sew') {
+      const feed = Math.sin(p * TAU * 6);
+      return { id, amount, seat: activity.table ? -17 : null, lean: 0.2,
+        hand: [11 + feed * 2, -42], other: [19, -42 + feed] };
+    }
+    if (id === 'showCoat') {
+      const lift = ramp(p, 0.09, 0.42);
+      return { id, amount, lean: 0.04, hand: [17, -36 - 18 * lift], other: [11, -36 - 17 * lift] };
+    }
+    if (id === 'drink') {
+      const sip = ramp(p, 0.13, 0.43) * (1 - ramp(p, 0.73, 0.92));
+      return { id, amount, seat: activity.seat, lean: 0.04 - 0.12 * sip,
+        sip, hand: [13, -36], other: [8, -29] };
+    }
     if (id === 'read' || id === 'bedRead') {
       const phase = (p * 2.35 + 0.08) % 1;
       const page = ramp(phase, 0.54, 0.67) * (1 - ramp(phase, 0.67, 0.78));
@@ -320,7 +351,8 @@
     if (id === 'eat') {
       const phase = (p * 3.25 + 0.2) % 1;
       const bite = ramp(phase, 0.16, 0.43) * (1 - ramp(phase, 0.62, 0.89));
-      return { id, amount, seat: -17, lean: 0.12 + 0.08 * bite, bite, hand: [13, -45], other: [13, -35] };
+      return { id, amount, seat: activity.seat === undefined ? -17 : activity.seat, portable: activity.portable,
+        lean: 0.12 + 0.08 * bite, bite, hand: [12, -45], other: [15, -38] };
     }
     if (id === 'cook' || id === 'cookVeg') {
       const stir = p * TAU * 3.25;
@@ -336,6 +368,10 @@
     }
     if (id === 'wardrobe') {
       const swing = ramp(p, 0.22, 0.84);
+      if (activity.take) {   // reach into the open wardrobe, unhook the clean set and pull it out
+        const reachIn = ramp(p, 0.3, 0.55) * (1 - ramp(p, 0.62, 0.9));
+        return { id, amount, lean: 0.05, hand: [9 + 8 * swing + 6 * reachIn, -57 + 6 * reachIn], other: [4, -29] };
+      }
       return { id, amount, lean: 0.05, hand: [9 + 8 * swing, -57], other: [4, -29] };
     }
     if (id === 'drawer') {
@@ -343,7 +379,7 @@
       return { id, amount, crouch: 13 * k, lean: 0.31, hand: [27 - pull * 7, -15 + 7 * pull], other: [15, -23] };
     }
     if (id === 'toilet') {
-      return { id, amount, seat: Art.BUS.toiletSeat.y, lean: 0.08, hand: [11, -22], other: [7, -22] };
+      return { id, amount, seat: Art.BUS.toiletSeat.y, lean: 0.05, hand: [15, -27], other: [12, -27] };   // hands resting on the knees
     }
     if (id === 'cleanWaste') {
       return { id, amount, crouch: 11 * k, lean: 0.3, hand: [14 + Math.sin(p * Math.PI) * 5, -22], other: [12, -17] };
@@ -392,12 +428,22 @@
 
   function drawUtensil(g, x, y, life) {
     const eating = life.id === 'eat';
-    const angle = eating ? lerp(0.46, -0.2, life.bite) : -0.62;
+    const angle = eating ? lerp(0.46, -2.84, life.bite) : -0.62;
     g.save(); g.translate(x, y); g.rotate(angle);
     g.strokeStyle = eating ? '#efe6ce' : '#825e3b'; g.lineWidth = 1.45;
     g.beginPath(); g.moveTo(-2, 0); g.lineTo(7.2, 0); g.stroke();
     g.fillStyle = eating ? (life.bite > 0.18 ? '#d8a360' : '#d1cac0') : '#a5794c';
     g.beginPath(); g.ellipse(8.3, 0, 2.9, 1.7, 0, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function drawBottle(g, x, y, sip) {
+    g.save(); g.translate(x, y); g.rotate(-1.78 * sip);
+    Art.fillRR(g, -1.6, -9, 3.2, 4.2, 0.6, '#acd1d3');
+    g.beginPath(); Art.rr(g, -3.1, -5.7, 6.2, 12.8, 1.8);
+    g.fillStyle = '#8bbbc4'; g.fill(); g.strokeStyle = '#3d656c'; g.lineWidth = 0.85; g.stroke();
+    Art.fillRR(g, -2.9, -1.5, 5.8, 4.2, 0.5, '#e1e6cd');
+    g.fillStyle = '#d4ebe5'; g.fillRect(-1.8, -4.2, 0.8, 2);
     g.restore();
   }
 
@@ -466,7 +512,13 @@
       const [hx, hy, a2] = fkHand('armF', RIG.armX.f, shY, sw.a, sw.b);
       swingHand = [hx, hy, a2 + Math.PI / 2 + sw.twist];   // bat angle: along the forearm plus the wrist twist
     }
-    if (life) bendLimb(g, 'armB', RIG.armX.b, shY, local(...life.other), life.amount);
+    if (life) {
+      const at = bendLimb(g, 'armB', RIG.armX.b, shY, local(...life.other), life.amount);
+      if (life.portable && life.id === 'eat' && life.amount > 0.12) {
+        Art.fillRR(g, at[0] - 3, at[1] - 4.5, 9, 7.5, 2, '#a5b9a4');
+        Art.fillRR(g, at[0] - 3.3, at[1] - 5.2, 9.6, 2.1, 0.9, '#c79b64');
+      }
+    }
     else if (sw && sw.inHand) {
       // second hand just below the first on the handle
       const back = 0.07 * Art.heroHeight();
@@ -474,10 +526,13 @@
     } else limbFK(g, 'armB', RIG.armX.b, shY, aB, bB);
     // legs
     if (life?.seat) {
-      const footY = life.bed ? lerp(-2.6 * K, life.seat + 23, life.amount)
+      const watching = life.id === 'watch';
+      const footY = watching ? lerp(-2.6 * K, life.seat - 3, life.amount) : life.bed ? lerp(-2.6 * K, life.seat + 23, life.amount)
         : life.id === 'toilet' ? lerp(-2.6 * K, Art.BUS.toiletSeat.footY, life.amount) : -2.6 * K;
-      bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, 8, life.amount), footY), 1, true);
-      bendLimb(g, 'legF', RIG.legX.f, hipY, local(lerp(4, 12, life.amount), footY), 1, true);
+      // toilet: thighs level along the seat, shins straight down, feet flat on the floor in front of the bowl
+      const toilet = life.id === 'toilet';
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(lerp(-3, watching ? -RIG.hipY * 0.88 : toilet ? 11 : 8, life.amount), footY), 1, true);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local(lerp(4, watching ? -RIG.hipY * 1.05 : toilet ? 14 : 12, life.amount), footY), 1, true);
     } else if (rest) {
       bendLimb(g, 'legB', RIG.legX.b, hipY, [5 * K, hipY * 0.28], h.restBend, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, [9 * K, hipY * 0.22], h.restBend, true);
@@ -503,7 +558,7 @@
     }
     // head: drawn before the torso so the scarf wraps over the neck; it trails the body a little
     const headY = RIG.neckY + by + chest;
-    const nod = life ? (life.id === 'defend' ? -0.21 : life.bed ? 0.18 : 0.12) * life.amount
+    const nod = life ? (life.id === 'watch' ? 0.09 : life.id === 'drink' ? -0.16 * life.sip : life.id === 'defend' ? -0.21 : life.bed ? 0.18 : 0.12) * life.amount
       : reach ? clamp((reach.y - headY - 12) * 0.009, -0.1, 0.23) * reach.amount
       : cNod;
     part(g, 'head', 1, headY, nod);
@@ -545,19 +600,24 @@
         drawBook(g, ...local(18, life.bookY), life.turn);
         g.restore();
       }
-      if (life.id === 'eat') {
-        const mouth = headY + (RIG.eye?.[1] || -9) + 7 * K;
-        life.hand[0] = lerp(life.hand[0], (RIG.eye?.[0] || 8) + 1, life.bite);
-        life.hand[1] = lerp(life.hand[1], mouth, life.bite);
+      const target = local(...life.hand);
+      if (life.id === 'eat' || life.id === 'drink') {
+        const sipping = life.id === 'drink', lift = sipping ? life.sip : life.bite;
+        const eye = RIG.eye || [8 * K, -9 * K];
+        const lipX = 1 + eye[0] + 3 * K, lipY = headY + eye[1] + 7 * K;
+        target[0] = lerp(target[0], lipX + (sipping ? 8.8 : 8), lift);
+        target[1] = lerp(target[1], lipY + (sipping ? -1.8 : 2.5), lift);
       }
-      const at = bendLimb(g, 'armF', RIG.armX.f, shY, local(...life.hand), life.amount);
+      const at = bendLimb(g, 'armF', RIG.armX.f, shY, target, life.amount);
+      if (life.id === 'drink' && life.amount > 0.08) drawBottle(g, ...at, life.sip);
+      if (life.id === 'showCoat' && life.amount > 0.08) Art.drawGarment(g, ...at, 'quilt', Art.garmentScale());
       if ((life.id === 'eat' || life.id === 'cook') && life.amount > 0.1) {
         g.save(); g.globalAlpha *= life.amount;
         drawUtensil(g, ...at, life);
         g.restore();
       }
       if ((life.id === 'dress' || life.id === 'hang') && life.amount > 0.2) {
-        Art.drawGarment(g, at[0], at[1], h.lifeActivity.garment, 0.61);
+        Art.drawGarment(g, at[0], at[1], h.lifeActivity.garment, Art.garmentScale());
       }
       hand = [at[0], at[1], -1.2];
     } else if (reach) {
@@ -667,6 +727,8 @@
       g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.2;
       for (let i = 0; i < 2; i++) { const k = (t * 0.6 + i * 0.5) % 1; g.globalAlpha = 1 - k; g.beginPath(); g.moveTo(ax + 2 + i * 3, ay - 9 - k * 10); g.quadraticCurveTo(ax + 5 + i * 3, ay - 13 - k * 10, ax + 2 + i * 3, ay - 17 - k * 10); g.stroke(); }
       g.globalAlpha = 1;
+    } else if (typeof h.hold === 'string' && h.hold.startsWith('clothes:')) {
+      Art.drawFolded(g, ax + 4, ay + 2, h.hold.slice(8));   // the clean change, folded over the forearm
     } else if (h.hold === 'can') {
       g.fillStyle = '#5fa8d0'; g.beginPath(); Art.rr(g, ax - 3, ay - 8, 12, 9, 3); g.fill(); g.strokeStyle = OUT; g.lineWidth = 1; g.stroke();
       g.fillRect(ax + 8, ay - 7, 6, 2);
@@ -775,17 +837,26 @@
   }
 
   Art.drawHero = function (g, h, t) {
+    const pose = h.lifeActivity;
+    // The opaque curtain renderer supplies the diffuse shadow while changing and washing.
+    if (pose?.id === 'shower' && pose.progress >= CLOTHES.shower.undress && pose.progress < CLOTHES.shower.dressed) return;
     const draw = cur?.ready ? drawHeroRig : drawHeroVector;
     if (h.state === 'sleep' || h.lifeActivity?.id === 'rest') return drawRestingHero(g, h, t, draw);
     if (!cur?.ready && h.lifeActivity) {
       const life = cabinPose(h.lifeActivity, 1);
       if (life) {
-        const [x, y] = life.hand;
+        let [x, y] = life.hand;
+        if (life.id === 'drink' || life.id === 'eat') {
+          const lift = life.sip || life.bite || 0;
+          x = lerp(x, 16, lift); y = lerp(y, life.seat ? -38 : -49, lift);
+        }
         const seatLift = life.bed ? (life.seat + 17) * life.amount : 0;
         const reach = { x, y: y - seatLift, amount: life.amount };
         g.save(); g.translate(0, seatLift);
         draw(g, { ...h, state: life.seat ? 'sit' : h.state, reach }, t);
         g.save(); g.scale(h.dir < 0 ? -1 : 1, 1); g.globalAlpha *= life.amount;
+        if (life.id === 'drink') drawBottle(g, x, y, life.sip);
+        if (life.id === 'showCoat') Art.drawGarment(g, x, y, 'quilt', 0.8);
         if (life.id === 'read') drawBook(g, 18, life.bookY - seatLift, life.turn);
         if (life.id === 'eat' || life.id === 'cook') drawUtensil(g, x, y, life);
         g.restore();
@@ -906,6 +977,8 @@
       g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.2;
       for (let i = 0; i < 2; i++) { const k = (t * 0.6 + i * 0.5) % 1; g.globalAlpha = 1 - k; g.beginPath(); g.moveTo(ax + 2 + i * 3, ay - 9 - k * 10); g.quadraticCurveTo(ax + 5 + i * 3, ay - 13 - k * 10, ax + 2 + i * 3, ay - 17 - k * 10); g.stroke(); }
       g.globalAlpha = 1;
+    } else if (typeof h.hold === 'string' && h.hold.startsWith('clothes:')) {
+      Art.drawFolded(g, ax + 4, ay + 2, h.hold.slice(8));   // the clean change, folded over the forearm
     } else if (h.hold === 'can') {
       g.fillStyle = '#5fa8d0'; g.beginPath(); Art.rr(g, ax - 3, ay - 8, 12, 9, 3); g.fill(); g.strokeStyle = OUT; g.lineWidth = 1; g.stroke();
       g.fillRect(ax + 8, ay - 7, 6, 2);

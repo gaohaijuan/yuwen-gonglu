@@ -969,7 +969,7 @@
     purifier: [BUS.slots.purifier - 19, 1],
   };
 
-  G.walkCabin = async function (station, action, isCurrent = () => true) {
+  G.walkCabin = async function (station, action, isCurrent = () => true, keepHold = false) {
     const place = CABIN_PLACES[station], h = hero();
     if (!place || !G.canEnterCabin() || h.space !== 'bus' || !isCurrent()) return false;
     const run = st;
@@ -979,7 +979,7 @@
       : action === 'drawer' ? [BUS.bed.footX + 1, -1] : place;
     const from = h.x;
     const distance = Math.abs(x - from);
-    Object.assign(h, { y: 0, hold: null, blanket: false, pack: false });
+    Object.assign(h, { y: 0, hold: keepHold ? h.hold : null, blanket: false, pack: false });
     if (distance > 2) {
       h.state = 'walk'; h.dir = x < from ? -1 : 1;
       await animate(Math.max(0.16, distance / 185), (e) => {
@@ -989,6 +989,18 @@
     if (!keepGoing()) return false;
     h.x = x; h.y = 0; h.dir = facing; h.state = 'idle';
     return true;
+  };
+
+  G.playCabinPose = (id, seconds, details = {}, each = null) =>
+    animate(seconds, (_, progress) => { G.setCabinPose(id, progress, details); each?.(progress); }, Ease.linear);
+  G.setCabinHold = (item) => { hero().hold = item; };
+  // 洗澡 needs a clean change from the wardrobe first
+  G.showerChange = function () {
+    const clothing = st.survival.clothing;
+    if (!st.built.wardrobe) return { blocked: '先装好衣柜，放好换洗衣服再洗澡。' };
+    const fresh = Object.keys(CLOTHES.items).find((id) => id !== clothing.worn && clothing.pieces[id].state === 'clean');
+    if (!fresh) return { blocked: '衣柜里没有干净的换洗衣服。先把脏衣服洗好、晾干收回。' };
+    return { fresh };
   };
 
   G.setCabinPose = function (id, progress = 0, details = {}) {
@@ -1066,6 +1078,13 @@
     if (missing.length) return `缺少${missing.map(([key, count]) => `${count} 份${D.MAT[key].name}`).join('和')}。`;
     return '';
   };
+  G.dressAfterShower = function (fresh) {
+    const clothing = st.survival.clothing;
+    if (!fresh || clothing.worn || clothing.pieces[fresh]?.state !== 'clean') return;
+    clothing.worn = fresh;
+    hero().outfit = fresh;
+    refreshLife();
+  };
   G.startCabinShower = function () {
     const blocked = G.cabinActivityBlocked('shower');
     if (blocked) return blocked;
@@ -1075,9 +1094,10 @@
     refreshLife();
     return '';
   };
-  G.completeCabinActivity = function (id, showerStarted = false) {
+  G.completeCabinActivity = function (id, showerStarted = false, fresh = null) {
     const blocked = id === 'shower' ? (showerStarted ? '' : G.startCabinShower()) : G.cabinActivityBlocked(id);
     if (blocked) return { text: blocked, tone: 'warn' };
+    if (id === 'shower') G.dressAfterShower(fresh);
     const production = D.PRODUCTION[id];
     const action = production || CABIN_ACTIVITIES[id];
     if (id === 'eat') Survival.eat(st);
@@ -1361,7 +1381,7 @@
     if (moving) r.t += dt;
     // Distance can bring us to late afternoon. Only choosing camp advances to night.
     const progress = clamp((b.x - r.origin) / Math.max(1, r.campPark - r.origin), 0, 1);
-    S.look.tod = r.daylight + 0.22 * progress;
+    S.look.tod = r.nightDrive ? lerp(0.93, 0.24, U.smooth(progress)) : r.daylight + 0.22 * progress;
     S.look.cityness = clamp(1 - (b.x - 500) / 2500, 0, 1);
     S.look.smoke = clamp(1 - S.look.cityness, 0, 0.72);
     S.look.farHorde = 0;
@@ -1369,7 +1389,8 @@
     if (moving) {
       b.speed = U.damp(b.speed, S.look.rain > 0.35 ? 195 : 255, 1.3, dt);
       if (stop.phase === 'approach' && S.site.x - b.x < Math.max(830, -parkOffset() + 490)) offerStop();
-      else if (stop.phase !== 'approach' && b.x >= r.campPark - 510) beginPark('camp', r.campPark);
+      else if (stop.phase !== 'approach' && !r.campAsked && b.x >= r.campPark - 900) offerCamp();
+      else if (stop.phase !== 'approach' && r.campGo && b.x >= r.campPark - 510) beginPark('camp', r.campPark);
     } else stopDrive();
     if (b.speed > 5 && st.inv.fuel > 0) {
       r.burn += dt * D.RULES.fuelBurn * Math.min(1.2, b.speed / 255);
@@ -1517,6 +1538,7 @@
     const stop = st.road.stop;
     stop.resumePhase = place === 'shoulder' ? stop.phase : 'done';
     stop.place = place;
+    stop.rooms = stop.area = stop.roadside = null;   // rooms belong to this parking place
     stop.phase = 'braking';
     stop.target = Math.max(S.bus.x, target);
     stop.inspecting = false;
@@ -1533,7 +1555,7 @@
     const supply = CAMP_BY_ID[today().camp];
     if (stop.phase === 'braking') return { label: '正在靠边停车', detail: '', disabled: true };
     if (stop.phase === 'parked') return {
-      label: stop.place === 'camp' ? '在这里扎营' : '继续开车',
+      label: stop.place === 'camp' ? (canNightDrive() ? '扎营 / 连夜赶路' : '在这里扎营') : '继续开车',
       detail: stop.place === 'camp' ? supply.name : '也可下车步行',
       disabled: st.busy || !!stop.active,
     };
@@ -1564,7 +1586,8 @@
   function parkArrive() {
     const stop = st.road.stop, b = S.bus;
     stop.phase = 'parked';
-    S.field = stop.place === 'shoulder' ? Roadside.createArea(`shoulder-${st.day}`, b.x, st.life) : routeFootArea();
+    S.field = stop.place === 'camp' ? Roadside.createArea(today().camp, st.road.campPark, st.life) : null;
+    if (stop.place === 'shoulder') shoulderRooms(stop);
     b.shake = 0.5;
     b.running = false;
     b.head = 0;
@@ -1573,7 +1596,7 @@
     if (st.road.pursuit) showHold();
     renderStop();
     UI.caption(stop.place === 'camp' ? `到了${CAMP_BY_ID[today().camp].short}。` : '车停稳了。',
-      stop.place === 'camp' ? '这里还可以下车走走。准备好了再扎营。' : '下车步行，找好物资再回车。', 3.1);
+      stop.place === 'camp' ? '这里还可以下车走走。准备好了再扎营。' : stop.place === 'shoulder' ? '路边有能进去翻找的地方，进去后可以在几处之间来回。' : '下车步行，找好物资再回车。', 3.1);
   }
 
   /* 拖住尸群: once per stop, +10 seconds for an ad or 火种 */
@@ -1608,15 +1631,15 @@
 
   function renderStop() {
     const stop = st.road.stop;
-    const show = (stop.place === 'site' || stop.inspecting) && !st.fieldTrip && !stop.inside;
+    const show = (stop.place === 'site' || stop.place === 'shoulder' || stop.inspecting) && !st.fieldTrip && !stop.inside;
     UI.show('stopx', show);
     UI.show('inv', !show);
     if (!show) return;
-    const site = roadSite();
-    const recommended = today().plan ? G.dayTwoPlan().id : null;
+    const site = stop.place === 'shoulder' ? { id: 'shoulder', name: stop.roadside.name } : roadSite();
+    const recommended = today().plan && stop.place === 'site' ? G.dayTwoPlan().id : null;
     const v = {
       site,
-      spots: site.spots.map((sp) => Object.assign({}, sp, stop.spots[sp.id], { active: stop.active === sp.id, recommended: sp.id === recommended })),
+      spots: roomsOf(stop).map(({ spot: sp }) => Object.assign({}, sp, stop.spots[sp.id], { active: stop.active === sp.id, recommended: sp.id === recommended })),
       bag: stop.bag, busy: !!stop.active, leaving: stop.leaving || stop.phase === 'leaving',
       heroOut: heroOut(), walkBack: walkBackSecs(),
       camping: stop.place === 'camp',
@@ -1672,92 +1695,79 @@
     }
   }
 
+  /* ---------- connected rooms: once inside, move between them through doors; never along the road ---------- */
+  // where small finds stand in a room, and which close-up prop shows each kind
+  const EXTRA_PLACES = [[25, 79], [86, 79], [36, 80]];
+  const EXTRA_PROP = { crate: ['crate', 12], bag: ['box', 10], tools: ['box', 10], drum: ['drum', 14], can: ['tin', 9], ration: ['tin', 8],
+    waterJug: ['box', 10], basket: ['box', 10], reel: ['box', 10], boards: ['lumber', 10], medical: ['box', 10], roll: ['box', 9],
+    seedbox: ['tin', 8], creel: ['box', 10], dryBag: ['box', 10], parts: ['tin', 9] };
+  const ROADSIDE = [
+    { id: 'roadsideWreck', name: '路边废车和小店', rooms: [
+      { id: 'rsWreck', name: '抛锚的车', kind: '快速', dur: 5, loot: { fuel: 3, water: 1, cloth: 1 } },
+      { id: 'rsShack', name: '路边小店', kind: '深入', dur: 7, loot: { food: 2, scrap: 1, wire: 1 } }] },
+    { id: 'roadsideFarm', name: '田边农舍', rooms: [
+      { id: 'rsField', name: '田边农具棚', kind: '建材', dur: 6, loot: { wood: 2, seed: 2 } },
+      { id: 'rsKitchen', name: '农舍厨房', kind: '食水', dur: 6, loot: { food: 2, water: 1 } }] },
+  ];
+  function extrasFor(area, index, count) {
+    // spread the area's four finds over the rooms
+    const per = area.points.filter((_, i) => i % count === index);
+    return per.slice(0, 2).map((point, i) => {
+      const [prop, height] = EXTRA_PROP[point.type] || ['box', 10];
+      const [x, y] = EXTRA_PLACES[i];
+      return { key: point.id, name: point.name, prop, place: [x, y, height], seconds: Math.round((point.seconds + 0.6) * 10) / 10, done: !!point.result, point };
+    });
+  }
+  function siteRooms(stop) {
+    if (stop.rooms) return stop.rooms;
+    const site = roadSite(), area = Roadside.createArea(site.id, 0, st.life);
+    stop.area = area;
+    return (stop.rooms = site.spots.map((spot, i) => ({ id: spot.id, scene: spot.id, spot, extras: extrasFor(area, i, site.spots.length) })));
+  }
+  function shoulderRooms(stop) {
+    if (stop.rooms) return stop.rooms;
+    const place = ROADSIDE[(st.day + Math.floor(S.bus.x / 4000)) % ROADSIDE.length];
+    const area = Roadside.createArea(`${place.id}-${st.day}`, 0, st.life);
+    const done = (st.life.roadsideDone ||= {});
+    stop.roadside = place;
+    stop.area = area;
+    stop.rooms = place.rooms.map((spot, i) => ({ id: spot.id, scene: spot.id, spot, shoulder: true, extras: extrasFor(area, i, place.rooms.length) }));
+    for (const { spot } of stop.rooms) stop.spots[spot.id] = { done: !!done[`${st.day}:${spot.id}`], progress: 0 };
+    return stop.rooms;
+  }
+  const roomsOf = (stop) => stop.place === 'shoulder' ? shoulderRooms(stop) : siteRooms(stop);
+  const roomX = (stop, room) => room.shoulder ? S.bus.x + BUS.door + 150 : spotX(room.id);
+
   G.stopGo = async function (id) {
     const stop = st.road && st.road.stop;
-    if (!stop || stop.phase !== 'parked' || stop.place === 'shoulder' || stop.active || stop.leaving || st.fieldTrip || st.busy || nearInputLocked()) return;
-    const site = roadSite(), index = site.spots.findIndex((spot) => spot.id === id);
-    const spot = site.spots[index];
-    const ss = stop.spots[id];
-    if (!spot || ss.done) return;
+    if (!stop || stop.phase !== 'parked' || stop.place === 'camp' || stop.active || stop.leaving || st.fieldTrip || st.busy || nearInputLocked()) return;
+    const rooms = roomsOf(stop);
+    let index = rooms.findIndex((room) => room.id === id);
+    if (index < 0 || stop.spots[id].done && rooms.every((room) => stop.spots[room.id].done && room.extras.every((x) => x.done))) return;
     stop.inspecting = true;
     stop.active = id; stop.abort = false; stop.stopped = true;
     renderStop();
     const h = hero();
     if (h.space === 'bus') { h.state = 'idle'; h.pack = true; h.dir = -1; }
-    const office = id === 'office';
     let entered = false;
-    let done = false;
     try {
-      await toWorld(spotX(id) - (spot.outside ? 28 : 0));
-      if (spot.outside && !stop.abort) {
-        raiseRoadNoise(spot);
-        done = await searchOutside(spot, ss, stop);
-      }
-      if (!spot.outside && !stop.abort) {
-        h.state = 'walk';
-        h.dir = 1;
-        if (office) {
-          if (!(S.site.state & 2)) sfx('hammer');
-          S.site.state |= 2;
-        }
-        sfx('door');
-        entered = true;
-        await tween(h, { alpha: 0, y: W.WALK - 10, scale: 0.92 }, 0.34);
-        h.state = 'idle';
-      }
-      if (!spot.outside && !stop.abort) {
-        let started = false;
-        stop.inside = true;
-        renderStop();
-        YW.Scav.openRoad({
-          id, duration: spot.dur, bag: stop.bag,
-          onSearch: () => { started = true; },
-          onAbort: G.stopAbort,
-          onBoard: G.stopReturn,
-        });
-        while (!started && !stop.abort) await wait(0.05);
-        if (!stop.abort) raiseRoadNoise(spot);
-        let startedAt = YW.Clock.t;
-        // from chapter 2 on, a walker may wander in halfway through a search: bat it (or shoot it) away,
-        // or run and leave the spot; the search clock stops while you fight, the horde's does not
-        let ambushAt = Math.random() < (today().ambush || 0) * (D.WEAPONS[st.weapon]?.quiet || 1) ? 0.3 + Math.random() * 0.35 : 2;
-        // 第三章: a dog is cornered in the boathouse; a walker always comes for it
-        const rescue = id === 'boathouse' && !st.companion;
-        if (rescue) { ambushAt = 0.3; YW.Scav.roadDog?.('cower'); }
-        while (!stop.abort && ss.progress < 1) {
-          await wait(0.06);
-          if (stop.abort) break;
-          if (ss.progress >= ambushAt) {
-            ambushAt = 2;
-            const fightStart = YW.Clock.t;
-            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5, { tough: !rescue && Math.random() < (today().tough || 0), rescue, onWon: rescue ? () => joinDog('rescued') : null, cancelled: () => stop.abort });
-            startedAt += YW.Clock.t - fightStart;
-            if (rescue) joinDog('fled');      // no-op if it already joined after the fight
-            if (outcome === 'fled') { stop.abort = true; break; }
-          }
-          ss.progress = clamp((YW.Clock.t - startedAt) / spot.dur, 0, 1);
-          YW.Scav.roadProgress(ss.progress);
-        }
-        done = !stop.abort;
-      }
-      if (done) {
-        ss.done = true; ss.progress = 1;
-        for (const k in spot.loot) stop.bag[k] = (stop.bag[k] || 0) + spot.loot[k];
-        S.site.state |= 1 << index;
-        const items = Object.values(stop.bag).reduce((a, n) => a + n, 0);
-        h.bag = Math.min(1, 0.35 + items / 18);
-        sfx('loot');
-        if (spot.outside) UI.toast(`放进背包<small>${UI.lootText(spot.loot)}</small>`, Object.keys(spot.loot)[0], 2.3);
-        else YW.Scav.roadLoot(spot.loot);
-        // 豆包 sniffs around and brings back one more thing from the same spot (two with its bed)
-        const fetched = st.companion ? dogFetch(spot) : null;
-        if (fetched) {
-          for (const k in fetched) stop.bag[k] = (stop.bag[k] || 0) + fetched[k];
-          if (spot.outside) UI.toast(`豆包也叼了点东西回来<small>${UI.lootText(fetched)}</small>`, 'dog', 2);
-          else YW.Scav.roadDog?.('fetch', fetched);
-        }
-        const showLootUntil = YW.Clock.t + (fetched ? 1.9 : 0.85);
-        while (!stop.abort && YW.Clock.t < showLootUntil) await wait(0.05);
+      // the one walk outside: from the bus to the door
+      await toWorld(roomX(stop, rooms[index]));
+      if (stop.abort) return;
+      h.state = 'walk'; h.dir = 1;
+      if (id === 'office') { if (!(S.site.state & 2)) sfx('hammer'); S.site.state |= 2; }
+      sfx('door');
+      entered = true;
+      await tween(h, { alpha: 0, y: W.WALK - 10, scale: 0.92 }, 0.34);
+      h.state = 'idle';
+      stop.inside = true;
+      renderStop();
+      let from = null;
+      for (;;) {
+        const next = await visitRoom(stop, rooms, index, from);
+        if (!next || stop.abort) break;
+        [index, from] = next;
+        stop.active = rooms[index].id;
       }
     } finally {
       YW.Scav.closeRoad();
@@ -1768,17 +1778,88 @@
         await tween(h, { alpha: 1, y: W.WALK, scale: 1 }, 0.3);
         h.state = 'idle';
       }
-      if (!done) ss.progress = 0;
       stop.active = null; stop.abort = false;
       if (stop.phase === 'parked') renderStop();
     }
-    if (done && !stop.caught && !stop.saidBag) {
+    if (!stop.caught && !stop.saidBag && Object.keys(stop.bag).length) {
       stop.saidBag = true;
       UI.toast('东西在背包里<small>回到车上才算真正到手。</small>', 'stack', 3);
-    } else if (!done && !stop.caught && !stop.leaving) {
-      UI.toast(`放弃了${spot.name}`, 'clock', 1.8);
     }
   };
+
+  // one room: its main container, its small finds and the doors; resolves [next room, entered from] or null to go out
+  function visitRoom(stop, rooms, index, from) {
+    const room = rooms[index], spot = room.spot, ss = stop.spots[spot.id];
+    const doors = [];
+    if (index > 0) doors.push({ side: 'left', label: rooms[index - 1].spot.name, to: index - 1 });
+    if (index < rooms.length - 1) doors.push({ side: 'right', label: rooms[index + 1].spot.name, to: index + 1 });
+    return new Promise((resolve) => {
+      let settled = false, searching = false, cancel = false;
+      const finish = (value) => { if (!settled) { settled = true; resolve(value); } };
+      const open = (enter) => YW.Scav.openRoad({
+        id: room.scene, duration: spot.dur, bag: stop.bag, enterFrom: enter, mainDone: ss.done,
+        extras: room.extras, doors, backLabel: room.shoulder ? '回到路边' : '返回站外',
+        onSearch: () => search(),
+        onAbort: () => { if (searching) cancel = true; else stop.abort = true; },
+        onBoard: G.stopReturn,
+        onExtra: (x) => {
+          const loot = Roadside.finish(stop.area, x.point);
+          if (loot) bank(loot);
+          return loot;
+        },
+        onDoor: (door) => finish([door.to, door.side === 'left' ? 'right' : 'left']),
+      });
+      const bank = (loot) => {
+        for (const k in loot) stop.bag[k] = (stop.bag[k] || 0) + loot[k];
+        const items = Object.values(stop.bag).reduce((a, n) => a + n, 0);
+        hero().bag = Math.min(1, 0.35 + items / 18);
+      };
+      async function search() {
+        searching = true; cancel = false;
+        raiseRoadNoise(spot);
+        let startedAt = YW.Clock.t;
+        // from chapter 2 on a walker may wander in halfway through a search (the search clock stops while you fight)
+        let ambushAt = Math.random() < (today().ambush || 0) * (D.WEAPONS[st.weapon]?.quiet || 1) ? 0.3 + Math.random() * 0.35 : 2;
+        const rescue = spot.id === 'boathouse' && !st.companion;   // 第三章: the cornered dog
+        if (rescue) { ambushAt = 0.3; YW.Scav.roadDog?.('cower'); }
+        while (!stop.abort && !cancel && ss.progress < 1) {
+          await wait(0.06);
+          if (stop.abort || cancel) break;
+          if (ss.progress >= ambushAt) {
+            ambushAt = 2;
+            const fightStart = YW.Clock.t;
+            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5, { tough: !rescue && Math.random() < (today().tough || 0), rescue,
+              onWon: rescue ? () => joinDog('rescued') : null, cancelled: () => stop.abort || cancel });
+            startedAt += YW.Clock.t - fightStart;
+            if (rescue) joinDog('fled');
+            if (outcome === 'fled') { stop.abort = true; break; }
+          }
+          ss.progress = clamp((YW.Clock.t - startedAt) / spot.dur, 0, 1);
+          YW.Scav.roadProgress(ss.progress);
+        }
+        searching = false;
+        if (stop.abort) { ss.progress = 0; finish(null); return; }
+        if (cancel) {
+          // gave up on this one: the room stays, the container can be tried again
+          ss.progress = 0;
+          UI.toast(`放弃了${spot.name}`, 'clock', 1.6);
+          open(null);
+          return;
+        }
+        ss.done = true; ss.progress = 1;
+        if (room.shoulder) st.life.roadsideDone[`${st.day}:${spot.id}`] = true;
+        else S.site.state |= 1 << index;
+        bank(spot.loot);
+        sfx('loot');
+        YW.Scav.roadLoot(spot.loot);
+        const fetched = st.companion ? dogFetch(spot) : null;   // 豆包 brings back one more thing
+        if (fetched) { bank(fetched); YW.Scav.roadDog?.('fetch', fetched); }
+      }
+      open(from);
+      (async () => { while (!settled) { await wait(0.05); if (stop.abort && !searching) finish(null); } })();
+    });
+  }
+
   /* ---------------- 豆包, the companion dog (chapter 3, doc §32) ---------------- */
   function dogFetch(spot) {
     const keys = Object.keys(spot.loot);
@@ -1818,6 +1899,12 @@
   G.stopLeave = async function () {
     const stop = st.road && st.road.stop;
     if (st.phase !== 'road' || !stop || stop.phase !== 'parked' || stop.leaving || st.busy || YW.Clock.paused) return;
+    let drive = false;
+    if (stop.place === 'camp' && canNightDrive()) {
+      const pick = await campChoice(true);
+      if (!pick || st.road?.stop !== stop || stop.phase !== 'parked' || stop.leaving) return;
+      drive = pick === 'drive';
+    }
     YW.Cabin.close();
     stop.leaving = true;
     hideHold();
@@ -1826,7 +1913,10 @@
     if (stop.caught) return;
     await boardAndBank(stop.place === 'camp' ? BUS.slots.idle : BUS.slots.driver - 22);
     if (stop.caught) return;
-    if (stop.place === 'camp') {
+    if (stop.place === 'camp' && drive) {
+      st.fieldTrip = null;
+      await nightDrive(true);
+    } else if (stop.place === 'camp') {
       st.fieldTrip = null;
       st.busy = true;
       st.road.ending = true;
@@ -1834,6 +1924,109 @@
       await ending();
     } else driveOff(!!stop.closeCall);
   };
+
+  /* ---------- camping is a choice: stop for the night, or drive on through it ---------- */
+  const NIGHT_DRIVE_HP = 10;
+  // story nights (the floodgate, the harbour) and the very last day still need the stop
+  function canNightDrive() {
+    const day = today();
+    return !!D.dayDef(st.day + 1) && !['gate', 'arrival'].includes(day.nightEvent);
+  }
+  function campChoice(parked) {
+    const camp = CAMP_BY_ID[today().camp];
+    const event = { rescue: '今晚桥头有人求救，赶路就顾不上了。', signal: '今晚可以在这里接通海堤信标，赶路就错过了。' }[today().nightEvent] || '';
+    const body = `
+      <p>${parked ? '车停在' : '前面就是'}${camp.name}。可以停下来扎营过夜，也可以连夜赶路。</p>
+      <div class="risk">
+        <div>扎营过夜<b>睡一觉</b>生命慢慢恢复，还能搜营地的补给</div>
+        <div>连夜赶路<b>生命 −${NIGHT_DRIVE_HP}</b>夜里照常吃喝，半路靠边方便一次，天亮时已在下一段路上</div>
+      </div>
+      ${event ? `<p class="stopline">${event}</p>` : ''}`;
+    const buttons = parked ? [{ label: '再看看', value: null }] : [];
+    buttons.push({ label: '连夜赶路', value: 'drive' }, { label: parked ? '扎营过夜' : '去营地停车', value: 'camp', cls: 'primary' });
+    return UI.ask(parked ? `在${camp.short}过夜？` : `前方：${camp.name}`, body, buttons, 'offer');
+  }
+  async function offerCamp() {
+    const r = st.road;
+    r.campAsked = true;
+    if (!canNightDrive()) { r.campGo = true; return; }
+    YW.Clock.paused = true;
+    const pick = await campChoice(false);
+    YW.Clock.paused = false;
+    if (st.road !== r || st.phase !== 'road') return;
+    if (pick === 'drive') nightDrive(false);
+    else r.campGo = true;
+  }
+
+  async function nightDrive(parked) {
+    const run = st;
+    st.busy = true;
+    st.road.ending = true;
+    YW.Cabin.close();
+    YW.SurvivalUI.close();
+    UI.setRouteControls();
+    if (Survival.fatalCold(st) && await coatDialog(true) !== 'sleep') {
+      // too cold to push on without a coat: pull into the camp after all
+      st.busy = false;
+      st.road.ending = false;
+      if (parked) { st.road.stop.leaving = false; renderStop(); } else st.road.campGo = true;
+      refreshLife();
+      return;
+    }
+    if (run !== st) return;
+    if (today().nightEvent === 'rescue') st.life.bridge.rescue = 'bypassed';
+    // nobody drives all night without one stop on the shoulder: the day's toilet happens there
+    const pulledOver = Survival.relieve(st);
+    const report = Survival.settle(st, Survival.freezing(st.day));
+    if (!report) { st.busy = false; return; }
+    // no sleep: none of the night's rest, and a tired body on top
+    const h = st.survival, rested = Math.max(0, report.hpChange);
+    h.hp = Math.max(0, h.hp - rested - NIGHT_DRIVE_HP);
+    report.hpChange -= rested + NIGHT_DRIVE_HP;
+    report.harms.push('一夜没睡');
+    const before = st.warmth;
+    const dog = st.companion ? 4 + (YW.Monet.owned('dogbed') ? 6 : 0) : 0;
+    const change = (report.ration === 'meal' ? D.NIGHT.warmMeal : 0) + dog -
+      D.NIGHT.shortfall * (Number(!report.ration) + Number(!report.drink));
+    st.warmth = clamp(st.warmth + change, 0, 100);
+    st.life.night = { ...report, dog, change: st.warmth - before, drove: true, pulledOver };
+    if (report.death || !h.hp) { runLost(report.death || '连夜赶路，体力耗尽了。'); return; }
+    if (Object.keys(report.lost).length) {
+      UI.toast(`新鲜食物变质了<small>${UI.lootText(report.lost)}已丢弃。装上冰箱可保鲜。</small>`, 'fridge', 4.5, 'warn');
+    }
+    const chapter = today().chapter.id;
+    const checkpoint = morningCheckpoint();
+    if (!st.m2Preview) YW.Save.save(checkpoint.state);
+    st = checkpoint.state;
+    S.bus.cargo = st.inv;
+    if (checkpoint.delivered) UI.toast(`${st.survival.crew}提前放好了补给<small>净水 +1、罐头 +1</small>`, 'radio', 3.4);
+    const reserve = Math.max(0, D.RULES.dayTwoFuel - st.inv.fuel);
+    if (reserve > 0) {
+      st.inv.fuel += reserve;
+      UI.toast(`备用油壶 <b>+${reserve} 升</b><small>够开到下一站。</small>`, 'fuel', 3.4);
+    }
+    st.phase = 'road';
+    st.road = freshRoad(st.morning.bolts);
+    st.road.nightDrive = true;
+    delete st.said.safe;
+    delete st.said.slow;
+    UI.show(['nightBtn', 'campProduction', 'morningDeparture'], false);
+    UI.setInv(st.inv);
+    if (parked) {
+      await toBus(BUS.slots.driver);
+      S.bus.shake = 0.75;
+      sfx('engineStart');
+    }
+    Object.assign(hero(), { state: 'drive', dir: 1, pack: false, hold: null, x: BUS.slots.driver, space: 'bus' });
+    const speed = S.bus.speed;
+    startRoad();
+    if (!parked) S.bus.speed = Math.max(speed, 35);   // never stopped: keep rolling
+    tween(st.road, { camShift: 0, camLift: 0, camZ: 1 }, 1.2, Ease.inOutSine);
+    st.busy = false;
+    persist();
+    UI.caption(`第${dayName(st.day)}天 · 连夜赶路`, (st.life.night.pulledOver ? '半夜靠边方便了一次。' : '') + nightSummary('昨晚'), 4);
+    if (today().chapter.id !== chapter) setTimeout(() => chapterCard(today().chapter), 4200);
+  }
 
   G.stopReturn = async function () {
     const stop = st.road.stop;
@@ -2507,16 +2700,39 @@
         else UI.toast(dry ? `${name}收好了` : `${name}取下了，还是湿的`, 'cloth', 2.6);
         G.setCabinPose(null);
         await toBus(BUS.slots.idle);
-      } else {
-        await toBus(BUS.slots.shower + 25);
-        hero().dir = -1;
-        sfx('water');
-        await clothingPose('wash', id, 1.8);
-        st.inv[source]--;
-        Survival.addWaste(st);
-        Object.assign(piece, { state: 'wet', dry: 0 });
-        UI.toast(`${name}洗好了<small>雨停时可到车顶晾晒。</small>`, 'cloth', 2.8);
-      }
+      } else await washPiece(id, source);
+      sfx('finish');
+    } finally {
+      G.setCabinPose(null);
+      st.busy = false;
+      refreshLife();
+    }
+  };
+
+  async function washPiece(id, source = waterSource()) {
+    const piece = st.survival.clothing.pieces[id], name = CLOTHES.items[id].name;
+    await toBus(BUS.slots.shower + 25);
+    hero().dir = -1;
+    sfx('water');
+    await clothingPose('wash', id, 1.8);
+    st.inv[source]--;
+    Survival.addWaste(st);
+    Object.assign(piece, { state: 'wet', dry: 0 });
+    UI.toast(`${name}洗好了<small>${st.built.dryrack ? '雨停时可到车顶晾晒。' : '装好车顶晾衣架就能晾干。'}</small>`, 'cloth', 2.8);
+  }
+  // right after a shower: the clothes just taken off are in the basin — wash them now?
+  G.offerWash = async function (id) {
+    const piece = st.survival.clothing.pieces[id];
+    if (!piece || piece.state !== 'dirty' || !canHandleClothes()) return;
+    const source = waterSource(), name = CLOTHES.items[id].name;
+    const buttons = [{ label: '稍后再洗', value: null }];
+    if (source) buttons.push({ label: `现在洗 · ${D.MAT[source].name} 1`, value: 'wash', cls: 'primary' });
+    st.busy = true;
+    refreshLife();
+    try {
+      const pick = await UI.ask('换下的衣服', `<p>换下的<b>${name}</b>放进了洗衣盆。${source ? '' : '车上没有雨水或净水，晚点再洗。'}</p>`, buttons, 'laundry-dialog');
+      if (pick !== 'wash') return;
+      await washPiece(id, source);
       sfx('finish');
     } finally {
       G.setCabinPose(null);

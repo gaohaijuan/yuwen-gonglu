@@ -24,7 +24,7 @@
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
     cabWindow: [158, -126, 62, 49],
     driverSeat: { y: -60, booster: 7 },   // booster: cushion for the procedural fallback kid (rigged heroes compute theirs from eye height)
-    toiletSeat: { x: 114, y: -23, footY: -7 },
+    toiletSeat: { x: 118, y: -19, footY: -2 },
     bed: { pillowX: -192, pillowY: -46, mattressY: -42, footX: -106 },
     planters: [[-178, 92], [-76, 92]],
     barrel: { x: 58, w: 48 },
@@ -714,6 +714,23 @@
     g.restore();
   }
   Art.drawGarment = drawGarment;
+  // garments are drawn at the hero's own size: the jacket body matches the torso of whoever is playing
+  const garmentScale = () => { const t = Art.heroPart?.('torso'); return t ? t.meta.h * t.upp / 30 : 0.8; };
+  Art.garmentScale = garmentScale;
+  // a folded garment (carried, or soaking in the basin), sized from the same torso
+  function drawFolded(g, x, y, id, size = 1, wet = false) {
+    const item = CLOTHES.items[id];
+    if (!item) return;
+    const k = garmentScale() * size;
+    g.save(); g.translate(x, y); g.scale(k, k);
+    g.beginPath(); Art.rr(g, -12, -9, 24, 10, 3);
+    g.fillStyle = Art.vgrad(g, -9, 1, wet ? item.shade : item.color, item.shade);
+    g.fill(); stroke(g, 1.4, '#4a5150');
+    g.beginPath(); g.moveTo(-12, -4.5); g.lineTo(12, -4.5); g.moveTo(-3, -9); g.lineTo(0, -6); g.lineTo(3, -9);
+    stroke(g, 1.1, 'rgba(250,233,197,0.5)');
+    g.restore();
+  }
+  Art.drawFolded = drawFolded;
 
   function drawWardrobeContents(g, bus, sprites) {
     const { cargo, lifeActivity, cabinStockOpen } = bus;
@@ -721,14 +738,17 @@
       ? Ease.inOutSine(clamp((lifeActivity.progress - 0.22) / 0.62, 0, 1))
       : Number(cabinStockOpen === 'wardrobe');
     if (open > 0.03 && bus.clothing) {
+      g.save(); g.beginPath(); g.rect(-132, -124, 23, 50); g.clip();
       Object.entries(bus.clothing.pieces).forEach(([id, piece], i) => {
-        if (id !== bus.clothing.worn && piece.state === 'clean') {
-          const x = -126 + i * 10;
-          g.beginPath(); g.moveTo(x + 1, -118); g.quadraticCurveTo(x - 3, -119, x, -114); g.lineTo(x, -111);
+        const taken = lifeActivity?.id === 'wardrobe' && lifeActivity.take === id && lifeActivity.progress > 0.6;
+        if (id !== bus.clothing.worn && piece.state === 'clean' && !taken) {
+          const x = -124 + i * 6;
+          g.beginPath(); g.moveTo(x + 1, -120); g.quadraticCurveTo(x - 3, -121, x, -116); g.lineTo(x, -113);
           stroke(g, 0.85, '#d8ccaf');
-          drawGarment(g, x, -111, id, 0.38);
+          drawGarment(g, x, -113, id, garmentScale());
         }
       });
+      g.restore();
       if (cargo.cloth > 0) Art.blit(g, sprites.stock.cloth, -121, -63, 0.95, 0.95);
     }
     const face = lerp(23, 3.5, open);
@@ -1158,9 +1178,9 @@
       stroke(g, 1.5, i % 2 ? 'rgba(105,58,72,0.28)' : 'rgba(255,212,179,0.32)');
     }
     g.restore();
-    if (garment && progress >= CLOTHES.shower.undress && progress < 0.97) {
+    if (pose.fresh && progress < CLOTHES.shower.dressed) {
       g.beginPath(); g.moveTo(-106, -67); g.lineTo(-106, -61); stroke(g, 1.5, '#806b5b');
-      drawGarment(g, -106, -60, garment, 0.65, 1.1 * Math.sin(t * 5));
+      drawGarment(g, -106, -60, pose.fresh, garmentScale(), 1.1 * Math.sin(t * 5));
     }
     if (!running || closed < 0.82) return;
     for (let i = 0; i < 5; i++) {
@@ -1182,7 +1202,7 @@
     const loose = washing ? bus.lifeActivity.garment
       : Object.keys(pieces || {}).find((id) => ['dirty', 'wet'].includes(pieces[id].state));
     if (!loose) return;
-    drawGarment(g, x, y - 6.5, loose, 0.32, washing ? Math.sin(t * 17) * 2.4 : 0, washing || pieces[loose].state === 'wet');
+    drawFolded(g, x + (washing ? Math.sin(t * 17) * 1.2 : 0), y + 1, loose, 0.8, washing || pieces[loose].state === 'wet');
     if (washing) for (let i = 0; i < 5; i++) {
       const age = (t * 2.7 + i * 0.17) % 1;
       g.fillStyle = css('#bce8e8', Math.sin(age * Math.PI) * 0.9);
@@ -1522,7 +1542,7 @@
       Object.entries(bus.clothing?.pieces || {}).forEach(([id, piece], i) => {
         if (piece.state !== 'hanging' && piece.state !== 'dry') return;
         const offset = -15 + i * 30;
-        drawGarment(g, offset, -39, id, 0.94, Math.sin(t * 4 + i * 1.9) * (2.6 + bus.speed / 80), piece.state === 'hanging');
+        drawGarment(g, offset, -39, id, garmentScale(), Math.sin(t * 4 + i * 1.9) * (2.6 + bus.speed / 80), piece.state === 'hanging');
         Art.fillRR(g, offset - 6, -43, 3, 6, 0.8, '#d7a45b');
         Art.fillRR(g, offset + 3, -43, 3, 6, 0.8, '#d7a45b');
       });
