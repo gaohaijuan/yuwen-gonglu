@@ -694,8 +694,8 @@
     const coat = el.campCoatBtn;
     const worn = st.survival.coat;
     const need = YW.Survival.RULES.coatCloth;
-    const name = worn ? '棉衣' : '制作棉衣';
-    const info = worn ? '已穿上' : `布料 ${inv.cloth}/${need}`;
+    const name = worn ? '棉衣 ×1' : st.survival.quiltOwned ? '穿上棉衣' : '制作棉衣';
+    const info = worn ? '已穿上' : st.survival.quiltOwned ? '已收好 1 件' : `布料 ${inv.cloth}/${need}`;
     const title = coat.querySelector('b'), status = coat.querySelector('small');
     if (title.textContent !== name) title.textContent = name;
     if (status.textContent !== info) status.textContent = info;

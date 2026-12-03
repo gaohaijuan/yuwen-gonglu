@@ -90,6 +90,7 @@
     b.drawerOpen = 0;
     b.clothing = st.survival.clothing;
     S.hero.outfit = b.clothing.worn;
+    S.hero.quilt = st.survival.coat;
     for (const k in S.buildingState) { S.buildingState[k] = 0; S.buildingShake[k] = 0; }
     S.particles.length = 0;
     S.phase = 'prep';
@@ -335,7 +336,13 @@
         { x: 0, y: S.vh * 0.14, w: S.vw, h: S.vh * 0.72 }, 4.5);
       return true;
     }
-    if (!['toilet', 'shower', 'wash', 'dress', 'bedRead', 'drawer'].includes(id)) return false;
+    if (id === 'watch') {
+      const x = S.bus.x;
+      S.frameRect(x + BUS.bed.pillowX - 34, floor - 156, x + Art.screenBounds[0] + Art.screenBounds[2] + 22, floor + 12,
+        { x: 0, y: (YW.Cabin.stockBottom() + 10) * UI.s, w: S.vw, h: Math.max(1, S.vh - (YW.Cabin.stockBottom() + 126) * UI.s) }, 5);
+      return true;
+    }
+    if (!['toilet', 'shower', 'wash', 'dress', 'bedRead', 'drawer', 'drink', 'eat', 'sew', 'showCoat'].includes(id)) return false;
     const inside = YW.Cabin.active();
     const x = S.bus.x + hero().x;
     const top = (inside ? Math.max(110, YW.Cabin.stockBottom() + 7) : 90) * UI.s;
@@ -975,7 +982,8 @@
     const run = st;
     const keepGoing = () => st === run && YW.Cabin.active() && h.space === 'bus' && isCurrent();
     G.setCabinPose(null);
-    const [x, facing] = action === 'bedRead' ? [BUS.bed.footX - 22, 1]
+    const [x, facing] = action === 'watch' ? [BUS.bed.pillowX + 7, 1]
+      : action === 'bedRead' ? [BUS.bed.footX - 22, 1]
       : action === 'drawer' ? [BUS.bed.footX + 1, -1] : place;
     const from = h.x;
     const distance = Math.abs(x - from);
@@ -1019,7 +1027,16 @@
     }
     if (st?.phase === 'prep' && !st.sheet) camOverview();
   };
-  G.stopProjection = () => { if (S.bus.projection) S.bus.projection.playing = false; };
+  G.stopProjection = () => {
+    if (S.bus.projection) S.bus.projection.playing = false;
+    if (hero().lifeActivity?.id === 'watch') G.setCabinPose(null);
+  };
+  G.projectionBlocked = function () {
+    if (!st.built.screen || !G.canUseLife() || !G.lifeInfo().parked) return '等车停稳后再放映。';
+    if (!st.built.bed) return '装好小床，就能靠着枕头看放映了。';
+    if (!st.built.battery) return '安装生活蓄电池后就能放映。';
+    return st.survival.power.charge < POWER.projectionCost ? '放映需要 1 格电。' : '';
+  };
   G.toggleProjection = function () {
     const screen = S.bus.projection;
     if (screen.playing) {
@@ -1027,17 +1044,14 @@
       sfx('thunk');
       return { text: '幕布卷回车顶。', tone: 'success' };
     }
-    if (!st.built.screen || !G.canUseLife() || !G.lifeInfo().parked) {
-      return { text: '等车停稳后再放映。', tone: 'warn' };
-    }
+    const blocked = G.projectionBlocked();
+    if (blocked) return { text: blocked, tone: 'warn' };
     const power = st.survival.power;
-    if (!st.built.battery || power.charge < POWER.projectionCost) {
-      return { text: st.built.battery ? '放映需要 1 格电。' : '安装生活蓄电池后就能放映。', tone: 'warn' };
-    }
     power.charge -= POWER.projectionCost;
     if (!Survival.hasClimatePower(st)) power.mode = 'off';
     screen.playing = true;
     screen.started = S.t;
+    G.setCabinPose('watch', 0);
     sfx('open');
     refreshLife();
     return { text: '正在放映公路短片 · 电量 −1 格', tone: 'success' };
@@ -1232,8 +1246,9 @@
     const direction = Object.keys(D.BOW_MOUNTS).find((key) => D.BOW_MOUNTS[key].id === recipe.id);
     const mount = Art.bowMounts[direction];
     const [x, y] = S.busToWorld(...mount.workAt);
-    const forward = direction === 'rear' ? 1 : -1;
-    if (direction === 'right') await toRoof(mount.workAt[0] + 26);
+    const forward = direction === 'rear' || direction === 'front' ? 1 : -1;
+    if (direction === 'front') await toRoof(mount.workAt[0] - 24);
+    else if (direction === 'right') await toRoof(mount.workAt[0] + 26);
     else await toWorld(x - forward * 34);
     hero().dir = forward;
     if (st.phase === 'prep' && !st.freeBuild) spendTime(recipe.t);
@@ -2417,6 +2432,8 @@
     S.bus.wasteLevel = st.survival.waste;
     S.bus.clothing = st.survival.clothing;
     hero().outfit = st.survival.clothing.worn;
+    hero().quilt = st.survival.coat;
+    S.bus.storedQuilt = st.survival.quiltOwned && !st.survival.coat;
     if (sheltering()) {
       UI.el.nightBtn.disabled = st.busy;
       UI.setCampProduction(st);
@@ -2480,7 +2497,7 @@
 
   G.canUseLife = function () {
     return !!st && G.canEnterCabin() && !st.sheet && !YW.Clock.paused && !YW.Scav.open &&
-      hero().space === 'bus' && !YW.Cabin.showering() && !document.querySelector('#modals .veil');
+      hero().space === 'bus' && !YW.Cabin.acting() && !document.querySelector('#modals .veil');
   };
   G.canTendGarden = () => st.built.garden && G.canUseLife();
 
@@ -2522,10 +2539,21 @@
     if (st.said.coatHint || st.survival.coat || !coatReserve() || Survival.climateMode(st) === 'heat' ||
         !(freezing || Survival.freezing(st.day + 1))) return;
     st.said.coatHint = true;
-    UI.toast(`${freezing ? '今晚' : '明晚'}要降温<small>点营地的「制作棉衣」。缺的布料可以从防寒布包取。</small>`, 'cloth', 4.5, 'warn');
+    const hint = st.survival.quiltOwned ? '行李里有一件棉衣，过夜前记得穿上。' : '点营地的「制作棉衣」。缺的布料可以从防寒布包取。';
+    UI.toast(`${freezing ? '今晚' : '明晚'}要降温<small>${hint}</small>`, 'cloth', 4.5, 'warn');
+  }
+
+  async function wearQuilt(wear, atMachine = false) {
+    const atWardrobe = !atMachine && st.built.wardrobe;
+    await toBus(atWardrobe ? CABIN_PLACES.wardrobe[0] : CABIN_PLACES.table[0]);
+    hero().dir = atWardrobe ? -1 : 1;
+    await G.playCabinPose('showCoat', 1.4);
+    st.survival.coat = wear;
+    G.setCabinPose(null);
   }
 
   async function coatDialog(riskyNight) {
+    const owned = st.survival.quiltOwned;
     const used = Math.min(st.inv.cloth, COAT_CLOTH);
     const missing = COAT_CLOTH - used;
     const reserve = missing ? coatReserve() : null;
@@ -2534,7 +2562,8 @@
     if (riskyNight && Survival.hasClimatePower(st)) {
       buttons.push({ label: '开暖风过夜', value: 'heat', cls: 'primary' });
     }
-    if (!missing || reserve) {
+    if (owned) buttons.push({ label: '穿上已有的棉衣', value: 'wear', cls: 'primary' });
+    else if (!missing || reserve) {
       buttons.push({ label: missing ? '取布料并制作' : '制作并穿上', value: 'make', cls: 'primary' });
     }
     const sourcing = reserve
@@ -2545,10 +2574,14 @@
       ? `<p class="coat-warning">已经连续挨冻 ${st.survival.cold} 晚。继续过夜会因失温死亡。</p>`
       : '';
     const choice = await UI.ask(riskyNight ? '今晚有失温危险' : '制作棉衣', `
-      ${warning}<p><b>随车布料 ${st.inv.cloth} / ${COAT_CLOTH} 份</b></p><p>${sourcing}</p>`, buttons, 'coat-dialog');
+      ${warning}${owned ? '<p>随车行李里有一件做好的保暖棉衣。</p>' : `<p><b>便携缝纫机 · 布料 ${st.inv.cloth} / ${COAT_CLOTH} 份</b></p><p>${sourcing}</p>`}`, buttons, 'coat-dialog');
     if (choice === 'heat') {
       st.survival.power.mode = 'heat';
       return 'sleep';
+    }
+    if (choice === 'wear') {
+      await wearQuilt(true);
+      return choice;
     }
     if (choice !== 'make') return choice;
     if (reserve) {
@@ -2556,14 +2589,26 @@
       UI.caption(`去${reserve.short}拿防寒布料。`, `防寒布包里还有缺的 ${missing} 份。`, 3, 'above-bus');
       await visitCampSupply(S.site);
     }
+    await toBus(BUS.slots.table - 19);
+    hero().dir = 1;
+    await G.playCabinPose('sew', 3.4, { table: st.built.table });
     st.inv.cloth -= used;
-    st.survival.coat = true;
+    st.survival.quiltOwned = true;
+    await wearQuilt(true, true);
     st.survival.cold = 0;
     sfx('finish');
     const extra = reserve ? `<small>防寒布包补了 ${missing} 份布料。</small>` : '';
-    UI.toast(`棉衣做好了，已穿上${extra}`, 'cloth', 3.8);
+    UI.toast(`棉衣做好了，已穿上${extra}`, 'quilt', 3.8);
     return choice;
   }
+
+  G.storeQuilt = async function () {
+    if (!G.canUseLife() || !st.built.wardrobe || !st.survival.coat || !G.lifeInfo().parked) return;
+    st.busy = true;
+    await wearQuilt(false);
+    st.busy = false;
+    refreshLife();
+  };
 
   G.openCoat = async function () {
     if (!G.canUseLife() || (!sheltering() && st.phase !== 'prep') || st.survival.coat || st.survival.daily.settled) return;
@@ -2614,7 +2659,7 @@
       hasFood: !!Survival.food(st),
       hasRadio: S.bus.decor.radio >= 0.6,
       waterSource: waterSource(),
-      canCoat: !h.coat && (st.inv.cloth >= COAT_CLOTH || !!coatReserve()),
+      canCoat: !h.coat && (h.quiltOwned || st.inv.cloth >= COAT_CLOTH || !!coatReserve()),
       bows, boltCapacity,
       canBolts: !!bows.length && st.road.bolts < boltCapacity && hasMats(BOLT_COST),
     };
@@ -2784,14 +2829,29 @@
     if (id === 'climate') return G.openClimate();
     if (!G.canUseLife() || st.survival.daily.settled) return;
     const h = st.survival, p = G.lifeInfo();
-    if (id === 'eat') {
-      if (!Survival.eat(st)) return;
-      sfx('warmth');
-      UI.toast(`吃了${D.MAT[h.daily.ration].name} · 今日已用餐`, h.daily.ration, 2.1);
-    } else if (id === 'drink') {
-      if (!Survival.drink(st)) return;
-      sfx('water');
-      UI.toast('喝了 1 瓶净水 · 今日已喝水', 'water', 2.1);
+    if (id === 'eat' || id === 'drink') {
+      const eating = id === 'eat';
+      const available = eating ? !h.daily.ration && Survival.food(st) : !h.daily.drank && st.inv.water >= D.NIGHT.water;
+      if (!available) return;
+      YW.SurvivalUI.close();
+      G.stopProjection();
+      st.busy = true;
+      const driving = hero().state === 'drive';
+      const table = !driving && st.built.table;
+      if (!driving) {
+        await toBus(table ? CABIN_PLACES.table[0] : BUS.slots.idle);
+        hero().dir = 1;
+      }
+      const seat = driving ? BUS.driverSeat.y - Art.driverBooster() : table ? -17 : null;
+      await G.playCabinPose(id, eating ? 3.2 : 2.5, { seat, portable: !table });
+      const consumed = eating ? Survival.eat(st) : Survival.drink(st);
+      G.restoreCabinHero();
+      st.busy = false;
+      if (consumed) {
+        sfx(eating ? 'warmth' : 'water');
+        const key = eating ? h.daily.ration : 'water';
+        UI.toast(`${D.MAT[key].name} −1 · 今日已${eating ? '用餐' : '喝水'}`, key, 2.2);
+      }
     } else if (id === 'barrel' && st.built.barrel) {
       collectRain();
       UI.toast(`雨水桶 <b>${st.inv.rain}</b> 份<small>可浇菜，用净水器处理后可以饮用。</small>`, 'rain', 2.6);
@@ -3436,6 +3496,12 @@
     if (!st) return;
     const bus = S.bus;
     const screen = bus.projection;
+    if (screen.playing) {
+      if (st.busy || st.sheet || !YW.Cabin.active() || !G.lifeInfo().parked) G.stopProjection();
+      else if (hero().lifeActivity?.id === 'watch' && hero().lifeActivity.progress < 1) {
+        G.setCabinPose('watch', clamp((S.t - screen.started) / 0.65, 0, 1));
+      }
+    }
     const drop = Number(screen.playing);
     if (screen.drop !== drop) {
       screen.drop = U.damp(screen.drop, drop, 7, dt);

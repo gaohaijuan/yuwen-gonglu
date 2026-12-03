@@ -18,7 +18,7 @@
     slots: {
       bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
       crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22, toilet: 114, waste: -24,
-      ac: 92, battery: 79, screen: 28, frontBow: 288, leftBow: -74, rightBow: 183,
+      ac: 92, battery: 79, screen: -28, frontBow: 224, leftBow: -74, rightBow: 183,
       idle: -36, driver: 177, hatchRoof: -30, dryrack: 151,
     },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
@@ -31,11 +31,12 @@
   });
   Art.rackBounds = [BUS.slots.dryrack - 36, BUS.roof - 61, 72, 50];
   Art.rearBowBounds = [-338, -105, 72, 47];
-  Art.screenBounds = [-8, -146, 73, 12];
+  const screenRail = [-62, -140, 66];
+  Art.screenBounds = [-62, -147, 58, 20];
   Art.bedDrawerBounds = [-208, -25, 94, 23];
   const bowMounts = (Art.bowMounts = {
     rear: { muzzle: [-330, -82], workAt: [-288, -75] },
-    front: { muzzle: [330, -82], workAt: [288, -75] },
+    front: { muzzle: [253, -182], workAt: [219, -168] },
     left: { muzzle: [-69, 31], workAt: [-74, 9] },
     right: { muzzle: [208, -181], workAt: [183, -166] },
   });
@@ -573,10 +574,14 @@
   function drawProjection(g, bus, t) {
     const built = bus.built.screen || 0;
     if (!built) return;
-    const [x, y, w] = Art.screenBounds, screen = bus.projection;
+    const [x, y, w] = screenRail, screen = bus.projection;
     const drop = (screen?.drop || 0) * 49;
     const down = y + 8;
     g.save();
+    // The transverse ceiling rail presents the screen toward the head of the bed.
+    g.translate(x, y);
+    g.transform(0.87, -0.105, 0, 1, 0, 0);
+    g.translate(-x, -y);
     g.globalAlpha *= clamp(built * 1.5, 0, 1);
     if (drop > 1) {
       fixturePanel(g, x + 3, down, w - 6, drop, 1.4, '#e2ddc7', '#c2bb9f');
@@ -698,7 +703,7 @@
   }
 
   function drawGarment(g, x, y, id, size, sway = 0, wet = false) {
-    const item = CLOTHES.items[id];
+    const item = id === 'quilt' ? CLOTHES.quilt : CLOTHES.items[id];
     if (!item) return;
     g.save(); g.translate(x, y); g.scale(size, size); g.transform(1, 0, sway / 28, 1, 0, 0);
     g.beginPath();
@@ -711,6 +716,13 @@
     g.fill(); stroke(g, 1.45, '#4a5150');
     g.beginPath(); g.moveTo(0, 4); g.lineTo(0, 27); g.moveTo(2, 11); g.lineTo(6, 11);
     stroke(g, 1.2, 'rgba(250,233,197,0.46)');
+    if (id === 'quilt') {
+      for (const y of [8, 14, 20, 25]) {
+        g.beginPath(); g.moveTo(-7, y); g.quadraticCurveTo(0, y + 2, 7, y);
+        stroke(g, 1.1, '#355a59');
+      }
+      Art.fillRR(g, -5, -1, 10, 3.6, 1.5, '#d6c8a0');
+    }
     g.restore();
   }
   Art.drawGarment = drawGarment;
@@ -739,6 +751,7 @@
       : Number(cabinStockOpen === 'wardrobe');
     if (open > 0.03 && bus.clothing) {
       g.save(); g.beginPath(); g.rect(-132, -124, 23, 50); g.clip();
+      if (bus.storedQuilt) drawGarment(g, -117, -114, 'quilt', garmentScale());
       Object.entries(bus.clothing.pieces).forEach(([id, piece], i) => {
         const taken = lifeActivity?.id === 'wardrobe' && lifeActivity.take === id && lifeActivity.progress > 0.6;
         if (id !== bus.clothing.worn && piece.state === 'clean' && !taken) {
@@ -931,8 +944,14 @@
       const recoil = shot ? clamp(1 - (t - shot.at) * 12, 0, 1) : 0;
       g.save();
       g.globalAlpha *= p || (0.46 + 0.14 * Math.sin(t * 6));
-      if (direction === 'rear' || direction === 'front') {
-        if (direction === 'front') g.scale(-1, 1);
+      if (direction === 'front') {
+        const mount = bowMounts.front;
+        const [x, y] = mount.workAt;
+        fixturePanel(g, x - 15, y - 3, 30, 5, 2, '#96a39c', '#546663');
+        // Two short feet on the solid crown above the curved windshield.
+        for (const dx of [-10, 8]) fixturePanel(g, x + dx, y + 1, 4, dx < 0 ? 2 : 9, 1, '#94a199', '#536662');
+        drawSideBow(g, mount, recoil);
+      } else if (direction === 'rear') {
         drawEndBow(g, recoil);
       } else drawSideBow(g, bowMounts[direction], recoil);
       g.restore();
@@ -1128,6 +1147,29 @@
     }
   }
 
+  function drawSewingMachine(g, bus, t) {
+    const x = BUS.slots.table + 11, y = -37;
+    g.save(); g.translate(x, y);
+    if (!bus.built.table) {
+      fixturePanel(g, -18, 1, 38, 4, 1.6, '#c99f73', '#987250');
+      g.beginPath(); g.moveTo(-15, 5); g.lineTo(13, 36); g.moveTo(16, 5); g.lineTo(-12, 36); stroke(g, 2.4, '#7d6d55');
+    }
+    fixturePanel(g, -16, -3, 33, 4, 1.4, '#748780', '#334d4d');
+    fixturePanel(g, 4, -17, 9, 15, 2, '#74978b', '#45655e');
+    fixturePanel(g, -12, -19, 24, 6, 2.6, '#94ad98', '#536f62');
+    fixturePanel(g, -12, -16, 4, 7, 1.1, '#89a194', '#506a60');
+    Art.fillRR(g, -2, -24, 4, 5, 1, '#c39578');
+    const feed = Math.sin(t * 10);
+    g.beginPath(); g.moveTo(-24 + feed, -4); g.lineTo(-4, -4.8); g.lineTo(-3, -2);
+    g.quadraticCurveTo(-15, -2, -19, 3); g.lineTo(-24, 9 + feed);
+    g.lineTo(-29, 6 + feed); g.closePath(); g.fillStyle = CLOTHES.quilt.color; g.fill(); stroke(g, 0.8, CLOTHES.quilt.shade);
+    g.beginPath(); g.moveTo(-10, -10); g.lineTo(-10, -6 + feed * 1.3); stroke(g, 0.9, '#e4d6ad');
+    g.beginPath(); g.arc(14, -13, 5, 0, TAU); g.fillStyle = '#526663'; g.fill(); stroke(g, 1.2);
+    g.beginPath(); g.moveTo(14, -13); g.lineTo(14 + 4 * Math.cos(t * 10), -13 + 4 * feed);
+    stroke(g, 1.1, '#cdbb93');
+    g.restore();
+  }
+
   function drawMeal(g, t, progress) {
     const x = BUS.slots.table, y = -42;
     if (progress < 0.9) drawSteam(g, x, y - 3, t, 0.4);
@@ -1167,9 +1209,27 @@
     g.quadraticCurveTo(x1 - 10, bottom - 3, x1 - 16, bottom);
     g.quadraticCurveTo(x0 + 5, bottom - 2, x0 - 1, bottom + 1);
     g.quadraticCurveTo(x0 + 1, -54, x0, top); g.closePath();
-    g.fillStyle = Art.vgrad(g, top, bottom, 'rgba(231,173,155,0.61)', 'rgba(154,97,103,0.82)');
+    g.fillStyle = Art.vgrad(g, top, bottom, 'rgba(225,180,163,0.90)', 'rgba(169,123,128,0.96)');
     g.fill(); stroke(g, 1.15, 'rgba(84,62,59,0.9)');
     g.clip();
+    if (progress >= CLOTHES.shower.undress && progress < CLOTHES.shower.dressed) {
+      // A single diffuse shadow on the fabric, clipped to the closed panel at every height.
+      const scrub = running ? Math.sin(t * 4.5) : 0;
+      g.save(); g.translate(-79 + scrub * 0.65, -5);
+      const height = clamp(Art.heroHeight(), 55, 82);
+      g.scale(height / 74, height / 74);
+      g.filter = 'blur(4px)';
+      g.globalAlpha *= 0.38;
+      g.beginPath(); g.ellipse(0, -62, 6.5, 9, -0.09, 0, TAU);
+      g.moveTo(-3, -55); g.quadraticCurveTo(-11, -50, -9, -34);
+      g.lineTo(-8, -7); g.lineTo(6, -7); g.lineTo(8, -36);
+      g.quadraticCurveTo(12, -51, 3, -54); g.closePath();
+      g.moveTo(3, -51); g.quadraticCurveTo(12, -48, 13, -44 + scrub * 2);
+      g.lineTo(4 + scrub * 1.7, -60 + scrub); g.lineTo(7, -62 + scrub);
+      g.quadraticCurveTo(22, -45, 16, -39); g.quadraticCurveTo(11, -37, 4, -44);
+      g.fillStyle = '#624e52'; g.fill();
+      g.restore();
+    }
     for (let i = 0; i < 5; i++) {
       const x = lerp(x0 + 4, x1 - 4, i / 4);
       const wave = Math.sin(t * 4.5 + i) * closed;
@@ -1261,7 +1321,7 @@
     g.fillStyle = 'rgba(240,232,214,0.85)'; g.save(); g.translate(14, -2); g.rotate(-0.25); g.fillRect(-6, -2, 12, 2.5); g.restore();
     // bed
     if (b.bed > 0.15) {
-      drawBed(g, s, b.bed, bedOccupied);
+      drawBed(g, s, b.bed, bedOccupied, bus.lifeActivity?.id === 'watch' ? bus.lifeActivity.progress : 0);
       if (b.bed > 0.95) drawBedDrawer(g, bus.drawerOpen || 0);
     }
     for (const [id, f] of CABIN_FIXTURE_ENTRIES) {
@@ -1273,7 +1333,8 @@
     }
     const activity = bus.lifeActivity;
     drawStorage(g, bus, s);
-    if (b.table > 0.95 && activity?.id === 'eat') drawMeal(g, t, activity.progress);
+    if (activity?.id === 'sew') drawSewingMachine(g, bus, t);
+    if (b.table > 0.95 && activity?.id === 'eat' && !activity.portable) drawMeal(g, t, activity.progress);
     if (b.stove > 0.95 && (activity?.id === 'cook' || activity?.id === 'cookVeg')) drawSteam(g, 76, -66, t);
     if (b.purifier > 0.95 && activity?.id === 'purify') {
       const a = (t * 4.8) % 1;
@@ -1313,7 +1374,7 @@
     g.restore();
   };
 
-  function drawBed(g, s, p, occupied) {
+  function drawBed(g, s, p, occupied, watching) {
     const k1 = Ease.outBounce(clamp((p - 0.15) / 0.25, 0, 1));
     const k2 = clamp((p - 0.38) / 0.2, 0, 1);
     const k3 = clamp((p - 0.55) / 0.25, 0, 1);
@@ -1327,7 +1388,7 @@
       g.save(); g.beginPath(); g.rect(-180, -60, 84 * Ease.outCubic(k3), 50); g.clip();
       Art.blit(g, s.blanket, -140, -20, 1, 1, 0, 1 - occupied); g.restore();
     }
-    if (k4 > 0) Art.blit(g, s.pillow, BUS.bed.pillowX, BUS.bed.pillowY, Ease.outBack(k4), Ease.outBack(k4));
+    if (k4 > 0) Art.blit(g, s.pillow, BUS.bed.pillowX - 10 * watching, BUS.bed.pillowY - 8 * watching, Ease.outBack(k4), Ease.outBack(k4), 1.04 * watching);
   }
 
   function drawEBox(g, fixed, t) {

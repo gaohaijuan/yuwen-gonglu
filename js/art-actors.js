@@ -92,7 +92,7 @@
   function clothingStyle(h) {
     const pose = h.lifeActivity;
     const style = (id) => id === CLOTHES.first ? null : CLOTHES.items[id];
-    if (h.quilt && pose?.id !== 'shower') return CLOTHES.quilt;
+    if (h.quilt && (pose?.id !== 'shower' || pose.progress < CLOTHES.shower.undress || pose.progress >= CLOTHES.shower.dressed)) return CLOTHES.quilt;
     if (pose?.id === 'shower' && pose.fresh && pose.progress >= CLOTHES.shower.dressed) return style(pose.fresh);
     if (pose?.id === 'shower' && pose.progress >= CLOTHES.shower.undress) return CLOTHES.base;
     if (pose?.id === 'dress' && pose.progress > 0.65) return style(pose.garment);
@@ -327,8 +327,8 @@
     }
     if (id === 'sew') {
       const feed = Math.sin(p * TAU * 6);
-      return { id, amount, seat: activity.table ? -17 : null, lean: 0.2,
-        hand: [11 + feed * 2, -42], other: [19, -42 + feed] };
+      return { id, amount, seat: activity.table ? -17 : null, lean: 0.08,
+        hand: [17 + feed * 1.8, -41], other: [22, -42 + feed] };
     }
     if (id === 'showCoat') {
       const lift = ramp(p, 0.09, 0.42);
@@ -438,7 +438,7 @@
   }
 
   function drawBottle(g, x, y, sip) {
-    g.save(); g.translate(x, y); g.rotate(-1.78 * sip);
+    g.save(); g.translate(x, y); g.rotate(-1.42 * sip);
     Art.fillRR(g, -1.6, -9, 3.2, 4.2, 0.6, '#acd1d3');
     g.beginPath(); Art.rr(g, -3.1, -5.7, 6.2, 12.8, 1.8);
     g.fillStyle = '#8bbbc4'; g.fill(); g.strokeStyle = '#3d656c'; g.lineWidth = 0.85; g.stroke();
@@ -604,9 +604,11 @@
       if (life.id === 'eat' || life.id === 'drink') {
         const sipping = life.id === 'drink', lift = sipping ? life.sip : life.bite;
         const eye = RIG.eye || [8 * K, -9 * K];
-        const lipX = 1 + eye[0] + 3 * K, lipY = headY + eye[1] + 7 * K;
+        const faceX = eye[0] + 2.3 * K, faceY = eye[1] + 4.2 * K;
+        const lipX = 1 + Math.cos(nod) * faceX - Math.sin(nod) * faceY;
+        const lipY = headY + Math.sin(nod) * faceX + Math.cos(nod) * faceY;
         target[0] = lerp(target[0], lipX + (sipping ? 8.8 : 8), lift);
-        target[1] = lerp(target[1], lipY + (sipping ? -1.8 : 2.5), lift);
+        target[1] = lerp(target[1], lipY + (sipping ? 1.4 : 2.5), lift);
       }
       const at = bendLimb(g, 'armF', RIG.armX.f, shY, target, life.amount);
       if (life.id === 'drink' && life.amount > 0.08) drawBottle(g, ...at, life.sip);

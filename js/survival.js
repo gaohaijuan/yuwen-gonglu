@@ -60,6 +60,7 @@
     return {
       hp: 100, thirst: 0, hunger: 0, cold: 0, toilet: 0, wasteDays: 0, waste: 0, coat: false,
       outdoorDay: 0, crew: '', delivery: 0, ...saved,
+      quiltOwned: !!(saved?.quiltOwned || saved?.coat),
       // Before the shared tank, all stored waste came from the toilet.
       wasteHasSewage: !!saved?.waste && (saved.wasteHasSewage ?? true),
       power: {

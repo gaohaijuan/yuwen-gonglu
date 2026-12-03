@@ -10,9 +10,9 @@
     { id: 'bed', item: 'bed', name: '小床', bounds: [-218, -63, 116, 63], actions: ['rest', 'bedRead', 'drawer'] },
     { id: 'wardrobe', item: 'wardrobe', name: '衣柜', bounds: Art.storageBounds.wardrobe, actions: ['wardrobe'] },
     { id: 'shower', item: 'shower', name: '淋浴间', bounds: [-104, -114, 55, 114], actions: ['shower', 'washClothes'] },
-    { id: 'table', item: 'table', name: '小餐桌', bounds: [-56, -57, 54, 57], actions: ['eat', 'read'] },
+    { id: 'table', item: 'table', name: '小餐桌', bounds: [-56, -57, 54, 57], actions: ['eat', 'drink', 'read', 'coat'] },
     { id: 'cabinet', item: 'cabinet', name: '储物柜', bounds: Art.storageBounds.cabinet, actions: ['storage'] },
-    { id: 'fridge', item: 'fridge', name: '车载冰箱', bounds: Art.storageBounds.fridge, actions: ['fridge'] },
+    { id: 'fridge', item: 'fridge', name: '车载冰箱', bounds: Art.storageBounds.fridge, actions: ['fridge', 'drink'] },
     { id: 'stove', item: 'stove', name: '小灶台', bounds: [53, -75, 52, 75], actions: ['cook', 'cookVeg'] },
     { id: 'purifier', item: 'purifier', name: '净水器', bounds: [-49, -141, 55, 66], actions: ['purify'] },
     { id: 'screen', item: 'screen', name: '幕布', bounds: Art.screenBounds, actions: ['project'] },
@@ -23,6 +23,8 @@
   ];
   const activities = {
     eat: { label: '坐下吃饭', doing: '正在吃饭', duration: 2.8 },
+    drink: { label: '喝一瓶净水' },
+    coat: { label: '用缝纫机做棉衣' },
     read: { label: '读几页书', doing: '正在看书', duration: 3.0, sound: 'page' },
     bedRead: { label: '坐床上看书', doing: '坐在床上看书', duration: 5.2, sound: 'page' },
     drawer: { label: '打开床底抽屉', doing: '拉开床底抽屉', duration: 0.82 },
@@ -42,7 +44,7 @@
     batteryCheck: { label: '查看蓄电池' },
     project: { label: '放下幕布 · 放映' },
   };
-  const serviceLabels = { toilet: '坐下如厕', dress: '正在换衣', wash: '正在搓洗' };
+  const serviceLabels = { drink: '正在喝水', eat: '正在用餐', sew: '正在用缝纫机缝制棉衣', showCoat: '整理保暖棉衣', toilet: '坐下如厕', dress: '正在换衣', wash: '正在搓洗' };
   const el = {};
   let selected, action, storageOpen = null, feedbackUntil = 0, entryShown = false;
   const sound = (name) => name && YW.Audio?.sfx(name);
@@ -140,6 +142,13 @@
     el.wardrobe.innerHTML = `<strong class="wardrobe-worn"></strong>` + Object.entries(CLOTHES.items).map(([id, item]) =>
       `<div class="wardrobe-piece"><i style="--garment:${item.color}"></i><b>${item.name}</b><small></small>
         <button type="button" data-wear="${id}">换上${item.name}</button></div>`).join('');
+    el.quilt = document.createElement('div');
+    el.quilt.className = 'wardrobe-piece';
+    el.quilt.innerHTML = `${D.ICON.quilt}<b>保暖棉衣 ×1</b><small></small><button type="button"></button>`;
+    el.quiltStatus = el.quilt.querySelector('small');
+    el.quiltButton = el.quilt.querySelector('button');
+    el.quiltButton.addEventListener('click', () => G.state().survival.coat ? G.storeQuilt() : G.openCoat());
+    el.wardrobe.append(el.quilt);
     el.inventory.append(el.wardrobe);
     el.drawer = document.createElement('div');
     el.drawer.className = 'bed-drawer-stock';
@@ -223,6 +232,7 @@
     if (action || G.state().busy) return;
     const station = stations.find((item) => item.id === id);
     if (!station || station === selected) return;
+    G.stopProjection();
     selected = station;
     feedbackUntil = 0;
     setStorage(null);
@@ -304,10 +314,27 @@
     }
     if (!station.actions.includes(id)) return;
     if (id === 'project') {
+      if (!S.bus.projection.playing) {
+        const blocked = G.projectionBlocked();
+        if (blocked) { note(blocked, 'warn'); return; }
+        const walk = { id: 'watch', walking: true };
+        action = walk;
+        setText(el.doing, '走向床头');
+        updateControls();
+        const reached = await G.walkCabin('bed', 'watch', () => action === walk);
+        if (action !== walk) return;
+        action = null;
+        if (!reached) return;
+      }
       const result = G.toggleProjection();
       note(result.text, result.tone);
       updateControls();
       return;
+    }
+    if (id === 'coat') { G.openCoat(); return; }
+    if (id === 'drink') {
+      if (st.survival.daily.drank || !st.inv.water) { note(st.survival.daily.drank ? '今天已经喝过水了。' : '车上缺净水。', 'warn'); return; }
+      G.lifeAction('drink'); return;
     }
     if (id === 'toilet') { G.lifeAction(id); return; }
     if (id === 'climate') { G.openClimate(); return; }
@@ -449,6 +476,10 @@
       setDisabled(button, st.busy || (id === 'defend' && (camp || dawn)) ||
         (['washClothes', 'dryrack', 'climate'].includes(id) && !G.lifeInfo().parked) ||
         (id === 'toilet' && (!G.lifeInfo().parked || st.survival.daily.relieved)));
+      if (id === 'coat') {
+        setText(button, st.survival.coat ? '保暖棉衣 ×1 · 已穿上' : st.survival.quiltOwned ? '穿上棉衣' : '用缝纫机做棉衣');
+        setDisabled(button, st.busy || st.survival.coat || !G.lifeInfo().parked);
+      }
       if (id === 'dryrack') setText(button, G.rackStatus());
       if (id === 'climate') setText(button, `空调设置 · ${D.POWER.labels[YW.Survival.climateMode(st)]}`);
       if (id === 'project') setText(button, S.bus.projection.playing ? '收起幕布' : '放下幕布 · 放映 1 格电');
@@ -520,6 +551,10 @@
       }
       if (storageOpen === 'wardrobe') {
         const clothing = st.survival.clothing;
+        setHidden(el.quilt, !st.survival.quiltOwned);
+        setText(el.quiltStatus, st.survival.coat ? '正在穿' : '收在衣柜');
+        setText(el.quiltButton, st.survival.coat ? '脱下收好' : '穿上');
+        setDisabled(el.quiltButton, st.busy || !!action || !G.lifeInfo().parked);
         setText(el.worn, `正在穿 ${(CLOTHES.items[clothing.worn] || CLOTHES.base).name}`);
         for (const { id, button, status } of el.garments) {
           const worn = clothing.worn === id, state = clothing.pieces[id].state;

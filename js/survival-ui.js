@@ -85,7 +85,7 @@
     const wcText = d.relieved ? '今天已如厕' : h.toilet ? `已憋 ${h.toilet} 天 · ${R.toilet} 天会死亡` : built.toilet ? '车内可用' : '车外可能遇到僵尸';
     const forecast = Survival.fatalCold(st) ? '今晚会失温' : p.freezing ? '今晚降温' : p.nextCold ? '明晚要降温' : '气温平稳';
     const heating = Survival.climateMode(st) === 'heat';
-    const tempText = heating ? '暖风已开启' : h.coat ? '已穿保暖棉衣' : `${forecast} · 布料 ${inv.cloth}/${R.coatCloth}`;
+    const tempText = heating ? '暖风已开启' : h.coat ? '保暖棉衣 ×1 · 已穿上' : h.quiltOwned ? '保暖棉衣 ×1 · 已收好' : `${forecast} · 布料 ${inv.cloth}/${R.coatCloth}`;
     const age = Survival.freshRemaining(st);
     const freshText = built.fridge ? '生菜和热餐已自动冷藏' : age !== null ? `最早一批还有 ${age} 晚会变质` : '生菜和热餐常温放 5 晚会变质';
     const cleanText = h.waste
@@ -96,7 +96,7 @@
       (built.toilet ? '' : btn('build-toilet', '装马桶', !mayPark));
     return `
       <div class="life-meter"><b>第${UI.dayName(st.day)}天 · 生命 ${h.hp}/100</b><progress aria-label="生命值" max="100" value="${h.hp}"></progress></div>
-      ${row('cloth', '防寒', tempText, (h.coat ? '' : btn('coat', '制作棉衣', !mayPark)) +
+      ${row('cloth', '防寒', tempText, (h.coat ? '' : btn('coat', h.quiltOwned ? '穿上棉衣' : '制作棉衣', !mayPark)) +
         (built.ac ? btn('climate', '空调', !mayPark) : ''), (p.freezing || p.nextCold) && !h.coat && !heating)}
       ${row('food', '吃饭', eatText, btn('eat', d.ration ? '已完成' : p.hasFood ? '吃一顿' : '缺口粮', !enabled || !!d.ration || !p.hasFood), !!h.hunger && !d.ration)}
       ${row('water', '喝水', drinkText, btn('drink', d.drank ? '已完成' : inv.water ? '喝一瓶' : '缺净水', !enabled || d.drank || !inv.water), !!h.thirst && !d.drank)}
