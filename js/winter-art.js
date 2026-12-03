@@ -14,15 +14,21 @@
   // sprite: file, size in world units (w = width, hu = height), foot = fraction of the picture below the ground line
   const SPR = {};
   const sprite = (id, size, foot = 0.02) => { SPR[id] = { img: load(`assets/winter/${id}.webp`), ...size, foot }; };
-  sprite('cabin', { w: 400 }); sprite('garden1', { w: 175 }); sprite('garden2', { w: 185 }); sprite('pond1', { w: 215 }); sprite('pond2', { w: 225 });
+  sprite('cabin', { w: 400 }); sprite('garden1', { w: 175 }); sprite('pond1', { w: 215 }); sprite('pond2', { w: 225 });
   sprite('logs', { w: 140 }); sprite('firering', { w: 110 }); sprite('kiln', { w: 230 });
   sprite('palisade', { hu: 96 }); sprite('gate', { hu: 100 }); sprite('tower', { hu: 200 }); sprite('icehole', { w: 120 }, 0.06);
   sprite('rack', { hu: 80 }); sprite('scree', { w: 120 }); sprite('planks', { hu: 92 }); sprite('straw', { w: 120 }); sprite('bunk', { w: 130 });
+  // inside the cave (no snow): sizes are given where they are drawn
+  for (const id of ['stump', 'tripod', 'woodpile', 'shelf', 'lantern']) sprite(id, { w: 40 });
+  // spring versions (no snow) of everything that stands in the valley after the thaw; same sizes as the winter ones
+  const SPRING = ['palisade', 'gate', 'tower', 'rack', 'scree', 'logs', 'kiln', 'planks', 'garden1', 'cabin', 'pond1', 'pond2'];
+  for (const id of SPRING) SPR[id + '_sp'] = { ...SPR[id], img: load(`assets/winter/${id}_sp.webp`) };
+  SPR.garden2 = { ...SPR.garden1, img: load('assets/winter/garden2_sp.webp') };   // the bed full of grown vegetables (spring only)
   for (const id of ['he', 'xu', 'lan']) SPR[id] = { img: load(`assets/winter/${id}.webp`), h: 1.02, foot: 0.01 };
 
   // where things stand, as a fraction of the valley width (measured on the painted plate)
   const X = { forest: 0.035, wallL: 0.075, scree: 0.135, cave: 0.269, fire: 0.269, arrive: 0.52, logs: 0.405, rack: 0.437,
-    wallR: 0.475, wall: 0.475, tower: 0.5, guest: 0.53, kiln: 0.665, river: 0.86, garden: 0.52, cabin: 0.6, pond: 0.705, wallR2: 0.765 };
+    wallR: 0.475, wall: 0.475, tower: 0.5, guest: 0.53, kiln: 0.665, river: 0.86, garden: 0.548, cabin: 0.6, pond: 0.705, wallR2: 0.765 };
   const CRACK = [0.2625, 0.345];          // the smoke crack above the cave, plate fractions
   const SPRING_EDGE = 0.75;               // the thawed river bank: nobody walks on the water
   const LABEL_DX = { cave: 0.04, fire: -0.035 };
@@ -59,7 +65,7 @@
     logs: (g) => { for (const [x, y] of [[-40, -10], [-12, -10], [16, -10], [-26, -28], [2, -28]]) { poly(g, [[x, y - 8], [x + 30, y - 8], [x + 30, y + 8], [x, y + 8]], '#806a54'); oval(g, x + 30, y, 7, 8, '#caad87'); } },
     firering: (g) => { for (let i = 0; i < 7; i++) oval(g, -36 + i * 12, -6, 8, 6, '#8e9a9a'); },
     kiln: (g) => { poly(g, [[-90, 0], [-90, -70], [-60, -110], [60, -110], [90, -70], [90, 0]], '#aa7965'); oval(g, 0, -30, 30, 34, '#3f3f3c'); },
-    garden1: (g) => { poly(g, [[-80, 0], [-80, -26], [80, -26], [80, 0]], '#8c7459'); }, garden2: (g) => { poly(g, [[-80, 0], [-80, -60], [80, -60], [80, 0]], 'rgba(150,190,190,.5)'); },
+    garden1: (g) => { poly(g, [[-80, 0], [-80, -26], [80, -26], [80, 0]], '#8c7459'); },
     pond1: (g) => { oval(g, 0, -8, 100, 22, '#7d9aa0'); oval(g, 0, -10, 84, 16, '#4e7c89'); }, pond2: (g) => { oval(g, 0, -8, 100, 22, '#7d9aa0'); oval(g, 0, -10, 84, 16, '#4e7c89'); },
     cabin: (g) => { poly(g, [[-180, 0], [-180, -150], [180, -150], [180, 0]], '#9a7a58'); poly(g, [[-200, -150], [0, -250], [200, -150]], '#6b8a80'); },
     straw: (g) => { poly(g, [[-60, 0], [-56, -12], [56, -12], [60, 0]], '#c7a463'); poly(g, [[-40, -12], [-36, -22], [30, -22], [34, -12]], '#7e8a8e'); },
@@ -106,6 +112,7 @@
     return [w, w * s.img.naturalHeight / s.img.naturalWidth];
   }
   function drawSprite(g, id, x, y, opts = {}) {
+    if (cur.spring && ok(SPR[id + '_sp']?.img)) id += '_sp';
     const s = SPR[id];
     if (!s || !ok(s.img)) {
       const fb = FALLBACK[id];
@@ -231,9 +238,10 @@
     if (!v.spring && home.hole) drawSprite(g, 'icehole', sx('river'), gy + 6 * k, { pop: popOf('river') });
     // spring: the fields and the cabin inside the moved-out wall
     if (v.spring) {
-      if (home.garden) drawSprite(g, 'garden1', sx('garden'), gy, { pop: popOf('garden') });
       if (home.pond) drawSprite(g, home.fish >= 0 ? 'pond2' : 'pond1', sx('pond'), gy + 4 * k, { pop: popOf('pond') });
       if (home.cabins) { shadow(g, sx('cabin'), gy, 200 * k, 0.18); drawSprite(g, 'cabin', sx('cabin'), gy, { pop: popOf('cabin') }); }
+      // the low bed sits in front of the cabin's corner, clear of the watchtower legs
+      if (home.garden) drawSprite(g, home.crop === 2 && ok(SPR.garden2.img) ? 'garden2' : 'garden1', sx('garden'), gy + 3 * k, { pop: popOf('garden') });
     }
     // the palisade: a wall end on each side of the camp (Kingdom-style), a gate on the river side, the watchtower by it
     if (home.wall) {
@@ -303,14 +311,25 @@
     }
   }
 
-  /* ---- inside the cave at night: fire, bedding, everyone around it, the bus wall at the mouth ---- */
-  const ROOM = { fire: [0.5, 0.705], floor: 0.735, back: 0.69, mouth: 0.915, beds: [[0.27, 'straw'], [0.15, 'bunk'], [0.36, 'straw'], [0.72, 'straw']] };
+  /* ---- inside the cave at night: fire, bedding, everyone around it, the bus wall at the mouth ----
+     Same scale as the close-up search rooms on this painting (stage height / 175 per rig unit), so the hero is
+     as big here as when they cleared the cave. Positions are fractions of the painted room (w-cave.webp). */
+  const ROOM = {
+    fire: [0.5, 0.705], floor: 0.765, back: 0.7,
+    // the painted opening on the right, traced on the picture (x, y fractions)
+    mouth: [[1, 0.13], [0.9625, 0.194], [0.9406, 0.239], [0.928, 0.311], [0.922, 0.378], [0.922, 0.467], [0.928, 0.533],
+      [0.941, 0.6], [0.956, 0.667], [0.969, 0.711], [1, 0.72]],
+    // bedding along the back wall, in order of the room upgrades: [x, sprite, width in rig units]
+    beds: [[0.25, 'straw', 80], [0.11, 'bunk', 86], [0.75, 'straw', 80], [0.84, 'straw', 80]],
+  };
+  // around the fire, in rig units from its centre: [dx, facing]; the hero takes the first seat
+  const SEATS = [[-62, 1], [58, -1], [100, -1], [-108, 1]];
   function drawCave(scene, v, alpha) {
     const { ctx: g, vw: w, vh: h } = scene;
     const { home, time: t, people, dog, walker } = v;
     g.save();
     g.globalAlpha = alpha;
-    // cover-fit the painted room
+    // cover-fit the painted room, exactly like the search close-up
     let ox = 0, oy = 0, cw = w, ch = h;
     if (ok(caveRoom)) {
       const z = Math.max(w / caveRoom.naturalWidth, h / caveRoom.naturalHeight);
@@ -318,55 +337,69 @@
       g.drawImage(caveRoom, ox, oy, cw, ch);
     } else { g.fillStyle = '#3b4246'; g.fillRect(0, 0, w, h); }
     const at = (fx, fy) => [ox + fx * cw, oy + fy * ch];
-    const k = ch / 720 * 0.95;   // the room is a close-up: people a bit larger than in the valley
+    const R = ch / 175;                       // px per rig unit (scavenge.js actorScale)
     const [fx, fy] = at(...ROOM.fire);
-    const floor = oy + ROOM.floor * ch;
-    // night: cool dark, then the firelight
-    g.fillStyle = `rgba(14,22,34,${home.fire ? 0.5 : 0.66})`; g.fillRect(0, 0, w, h);
-    g.globalCompositeOperation = 'lighter';
-    if (home.fire || home.heater) glow(g, fx, fy - 40 * k, (260 + home.fire * 60) * k, 'rgba(255,150,70,A)', home.fire ? 0.32 + home.fire * 0.06 : 0.12);
-    g.globalCompositeOperation = 'source-over';
-    // the bus seen from inside, blocking the mouth on the right
+    const floor = oy + ROOM.floor * ch, back = oy + ROOM.back * ch;
+    // the mouth: daylight in the painting becomes the bus side (or the night outside)
+    g.save();
+    g.beginPath(); ROOM.mouth.forEach(([x, y], i) => { const [px, py] = at(x, y); i ? g.lineTo(px, py) : g.moveTo(px, py); });
+    g.closePath(); g.clip();
+    g.fillStyle = '#1b2530'; g.fillRect(0, 0, w, h);
     if (home.blocked) {
+      // the bus parked across the mouth, seen side-on from inside: its body fills the opening
       g.save();
-      g.beginPath(); g.rect(ox + cw * ROOM.mouth, 0, w, h); g.clip();
-      g.fillStyle = '#26323a'; g.fillRect(ox + cw * ROOM.mouth, 0, w, h);
-      g.translate(ox + cw * 1.12, floor + 6 * k); g.scale(k * 1.25, k * 1.25); g.translate(0, -Art.BUS.ground);
+      const [mx] = at(0.93, 0);
+      g.translate(mx + 60 * R, oy + 0.75 * ch); g.scale(-R, R); g.translate(0, -Art.BUS.ground);   // its far side faces the fire
+      Art.drawBusInterior(g, scene.bus, t, { rain: 0 });
       Art.drawBusBody(g, scene.bus, t, { rain: 0 });
       g.restore();
-      g.fillStyle = 'rgba(14,22,34,.45)'; g.fillRect(ox + cw * ROOM.mouth, 0, w, h);
-      if (home.sealed) { drawSpriteAt(g, 'planks', ox + cw * (ROOM.mouth + 0.01), oy + ROOM.back * ch, k * 1.6); }
     }
+    g.restore();
+    // night: cool dark everywhere, then the firelight
+    g.fillStyle = `rgba(14,22,34,${home.fire ? 0.5 : 0.66})`; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    if (home.fire || home.heater) glow(g, fx, fy - 40 * R, (90 + home.fire * 18) * R, 'rgba(255,150,70,A)', home.fire ? 0.32 + home.fire * 0.06 : 0.12);
+    g.globalCompositeOperation = 'source-over';
     // bedding along the back wall
     const nBeds = Math.min(4, [1, 2, 4][home.room]);
-    for (let i = 0; i < nBeds; i++) { const [bx, id] = ROOM.beds[i]; drawSpriteAt(g, id, ox + bx * cw, oy + ROOM.back * ch, k * 1.35); }
-    // the fire ring and the flames
+    for (let i = 0; i < nBeds; i++) {
+      const [bx, id, size] = ROOM.beds[i];
+      drawSpriteAt(g, id, ox + bx * cw, back, R, false, { w: size });
+    }
+    // the household: a crate shelf with the lantern, split wood stacked by the fire
+    drawSpriteAt(g, 'shelf', ox + 0.6 * cw, back, R, false, { w: 44 });
+    drawSpriteAt(g, 'lantern', ox + 0.6 * cw + 10 * R, back - 22 * R, R, false, { w: 11 });
+    if (home.stock.fuel > 0) drawSpriteAt(g, 'woodpile', ox + 0.415 * cw, back, R, false, { w: home.stock.fuel >= 6 ? 34 : 26 });
+    // the fire and its sparks
     if (home.fire) {
-      flames(g, fx, fy - 2 * k, home.fire, t, k * 1.3);
+      flames(g, fx, fy - 2 * R, home.fire, t, R * 0.85);
       for (let i = 0; i < 5; i++) {
         const q = (t * 0.8 + i * 0.2) % 1;
         g.fillStyle = `rgba(255,199,117,${(1 - q) * 0.8})`;
-        g.beginPath(); g.arc(fx + (seed(i + 43) - 0.5) * 30 * k + q * 12 * k, fy - 30 * k - q * 120 * k, 2 * k * (1 - q), 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(fx + (seed(i + 43) - 0.5) * 12 * R + q * 5 * R, fy - 12 * R - q * 45 * R, 0.8 * R * (1 - q), 0, Math.PI * 2); g.fill();
       }
     }
-    // everyone around the fire
-    const seats = [[-150, 1], [130, -1], [190, -1], [-215, 1]];
+    // the pot hangs over the fire on its tripod
+    drawSpriteAt(g, 'tripod', fx, fy + 4 * R, R, false, { w: 42 });
+    // everyone around the fire: residents stand and warm their hands, the hero sits on a stump
     people.forEach((p, i) => {
-      const [dx, dir] = seats[i + 1] || [220 + i * 40, -1];
-      drawSpriteAt(g, p.id, fx + dx * k, floor + 4 * k, k * 1.2, dir < 0);
+      const [dx, dir] = SEATS[i + 1] || [140 + i * 20, -1];
+      drawSpriteAt(g, p.id, fx + dx * R, floor, R, dir < 0);
     });
     if (dog && Art.drawDog) {
-      g.save(); g.translate(fx - 95 * k, floor + 6 * k); g.scale(k * 1.15, k * 1.15);
+      g.save(); g.translate(fx - 28 * R, floor + 2 * R); g.scale(R, R);
       Art.drawDog(g, { ...dog, state: 'lie', dir: 1 }, t);
       g.restore();
     }
-    g.save(); g.translate(fx + seats[0][0] * k, floor + 6 * k); g.scale(k * 1.15, k * 1.15);
+    const hx = fx + SEATS[0][0] * R;
+    drawSpriteAt(g, 'stump', hx + 5 * R, floor, R, false, { w: 26 });
+    g.save(); g.translate(hx, floor - 9 * R); g.scale(R, R);   // sitting: the shins reach down to the floor
     Art.drawHero(g, { ...walker, state: 'sit', dir: 1, hold: null, reach: null, x: undefined, y: undefined }, t);
     g.restore();
     g.restore();
   }
-  function drawSpriteAt(g, id, x, y, k, flip) {
-    const s = SPR[id];
+  function drawSpriteAt(g, id, x, y, k, flip, override) {
+    const s = override && SPR[id] ? { ...SPR[id], w: undefined, hu: undefined, h: undefined, ...override } : SPR[id];
     if (!s || !ok(s.img)) {
       const fb = FALLBACK[id]; if (!fb) return;
       g.save(); g.translate(x, y); g.scale(k * (flip ? -1 : 1), k); fb(g, cur.t); g.restore(); return;
@@ -381,7 +414,8 @@
   W.draw = function (scene, v) {
     const { ctx: g, vw: w, vh: h, dpr } = scene;
     layout(w, h);
-    cur = { t: v.time };
+    X.wall = v.home.wall >= 4 ? X.wallR2 : X.wallR;   // after the spring expansion the gate stands by the river
+    cur = { t: v.time, spring: v.spring };
     const target = clamp(v.walker.x - w * 0.45, 0, Math.max(0, view.bw - w));
     cam.x = cam.ready ? damp(cam.x, target, 3.2, v.dt || 0.016) : target;
     cam.ready = true;

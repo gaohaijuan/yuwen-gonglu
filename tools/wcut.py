@@ -1,10 +1,12 @@
 # cut winter sprites: single objects (drop floating bits above, e.g. painted smoke) or a 3x3 sheet
-import sys, json, subprocess, os
+# 图像 Python：环境变量 YW_IMG_PY（装了 Pillow、numpy、opencv 的虚拟环境），不设时用当前解释器
+import sys, json, subprocess, os, tempfile
 from PIL import Image
-root='/home/dev/orca/projects/末日求生'
+root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY=os.environ.get('YW_IMG_PY') or sys.executable
 def cut(name):
-    out=f'/tmp/wc_{name}'
-    subprocess.run(['/tmp/imgvenv/bin/python','-I',f'{root}/tools/cut_sheet.py',f'{root}/art/raw/{name}.png',out],check=True,capture_output=True)
+    out=os.path.join(tempfile.gettempdir(),f'wc_{name}')
+    subprocess.run([PY,'-I',f'{root}/tools/cut_sheet.py',f'{root}/art/raw/{name}.png',out],check=True,capture_output=True)
     return out, json.load(open(f'{out}/parts.json'))
 def merge(out, parts, dst, maxw):
     x0=min(p['x'] for p in parts); y0=min(p['y'] for p in parts)
@@ -31,4 +33,4 @@ def sheet(name, ids, cols=3, rows=3, maxw=520):
         elif id: print('MISSING',id)
 mode=sys.argv[1]
 if mode=='single': single(sys.argv[2],sys.argv[3],int(sys.argv[4]) if len(sys.argv)>4 else 900)
-elif mode=='sheet': sheet(sys.argv[2],sys.argv[3].split(','))
+elif mode=='sheet': sheet(sys.argv[2],sys.argv[3].split(','),*map(int,sys.argv[4:6]))   # optional: cols rows (default 3 3)

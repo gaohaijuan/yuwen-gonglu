@@ -76,7 +76,7 @@
     // 第六章 · 雪线下的家 (gathering in the valley)
     wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '拾木料和柴', doing: '劈柴捡木料中', prop: 'lumber', place: [63, 77, 16], key: '1' },
     wCreek: { bg: 'w-creek', title: '松溪谷 · 溪边石滩', action: '翻找石滩', doing: '搬石头中', prop: 'box', place: [63, 77, 17], key: '2' },
-    wCave: { bg: 'w-cave', title: '松溪谷 · 溪边岩洞', action: '查看洞里的旧铺盖', doing: '翻找前人留下的东西', prop: 'box', place: [36, 78, 17], key: '1' },
+    wCave: { bg: 'w-cave', title: '松溪谷 · 溪边岩洞', action: '翻看前人留下的纸箱', doing: '翻找前人留下的东西', prop: 'box', place: [36, 78, 17], key: '1' },
     wKiln: { bg: 'w-kiln', title: '松溪谷 · 旧砖窑', action: '挑砖和旧铁', doing: '挑拣砖块中', prop: 'crate', place: [63, 77, 21], key: '3' },
     // 第四章 · 大桥封锁线
     bridgeRelief: { bg: 'ck-relief', title: '桥头检查站 · 应急物资车', action: '搬物资箱', doing: '翻找物资箱中', prop: 'crate', place: [63, 77, 21], key: '1' },

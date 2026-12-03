@@ -123,7 +123,7 @@
     if (id === 'cave') return caveTask();
     if (id === 'fire') {
       const lit = home.fire;
-      return offer('洞里的火塘', `顶上的石缝把烟抽出去。已添 ${lit}/3 捆柴，今夜洞里预计 ${signed(warmth())}。`,
+      return offer('洞里的火塘', `顶上的石缝把烟抽出去。已添 ${lit}/3 捆柴，洞里现在 ${signed(warmth())}${lit < 3 ? `，再添一捆能到 ${signed(warmth() + 5)}` : ''}。`,
         lit < 3 ? (lit ? '再添一捆柴' : '生火') : '', () => { home.fire++; }, { cost: { fuel: 1 }, reward: '火更旺了', sound: 'flame' });
     }
     if (id === 'scree') {
@@ -638,6 +638,7 @@
   };
 
   H.active = () => !!root;
+  H.busy = () => !!root && (!!job || busy || modal);   // test hook: something is still playing out
   H.state = () => home;
   H.close = function () {
     if (!root) return;

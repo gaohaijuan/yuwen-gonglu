@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # usage: winter_lane.sh name:ref name:ref ...   (stops at the first failure)
-cd /home/dev/orca/projects/末日求生
+cd "$(dirname "$0")/.."
 for job in "$@"; do
   n="${job%%:*}"; r="${job#*:}"
   out=$(tools/art_gen.sh "$n" "$r"); echo "$out"

@@ -1,0 +1,11 @@
+A sprite sheet of separate spring camp objects for the side-scrolling cozy post-apocalyptic game 余温公路. These are the SAME nine objects as in the attached reference sheet (same designs, same proportions, same flat storybook style: clean flat colour shapes, thin dark-brown outlines, soft cel shading, light from the top-left, warm muted palette), but now it is early spring after the thaw: absolutely NO snow, no frost and no ice anywhere. Wood looks slightly damp and weathered, with a little fresh green moss or a few grass tufts at the base. Every object in pure side elevation (straight-on, no perspective), standing on its own flat ground line, all at one consistent scale (a person would be about as tall as the palisade). Arrange nine objects in a tidy 3x3 grid with wide empty gaps, no two touching, nothing touching the image edges:
+1. one straight section of a defensive palisade: five tall vertical pine logs with sharpened pointed tops, lashed with rope and one horizontal cross log;
+2. a reinforced palisade gate section: heavier sharpened logs, two dark iron bands, a log gate in the middle with a wooden bar, same height as item 1;
+3. a small wooden watchtower on four log legs with diagonal braces, a ladder, a railed platform and a little pitched plank roof, about twice as tall as the palisade;
+4. a fish drying rack: an A-frame of branches with two horizontal poles hung with rows of silver fish;
+5. a pile of grey broken rocks and loose scree stones with a pick leaning against it;
+6. a neat stack of split firewood logs with a chopping block and an axe stuck in it;
+7. a small old abandoned brick kiln: a rounded brick dome with an arched dark opening, a few fallen bricks and a rusty iron rod frame on top;
+8. a rough plank wall panel: wide weathered boards nailed to two log posts, with a small low door hatch, as tall as the palisade;
+9. a small vegetable bed: a low rectangular raised bed of planks filled with dark soil and a row of small green seedlings.
+Background: one flat pure magenta #FF00FF everywhere. No people, no animals, no text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows on the background. Wide 16:9 image.

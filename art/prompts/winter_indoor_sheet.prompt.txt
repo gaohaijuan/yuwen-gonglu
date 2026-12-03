@@ -1,0 +1,11 @@
+A sprite sheet of separate objects for INSIDE a dry winter cave where survivors sleep, for the side-scrolling cozy post-apocalyptic game 余温公路, drawn exactly in the flat storybook style of the attached reference sheet: clean flat colour shapes, thin dark-brown outlines, soft cel shading, light from the top-left, warm muted palette. These objects are indoors under rock: absolutely NO snow, no frost and no ice on any of them. Every object in pure side elevation (straight-on, no perspective), standing on its own flat ground line, all at one consistent scale (a person would be about 1.6 times as tall as the bunk bed), no cast shadows. Arrange nine objects in a tidy 3x3 grid with wide empty gaps, no two touching, nothing touching the image edges:
+1. a rough log bunk bed (two levels) with grey striped wool blankets and rolled pillows, same design as the bunk in the reference sheet but with no snow at all;
+2. a short sawn tree stump used as a stool, flat top, about knee height;
+3. a low bench made of one split log on two short log legs, about three times as long as it is tall;
+4. a neat stack of split firewood leaned against nothing, about knee height;
+5. a cooking tripod of three branches lashed at the top with a blackened iron pot hanging on a chain (no fire under it);
+6. a wooden water bucket with a rope handle;
+7. a battered tin camping lantern, unlit;
+8. a wooden crate used as a shelf, open side facing the viewer, holding a few tins and a folded cloth;
+9. a coiled rope and a hatchet resting on a small chopping block.
+Background: one flat pure magenta #FF00FF everywhere. No people, no animals, no text, no letters, no numbers, no watermark, no logos, no UI. Wide 16:9 image.

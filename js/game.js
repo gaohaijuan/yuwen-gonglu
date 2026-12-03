@@ -3408,7 +3408,7 @@
           <div><span>生命值</span><b>${st.survival.hp}<small>/100</small></b></div>
         </div>
         ${riders.length ? `<p class="stopline">一起抵达 · <b>${riders.join('、')}</b></p>` : ''}
-        <p class="winter-lead">第一场雪快到了。港湾的人说，松溪谷背风，有一块可以安家的空地。</p>
+        <p class="winter-lead">第一场雪快到了。港湾的暖房早已住满，余温号的柴油也撑不过一冬。港湾的人说，松溪谷的崖下有一处干燥的岩洞，坡下的河结了冰也能凿洞钓鱼。</p>
         <div class="row">
           <button class="btn ghost sm" id="harborLookBtn">看看港湾</button>
           <button class="btn ghost sm" id="againBtn">返回标题</button>
