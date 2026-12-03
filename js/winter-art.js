@@ -1,343 +1,126 @@
-/* 第六章 · 雪线下的家 — the valley on the main canvas.
-   Everything is painted by Codex (assets/winter/*, assets/winter-valley.webp) and drawn at ONE scale:
-   world units match the road scenes (the bus is ~545 units long, the hero ~67 tall), so the bus,
-   the hero, the dog and the houses keep the proportions they have everywhere else. The valley is
-   wider than the screen and the camera follows the hero. */
+/* 第六章 · 松溪谷 — the valley on the main canvas, and the cave interior at night.
+   All pictures are painted by Codex (assets/winter-cave*.webp, assets/winter/*, assets/scavenge/w-cave.webp).
+   One scale everywhere: world units match the road scenes (the bus is ~545 units long, the hero ~67 tall).
+   The plate is drawn 1:1 with the world, so the cave mouth in the painting is where the bus parks. */
 (function () {
   'use strict';
   const YW = window.YW, { Art, U } = YW;
-  const { clamp, lerp, damp } = U;
+  const { clamp, damp } = U;
 
   const load = (src) => { const img = new Image(); img.src = src; return img; };
   const ok = (img) => img && img.complete && img.naturalWidth > 0;
-  const bg = load('assets/winter-valley.webp');
-  // sprite: file, width in world units, foot offset (fraction of the picture height below the ground line)
+  const plates = { winter: load('assets/winter-cave.webp'), spring: load('assets/winter-cave-spring.webp') };
+  const caveRoom = load('assets/scavenge/w-cave.webp');
+  // sprite: file, size in world units (w = width, hu = height), foot = fraction of the picture below the ground line
   const SPR = {};
-  const sprite = (id, w, foot = 0.02) => { SPR[id] = { img: load(`assets/winter/${id}.webp`), w, foot }; };
-  sprite('shelter', 340); sprite('cabin', 420); sprite('brick', 560); sprite('brick2', 740);
-  sprite('garden1', 175); sprite('garden2', 185); sprite('pond1', 215); sprite('pond2', 225);
-  sprite('fence1', 150); sprite('fence2', 150); sprite('logs', 150); sprite('firering', 110); sprite('kiln', 250);
+  const sprite = (id, size, foot = 0.02) => { SPR[id] = { img: load(`assets/winter/${id}.webp`), ...size, foot }; };
+  sprite('cabin', { w: 400 }); sprite('garden1', { w: 175 }); sprite('garden2', { w: 185 }); sprite('pond1', { w: 215 }); sprite('pond2', { w: 225 });
+  sprite('logs', { w: 140 }); sprite('firering', { w: 110 }); sprite('kiln', { w: 230 });
+  sprite('palisade', { hu: 96 }); sprite('gate', { hu: 100 }); sprite('tower', { hu: 200 }); sprite('icehole', { w: 120 }, 0.06);
+  sprite('rack', { hu: 80 }); sprite('scree', { w: 120 }); sprite('planks', { hu: 92 }); sprite('straw', { w: 120 }); sprite('bunk', { w: 130 });
   for (const id of ['he', 'xu', 'lan']) SPR[id] = { img: load(`assets/winter/${id}.webp`), h: 1.02, foot: 0.01 };
 
-  const HOUSES = [null, 'shelter', 'cabin', 'brick', 'brick2'];
-  const CHIMNEY = { cabin: 0.19, brick: 0.21, brick2: -0.38 };   // chimney x on each painted house, as a fraction of its width
-  // where things stand, as a fraction of the valley width (the painted plate)
-  const X = { forest: 0.045, bus: 0.17, kiln: 0.29, guest: 0.355, house: 0.49, fire: 0.585, garden: 0.665, pond: 0.775, fence: 0.86, stream: 0.935, claim: 0.49 };
-  const FENCE = [0.385, 0.875];
+  // where things stand, as a fraction of the valley width (measured on the painted plate)
+  const X = { forest: 0.035, wallL: 0.075, scree: 0.135, cave: 0.269, fire: 0.269, arrive: 0.52, logs: 0.405, rack: 0.437,
+    wallR: 0.475, tower: 0.5, guest: 0.53, kiln: 0.665, river: 0.86, garden: 0.52, cabin: 0.6, pond: 0.705, wallR2: 0.765 };
+  const CRACK = [0.2625, 0.345];          // the smoke crack above the cave, plate fractions
+  const SPRING_EDGE = 0.75;               // the thawed river bank: nobody walks on the water
+  const LABEL_DX = { cave: 0.04, fire: -0.035 };
 
-  /* ---- code-drawn stand-ins (the first Codex pass), used only until the painted sprites load ---- */
+  /* ---- code-drawn stand-ins, only until the painted sprites load ---- */
   const outline = '#3f4b4c';
-  const rr = (g, x, y, w, h, r, fill, edge = outline) => {
-    g.beginPath();
-    Art.rr(g, x, y, w, h, r);
-    g.fillStyle = fill;
-    g.fill();
-    if (edge) { g.strokeStyle = edge; g.lineWidth = 1.8; g.stroke(); }
-  };
   function poly(g, ps, fill, edge = outline, width = 2) {
     g.beginPath();
     ps.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
-    g.closePath();
-    g.fillStyle = fill;
-    g.fill();
+    g.closePath(); g.fillStyle = fill; g.fill();
     if (edge) { g.strokeStyle = edge; g.lineWidth = width; g.stroke(); }
   }
-  function oval(g, x, y, w, h, c) {
-    g.fillStyle = c;
-    g.beginPath(); g.ellipse(x, y, w, h, 0, 0, Math.PI * 2); g.fill();
-  }
+  function oval(g, x, y, w, h, c) { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, w, h, 0, 0, Math.PI * 2); g.fill(); }
   function line(g, ps, c, w = 2) {
-    g.beginPath();
-    ps.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
-    g.strokeStyle = c; g.lineWidth = w;
-    g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+    g.beginPath(); ps.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.strokeStyle = c; g.lineWidth = w; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
   }
-  const snow = '#dfe9ea';
-  const glint = '#faf4d6';
-
-  function glowOld(g, x, y, r, color, alpha) {
-    if (alpha <= 0) return;
-    g.save();
-    g.globalAlpha *= alpha;
-    const p = g.createRadialGradient(x, y, 0, x, y, r);
-    p.addColorStop(0, color); p.addColorStop(1, 'rgba(255,171,89,0)');
-    g.fillStyle = p; g.fillRect(x - r, y - r, r * 2, r * 2);
-    g.restore();
-  }
-  function windowFrame(g, x, y, heat, decorated) {
-    const fill = heat ? Art.vgrad(g, y, y + 39, '#ffedb8', '#de8c42') : Art.vgrad(g, y, y + 39, '#879da0', '#526a73');
-    rr(g, x - 3, y - 3, 49, 46, 3, '#74604e');
-    rr(g, x, y, 43, 39, 2, fill);
-    line(g, [[x + 20, y], [x + 20, y + 38]], '#765b4b', 2.7);
-    line(g, [[x, y + 19], [x + 42, y + 19]], '#765b4b', 2.7);
-    if (decorated) {
-      poly(g, [[x + 2, y + 3], [x + 14, y + 3], [x + 10, y + 27], [x + 2, y + 30]], '#aa5346', null);
-      poly(g, [[x + 29, y + 3], [x + 41, y + 3], [x + 41, y + 30], [x + 34, y + 27]], '#aa5346', null);
+  const logsFence = (g, n, h, iron) => {
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * 15;
+      poly(g, [[x - 7, 0], [x - 7, -h + 10], [x, -h], [x + 7, -h + 10], [x + 7, 0]], '#9a7a58', '#5f4a36', 1.5);
     }
-    rr(g, x - 5, y + 39, 53, 7, 2, snow, '#8d9da1');
-  }
-  function roof(g, left, right, y, peak, color) {
-    const center = (left + right) / 2;
-    poly(g, [[left - 15, y], [center, peak], [right + 15, y], [right + 8, y + 12], [center, peak + 14],
-      [left - 9, y + 12]], color);
-    line(g, [[left - 14, y - 1], [center, peak - 3], [right + 14, y - 1]], '#93a6a9', 11);
-    line(g, [[left - 14, y - 3], [center, peak - 5], [right + 12, y - 3]], snow, 8);
-    line(g, [[left - 9, y + 6], [center, peak + 9], [right + 9, y + 6]], '#e0b68c', 2);
-  }
-  function garland(g, x, y, width, t) {
-    const sag = 11;
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + width / 2, y + sag * 2, x + width, y);
-    g.strokeStyle = '#6b5747'; g.lineWidth = 1.6; g.stroke();
-    for (let i = 0; i < 9; i++) {
-      const q = i / 8, px = x + q * width, py = y + Math.sin(q * Math.PI) * sag;
-      glowOld(g, px, py + 2, 12, '#ffc87b', 0.25 + 0.22 * Math.sin(t * 3 + i));
-      oval(g, px, py + 2, 3, 3.5, i % 3 === 1 ? '#fdd59c' : '#ffae68');
-    }
-  }
-  function cabin(g, home, t, decor, night) {
-    const tier = home.house;
-    oval(g, 1, 3, tier >= 4 ? 167 : tier === 1 ? 80 : 117, 17, 'rgba(48,70,75,.24)');
-    if (!tier) {
-      poly(g, [[-72, 2], [-38, -28], [39, -27], [74, 0], [32, 13], [-34, 12]], '#bbbfb5', '#829694', 1.3);
-      line(g, [[-51, 2], [-25, -18], [27, -18], [55, 2]], '#e2e9e6', 2);
-      for (const x of [-64, 57]) rr(g, x, -14, 7, 17, 2, '#927b60');
-      return;
-    }
-    if (tier === 1) {
-      rr(g, -67, -66, 135, 67, 4, '#887160');
-      poly(g, [[-62, -58], [-6, -88], [50, -58], [54, -1], [-61, -1]], '#b99873');
-      rr(g, -39, -45, 57, 44, 3, Art.vgrad(g, -45, 0, '#594b3e', '#897262'));
-      rr(g, -45, -14, 50, 8, 3, '#e3c5a1');
-      line(g, [[-66, 0], [-66, -68]], '#bc9a71', 6);
-      line(g, [[66, 0], [66, -69]], '#bc9a71', 6);
-      roof(g, -67, 68, -63, -101, '#698e82');
-      if (decor) garland(g, -60, -52, 118, t);
-      return;
-    }
-    const w = tier >= 4 ? 275 : tier === 3 ? 214 : 183;
-    const height = tier >= 3 ? 116 : 103;
-    const x = -w / 2, right = w / 2;
-    const mainLeft = tier === 4 ? x + 65 : x;
-    const top = -height, peak = top - (tier >= 3 ? 57 : 45);
-    const brick = tier >= 3;
-    rr(g, x, top, w, height, 3, Art.vgrad(g, top, 0, brick ? '#bd8b75' : '#b4956f', brick ? '#936653' : '#816448'));
-    for (let y = top + 10; y < -6; y += brick ? 15 : 13) {
-      line(g, [[x + 1, y], [right - 1, y]], brick ? '#dfb4a0' : '#826a52', brick ? 1.1 : 1.8);
-      if (brick) for (let xx = x + 15 + (Math.round(y / 15) % 2 ? 9 : 0); xx < right - 3; xx += 24) {
-        line(g, [[xx, y], [xx, y + 13]], '#d6ae98', 1);
-      }
-    }
-    rr(g, x - 4, -12, w + 8, 15, 3, '#79878a');
-    for (let xx = x + 8; xx < right - 1; xx += 22) line(g, [[xx, -10], [xx + 2, 0]], '#52636a', 1);
-    const doorX = tier === 4 ? -32 : -23;
-    rr(g, doorX, -83, 42, 72, [9, 9, 2, 2], '#51716d');
-    rr(g, doorX + 7, -73, 24, 22, 3, home.fire ? '#e8b579' : '#899f9d');
-    oval(g, doorX + 32, -35, 2.5, 2.5, '#e6bc69');
-    rr(g, doorX - 5, -10, 52, 10, 2, snow, '#a6b9b9');
-    const heat = home.fire > 0;
-    windowFrame(g, right - 59, top + 28, heat, decor);
-    if (tier >= 3) windowFrame(g, x + 16, top + 28, heat, decor);
-    if (tier === 4) {
-      windowFrame(g, x + 76, top + 28, heat, decor);
-      roof(g, x - 4, mainLeft + 11, top + 9, top - 24, '#5b777f');
-    }
-    const chimney = right - 25;
-    rr(g, chimney, peak - 12, 19, 48, 3, brick ? '#855f54' : '#6d6864');
-    rr(g, chimney - 3, peak - 14, 25, 6, 2, snow, '#819398');
-    roof(g, mainLeft, right, top + 1, peak, brick ? '#53737b' : '#627f73');
-    poly(g, [[mainLeft + 5, top + 4], [(mainLeft + right) / 2, peak + 15], [right - 5, top + 4]], brick ? '#8f6858' : '#9b7d5f', null);
-    oval(g, (mainLeft + right) / 2, peak + 32, 10, 10, heat ? '#e5a86a' : '#7d9695');
-    if (heat) {
-      for (let i = 0; i < 7; i++) {
-        const q = (t * 0.49 + i / 7) % 1;
-        oval(g, chimney + 8 - q * 51, peak - 17 - q * 67, 6 + q * 14, 4 + q * 8,
-          'rgba(197,211,217,' + (1 - q) * 0.55 + ')');
-      }
-      glowOld(g, right - 37, top + 50, 67, '#ffb669', 0.16 + night * 0.25);
-    }
-    if (decor) {
-      garland(g, mainLeft + 7, top + 13, right - mainLeft - 14, t);
-      oval(g, doorX + 21, -49, 10, 9, '#486e59'); oval(g, doorX + 21, -49, 6, 5, '#52716a');
-      for (let i = 0; i < 3; i++) oval(g, doorX + 17 + i * 4, -43, 2, 2, '#d68b67');
-    }
-  }
-  function fence(g, tier) {
-    if (!tier) return;
-    const iron = tier === 2, width = 410, left = -width / 2;
-    for (const y of [-33, -12]) line(g, [[left, y], [width / 2, y]], iron ? '#485b64' : '#9f876b', iron ? 4 : 8);
-    for (let x = left; x <= width / 2; x += 20) {
-      poly(g, [[x - 4, -1], [x - 4, -44], [x, -51], [x + 4, -44], [x + 4, -1]], iron ? '#627580' : '#b19674', iron ? '#40515a' : '#76644d', 1.3);
-      line(g, [[x - 3, -44], [x, -49], [x + 3, -44]], snow, 2.3);
-    }
-  }
-  function logPile(g) {
-    oval(g, 0, 2, 54, 10, '#a6b6b9');
-    for (const [x, y] of [[-36, -10], [-11, -9], [14, -8], [-27, -27], [-2, -26]]) {
-      rr(g, x, y - 7, 50, 14, 7, '#806a54');
-      oval(g, x + 44, y, 7, 6, '#caad87');
-      oval(g, x + 44, y, 3, 3, '#917757');
-      line(g, [[x + 3, y - 6], [x + 30, y - 7]], snow, 4);
-    }
-  }
-  function stones(g, cx = 0, width = 78) {
-    for (let i = 0; i < 6; i++) {
-      const x = cx + (i / 5 - 0.5) * width;
-      const w = 10 + seed(i + 28) * 10;
-      poly(g, [[x - w, 0], [x - w + 5, -14], [x, -19], [x + w - 4, -12], [x + w, 1]], i % 2 ? '#94a6ac' : '#7d9299', '#677e83', 1.3);
-      line(g, [[x - w + 5, -14], [x, -19], [x + w - 4, -12]], snow, 3);
-    }
-  }
-  function kiln(g) {
-    oval(g, 0, 2, 64, 11, '#8da2a8');
-    poly(g, [[-55, 0], [-55, -37], [-44, -63], [-25, -74], [30, -74], [48, -57], [54, -29], [56, 0]], '#aa7965');
-    rr(g, -29, -48, 57, 47, [20, 20, 2, 2], '#4f514e', '#78594d');
-    for (const y of [-64, -53, -36, -18]) line(g, [[-48, y], [-31, y]], '#c69e88', 1.5);
-    line(g, [[-49, -60], [-28, -73], [31, -75], [49, -57]], snow, 7);
-    rr(g, 43, -16, 20, 14, 2, '#a36c5a');
-    rr(g, 55, -5, 23, 8, 2, '#bf886e');
-  }
-  function garden(g, home) {
-    if (!home.garden) { stones(g, 0, 42); return; }
-    poly(g, [[-65, 3], [-42, -29], [61, -29], [74, 3], [69, 14], [-65, 14]], '#8c7459');
-    poly(g, [[-59, 2], [-39, -24], [57, -24], [68, 2]], '#514d42', '#caa77d', 2.9);
-    for (const y of [-14, -5]) line(g, [[-43, y], [57, y]], '#766455', 2);
-    if (home.crop >= 0) for (let i = 0; i < 11; i++) {
-      const x = (i % 6 - 2.6) * 17 + (i < 6 ? 0 : 7), y = i < 6 ? -13 : 1;
-      const h = 6 + home.crop * 5 + seed(i + 7) * 4;
-      line(g, [[x, y], [x, y - h]], '#697e4b', 1.7);
-      oval(g, x - 3, y - h + 3, 5, 2.7, i % 2 ? '#819a63' : '#adc084');
-      if (home.crop) oval(g, x + 4, y - h + 2, 6, 2.7, '#638a58');
-    }
-    if (home.garden > 1) {
-      poly(g, [[-62, 1], [-43, -44], [58, -44], [68, 1]], 'rgba(138,188,189,.25)', '#79a7a6', 2);
-      for (const x of [-43, -8, 24, 57]) line(g, [[x, -43], [x + 1, 1]], '#b0d3d1', 2);
-    }
-  }
-  function pond(g, home, t) {
-    if (!home.pond) { oval(g, 0, -3, 59, 14, '#a0b8be'); return; }
-    oval(g, 0, 2, 78, 24, '#778a8c');
-    oval(g, 0, -2, 68, 21, home.ice ? '#cedfdf' : Art.vgrad(g, -22, 19, '#93bdc1', '#4e7c89'));
-    for (let i = 0; i < 8; i++) {
-      const x = -65 + i * 19;
-      oval(g, x, i % 2 ? 15 : 13, 13, 6, i % 2 ? '#a3b5b6' : '#bdcbca');
-    }
-    if (home.ice) line(g, [[-54, -5], [-13, 3], [4, -5], [23, 5], [44, -2]], '#a9c0c7', 1.5);
-    else {
-      const wave = (t * 0.7) % 1;
-      oval(g, Math.sin(t * 0.4) * 27, -4, 4 + 12 * wave, 1.5 + wave * 1.7, 'rgba(211,237,231,' + (1 - wave) * 0.7 + ')');
-      if (home.fish > 0) for (let i = 0; i <= home.fish; i++) {
-        const x = Math.sin(t + i * 2) * 41;
-        oval(g, x, -3 + i * 4, 7 + home.fish, 2.7, '#45616c');
-        poly(g, [[x - 4, -3 + i * 4], [x - 11, -6 + i * 4], [x - 11, i * 4]], '#45616c', null);
-      }
-    }
-    if (home.pond > 1) {
-      rr(g, -66, -62, 6, 58, 2, '#947260');
-      rr(g, 65, -62, 6, 58, 2, '#947260');
-      poly(g, [[-73, -58], [0, -81], [75, -60], [66, -52], [-66, -51]], '#718f90');
-      line(g, [[-72, -59], [0, -81], [73, -59]], snow, 5);
-    }
-  }
-  function fireplace(g, t, bundles, night) {
-    stones(g, 0, 61);
-    line(g, [[-15, -4], [15, -11]], '#744e39', 6);
-    line(g, [[-11, -14], [13, -4]], '#8c694c', 5);
-    if (!bundles) return;
-    const f = Math.sin(t * 12) * 4, h = 32 + bundles * 5 + f;
-    glowOld(g, 0, -18, 96 + bundles * 12, '#ff9d50', 0.22 + 0.37 * night);
-    poly(g, [[-18, -10], [-19, -24], [-9, -23], [-5, -h], [5, -h + 14], [13, -h + 7],
-      [19, -24], [16, -10], [0, -6]], '#e48a42', null);
-    poly(g, [[-10, -11], [-7, -23], [1, -h + 12], [9, -26], [11, -13], [1, -9]], '#ffdc83', null);
-    for (let i = 0; i < 7; i++) {
-      const q = (t * 0.82 + i * 0.141) % 1;
-      oval(g, (seed(i + 43) - 0.5) * 31 + q * 17, -23 - q * 65, 2 - q, 2 - q,
-        'rgba(255,199,117,' + (1 - q) * 0.84 + ')');
-    }
-  }
-  function villager(g, who, t, walking) {
-    const sway = walking ? Math.sin(t * 8) * 5 : 0;
-    oval(g, 0, 2, 17, 4, 'rgba(32,51,60,.18)');
-    line(g, [[-6, -22], [-8 - sway, -4], [-13 - sway, -3]], '#485255', 6);
-    line(g, [[7, -23], [8 + sway, -5], [14 + sway, -4]], '#526365', 6);
-    rr(g, -15, -55, 31, 34, [10, 10, 6, 6], who.color);
-    oval(g, 0, -64, 12, 13, '#dcb79b');
-    rr(g, -13, -78, 25, 13, [8, 8, 2, 2], who.color);
-    line(g, [[-13, -65], [12, -65]], '#d0d8cc', 3);
-    rr(g, -13, -54, 24, 7, 3, '#c9a16e');
-    oval(g, 5, -62, 1.3, 1.2, '#56483d');
-  }
-  const FB = 1.8;   // stand-in units → world units
-  const FALLBACK = {
-    shelter: (g, h, t, d, n) => cabin(g, { ...h, house: 1 }, t, d, n), cabin: (g, h, t, d, n) => cabin(g, { ...h, house: 2 }, t, d, n),
-    brick: (g, h, t, d, n) => cabin(g, { ...h, house: 3 }, t, d, n), brick2: (g, h, t, d, n) => cabin(g, { ...h, house: 4 }, t, d, n),
-    garden1: (g, h) => garden(g, { ...h, garden: 1 }), garden2: (g, h) => garden(g, { ...h, garden: 2 }),
-    pond1: (g, h, t) => pond(g, { ...h, pond: 1 }, t), pond2: (g, h, t) => pond(g, { ...h, pond: 2 }, t),
-    logs: (g) => logPile(g), kiln: (g) => kiln(g), firering: (g) => fireplace(g, 0, 0, 0),
-    fence1: (g) => fenceSeg(g, 1), fence2: (g) => fenceSeg(g, 2),
-    he: (g, h, t) => villager(g, { color: '#7d9869' }, t, false), xu: (g, h, t) => villager(g, { color: '#a7765a' }, t, false),
-    lan: (g, h, t) => villager(g, { color: '#718b9f' }, t, false),
+    line(g, [[-n * 8, -h * 0.45], [n * 8, -h * 0.45]], iron ? '#4a565c' : '#7b6044', 5);
+    if (iron) line(g, [[-n * 8, -h * 0.75], [n * 8, -h * 0.75]], '#4a565c', 5);
   };
-  const FALLBACK_K = { he: 0.85, xu: 0.85, lan: 0.85 };   // villagers are sized against the hero, not FB
-  // one fence panel, as wide as the painted segment (150 world units)
-  function fenceSeg(g, tier) {
-    const iron = tier === 2, half = 150 / FB / 2;
-    for (const y of [-33, -12]) line(g, [[-half, y], [half, y]], iron ? '#485b64' : '#9f876b', iron ? 4 : 8);
-    for (let x = -half + 6; x <= half; x += 20) {
-      poly(g, [[x - 4, -1], [x - 4, -44], [x, -51], [x + 4, -44], [x + 4, -1]], iron ? '#627580' : '#b19674', iron ? '#40515a' : '#76644d', 1.3);
-      line(g, [[x - 3, -44], [x, -49], [x + 3, -44]], snow, 2.3);
-    }
+  const FALLBACK = {   // drawn in world units (scaled by view.k)
+    palisade: (g) => logsFence(g, 5, 96, false), gate: (g) => logsFence(g, 6, 100, true), planks: (g) => logsFence(g, 4, 92, false),
+    tower: (g) => { for (const x of [-34, 34]) line(g, [[x, 0], [x * 0.7, -150]], '#7b6044', 7); poly(g, [[-44, -150], [44, -150], [40, -136], [-40, -136]], '#9a7a58');
+      poly(g, [[-48, -176], [0, -200], [48, -176]], '#6e5a44'); },
+    icehole: (g) => { oval(g, 0, -4, 54, 10, '#cfe0e4'); oval(g, 0, -4, 22, 6, '#24414c'); },
+    rack: (g) => { line(g, [[-40, 0], [-24, -78]], '#7b6044', 5); line(g, [[40, 0], [24, -78]], '#7b6044', 5); line(g, [[-30, -60], [30, -60]], '#7b6044', 4);
+      for (let i = -2; i <= 2; i++) oval(g, i * 11, -48, 3, 9, '#a9b9c0'); },
+    scree: (g) => { for (let i = 0; i < 6; i++) poly(g, [[-55 + i * 18, 0], [-50 + i * 18, -18 - (i % 3) * 6], [-38 + i * 18, -22], [-33 + i * 18, 0]], i % 2 ? '#8e9fa5' : '#7b8d93', '#5d6f75', 1.3); },
+    logs: (g) => { for (const [x, y] of [[-40, -10], [-12, -10], [16, -10], [-26, -28], [2, -28]]) { poly(g, [[x, y - 8], [x + 30, y - 8], [x + 30, y + 8], [x, y + 8]], '#806a54'); oval(g, x + 30, y, 7, 8, '#caad87'); } },
+    firering: (g) => { for (let i = 0; i < 7; i++) oval(g, -36 + i * 12, -6, 8, 6, '#8e9a9a'); },
+    kiln: (g) => { poly(g, [[-90, 0], [-90, -70], [-60, -110], [60, -110], [90, -70], [90, 0]], '#aa7965'); oval(g, 0, -30, 30, 34, '#3f3f3c'); },
+    garden1: (g) => { poly(g, [[-80, 0], [-80, -26], [80, -26], [80, 0]], '#8c7459'); }, garden2: (g) => { poly(g, [[-80, 0], [-80, -60], [80, -60], [80, 0]], 'rgba(150,190,190,.5)'); },
+    pond1: (g) => { oval(g, 0, -8, 100, 22, '#7d9aa0'); oval(g, 0, -10, 84, 16, '#4e7c89'); }, pond2: (g) => { oval(g, 0, -8, 100, 22, '#7d9aa0'); oval(g, 0, -10, 84, 16, '#4e7c89'); },
+    cabin: (g) => { poly(g, [[-180, 0], [-180, -150], [180, -150], [180, 0]], '#9a7a58'); poly(g, [[-200, -150], [0, -250], [200, -150]], '#6b8a80'); },
+    straw: (g) => { poly(g, [[-60, 0], [-56, -12], [56, -12], [60, 0]], '#c7a463'); poly(g, [[-40, -12], [-36, -22], [30, -22], [34, -12]], '#7e8a8e'); },
+    bunk: (g) => { poly(g, [[-65, 0], [-65, -110], [65, -110], [65, 0]], 'rgba(0,0,0,0)', '#6e5440', 5); poly(g, [[-62, -40], [62, -40], [62, -30], [-62, -30]], '#7e8a8e'); poly(g, [[-62, -95], [62, -95], [62, -85], [-62, -85]], '#7e8a8e'); },
+    he: (g) => villager(g, '#7d9869'), xu: (g) => villager(g, '#a7765a'), lan: (g) => villager(g, '#718b9f'),
+  };
+  function villager(g, color) {
+    oval(g, 0, 2, 17, 4, 'rgba(32,51,60,.18)');
+    line(g, [[-6, -22], [-8, -4]], '#485255', 6); line(g, [[7, -23], [8, -5]], '#526365', 6);
+    poly(g, [[-15, -55], [16, -55], [16, -21], [-15, -21]], color);
+    oval(g, 0, -64, 12, 13, '#dcb79b');
   }
-  let cur = { home: {}, t: 0, decor: false, night: 0 };
-  const FALLBACK_H = { shelter: 101, cabin: 148, brick: 173, brick2: 173 };
 
+  let cur = { t: 0 };
   const W = (YW.WinterArt = {});
   let cam = { x: 0, ready: false };
   let view = { w: 1280, h: 720, k: 1, bw: 2160, ground: 560 };
 
-  // world scale: the bus fills about a third of a 16:9 screen
   function layout(w, h) {
     const k = clamp(h / 720, 0.45, 2) * 0.8;
-    const bw = Math.max(w * 1.15, h * (bg.naturalWidth ? bg.naturalWidth / bg.naturalHeight : 3) * 1.25);   // the plate scrolls a little slower than the yard
-    view = { w, h, k, bw, ground: h * 0.785 };
+    const p = plates.winter, aspect = ok(p) ? p.naturalWidth / p.naturalHeight : 3;
+    view = { w, h, k, bw: Math.max(w, h * aspect), ground: h * 0.787 };
   }
   W.layout = layout;
   W.worldWidth = () => view.bw;
-  W.spotX = (id, house) => {   // valley px
-    if (id === 'fire' && house >= 2) return X.house * view.bw + SPR[HOUSES[house]].w * view.k * 0.3;   // the stove, by the door
-    return (X[id] ?? X.house) * view.bw;
-  };
+  W.walkLimit = (spring) => (spring ? SPRING_EDGE : 1) * view.bw;
+  W.spotX = (id) => (X[id] ?? X.cave) * view.bw;
   W.toScreenX = (vx) => vx - cam.x;
   W.toValleyX = (sx) => sx + cam.x;
   W.scale = () => view.k;
   W.groundY = () => view.ground;
-  // label anchor in screen fractions, for the DOM buttons
-  W.labelAt = (id, house) => {
-    const x = W.toScreenX(W.spotX(id, house));
-    return { x: x / view.w, y: (view.ground - labelTop(id, house) * view.k) / view.h };
+  W.labelAt = (id, home) => {
+    const x = W.toScreenX(((X[id] ?? X.cave) + (LABEL_DX[id] || 0)) * view.bw);
+    return { x: x / view.w, y: (view.ground - labelTop(id, home) * view.k) / view.h };
   };
-  const labelTop = (id, house) => ({ house: houseH(house) + 30, kiln: 150, forest: 120, stream: 70, guest: 110, fire: house >= 2 ? houseH(house) * 0.55 : 80, garden: 110, pond: 105, fence: 95, claim: 60 }[id] || 90);
-  function houseH(house) {
-    const s = SPR[HOUSES[house]];
-    if (s && ok(s.img)) return s.w * s.img.naturalHeight / s.img.naturalWidth;
-    return (FALLBACK_H[HOUSES[house]] || 22) * FB;
-  }
+  const labelTop = (id, home) => ({ cave: 250, fire: 205, scree: 70, forest: 150, kiln: 150, guest: 110, wall: 130, river: 70,
+    garden: 105, pond: 90, cabin: 280 }[id] || 90);
 
+  function size(s) {
+    const k = view.k;
+    if (s.w) return [s.w * k, s.w * k * s.img.naturalHeight / s.img.naturalWidth];
+    if (s.hu) return [s.hu * k * s.img.naturalWidth / s.img.naturalHeight, s.hu * k];
+    const w = s.h * Art.heroHeight() * s.img.naturalWidth / s.img.naturalHeight * k;
+    return [w, w * s.img.naturalHeight / s.img.naturalWidth];
+  }
   function drawSprite(g, id, x, y, opts = {}) {
     const s = SPR[id];
     if (!s || !ok(s.img)) {
       const fb = FALLBACK[id];
-      if (!fb) return false;
-      const f = view.k * (FALLBACK_K[id] || FB);
+      if (!fb) return;
+      const f = view.k * (opts.scale || 1);
       g.save(); g.translate(x, y); g.scale(f, f);
       if (opts.flip) g.scale(-1, 1);
       if (opts.pop) g.scale(1 + opts.pop * 0.18, 1 - opts.pop * 0.22);
-      fb(g, cur.home, cur.t, cur.decor, cur.night);
+      if (opts.alpha != null) g.globalAlpha *= opts.alpha;
+      fb(g, cur.t);
       g.restore();
-      return true;
+      return;
     }
-    const k = view.k * (opts.scale || 1);
-    const w = (s.w ?? s.h * Art.heroHeight() * s.img.naturalWidth / s.img.naturalHeight) * k;
-    const hgt = w * s.img.naturalHeight / s.img.naturalWidth;
+    let [w, hgt] = size(s);
+    if (opts.scale) { w *= opts.scale; hgt *= opts.scale; }
     g.save();
     g.translate(x, y + hgt * s.foot);
     if (opts.flip) g.scale(-1, 1);
@@ -345,8 +128,8 @@
     if (opts.alpha != null) g.globalAlpha *= opts.alpha;
     g.drawImage(s.img, -w / 2, -hgt, w, hgt);
     g.restore();
-    return true;
   }
+  const spriteH = (id) => { const s = SPR[id]; return s && ok(s.img) ? size(s)[1] : (s?.hu || 100) * view.k; };
   function shadow(g, x, y, rx, a = 0.22) {
     g.fillStyle = `rgba(32,48,56,${a})`;
     g.beginPath(); g.ellipse(x, y + 2, rx, rx * 0.16, 0, 0, Math.PI * 2); g.fill();
@@ -360,9 +143,8 @@
   }
   const seed = (n) => (Math.sin(n * 12.9898 + 40.2) * 43758.5453 % 1 + 1) % 1;
 
-  // flames over the stone ring: 1–3 bundles of wood
-  function flames(g, x, y, n, t) {
-    const k = view.k, size = (10 + n * 6) * k;
+  function flames(g, x, y, n, t, k = view.k) {
+    const size = (10 + n * 6) * k;
     for (let i = 0; i < 3 + n; i++) {
       const ph = t * (7 + i) + i * 1.7;
       const fx = x + (i - (2 + n) / 2) * 5 * k + Math.sin(ph) * 2 * k;
@@ -375,11 +157,11 @@
       g.fill();
     }
   }
-  function smoke(g, x, y, t, amount) {
-    for (let i = 0; i < 5; i++) {
-      const q = ((t * 0.22 + i / 5) % 1);
-      g.fillStyle = `rgba(226,232,232,${(1 - q) * 0.45 * amount})`;
-      g.beginPath(); g.arc(x + Math.sin(q * 5 + i) * 10 * view.k + q * 26 * view.k, y - q * 90 * view.k, (6 + q * 16) * view.k, 0, Math.PI * 2); g.fill();
+  function smoke(g, x, y, t, amount, k = view.k) {
+    for (let i = 0; i < 6; i++) {
+      const q = ((t * 0.2 + i / 6) % 1);
+      g.fillStyle = `rgba(226,232,232,${(1 - q) * 0.5 * amount})`;
+      g.beginPath(); g.arc(x + Math.sin(q * 5 + i) * 10 * k + q * 30 * k, y - q * 110 * k, (5 + q * 18) * k, 0, Math.PI * 2); g.fill();
     }
   }
   function flakes(g, w, h, t, amount, night) {
@@ -394,160 +176,124 @@
     }
     g.fill();
   }
-  // 家园装饰 (paid): a string of warm bulbs under the eaves and a wreath glow by the door
   function lights(g, x, y, width, t) {
-    const n = 11;
+    const n = 11, k = view.k;
     g.strokeStyle = 'rgba(60,50,40,.7)'; g.lineWidth = 1.2;
     g.beginPath();
-    for (let i = 0; i <= n; i++) { const px = x - width / 2 + width * i / n, py = y + Math.sin(i / n * Math.PI) * 9 * view.k; i ? g.lineTo(px, py) : g.moveTo(px, py); }
+    for (let i = 0; i <= n; i++) { const px = x - width / 2 + width * i / n, py = y + Math.sin(i / n * Math.PI) * 9 * k; i ? g.lineTo(px, py) : g.moveTo(px, py); }
     g.stroke();
     for (let i = 0; i <= n; i++) {
-      const px = x - width / 2 + width * i / n, py = y + Math.sin(i / n * Math.PI) * 9 * view.k + 3;
-      const on = 0.6 + 0.4 * Math.sin(t * 3 + i * 1.3);
-      glow(g, px, py, 9 * view.k, 'rgba(255,214,120,A)', 0.55 * on);
+      const px = x - width / 2 + width * i / n, py = y + Math.sin(i / n * Math.PI) * 9 * k + 3;
+      glow(g, px, py, 9 * k, 'rgba(255,214,120,A)', 0.55 * (0.6 + 0.4 * Math.sin(t * 3 + i * 1.3)));
       g.fillStyle = ['#ffd36e', '#ff9b6a', '#9fe0a0', '#8fc4ff'][i % 4];
-      g.beginPath(); g.arc(px, py, 2.4 * view.k, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(px, py, 2.4 * k, 0, Math.PI * 2); g.fill();
     }
   }
+  function drawBus(g, scene, x, gy, t) {
+    const k = view.k;
+    shadow(g, x, gy, 280 * k, 0.24);
+    g.save(); g.translate(x, gy); g.scale(k, k); g.translate(0, -Art.BUS.ground);
+    Art.drawBusInterior(g, scene.bus, t, { rain: 0 });
+    Art.drawBusBody(g, scene.bus, t, { rain: 0 });
+    Art.drawBusRoof(g, scene.bus, t, { rain: 0 });
+    g.fillStyle = '#eef4f4';   // snow on the roof
+    g.beginPath(); Art.rr(g, -236, -178, 470, 10, 5); g.fill();
+    g.restore();
+  }
 
-  W.draw = function (scene, v) {
-    const { ctx: g, vw: w, vh: h, dpr } = scene;
-    const { home, walker, effect, time: t, sky, night, decor, guest, people, dog, building } = v;
-    layout(w, h);
-    cur = { home, t, decor, night };
-    // camera: keep the hero a little left of centre, inside the plate
-    const target = clamp(walker.x - w * 0.45, 0, Math.max(0, view.bw - w));
-    cam.x = cam.ready ? damp(cam.x, target, 3.2, v.dt || 0.016) : target;
-    cam.ready = true;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // the painted valley, with a touch of parallax on the far ridges
-    if (ok(bg)) {
-      const z = h / bg.naturalHeight, iw = bg.naturalWidth * z;
-      const sx = -cam.x * ((iw - w) / Math.max(1, view.bw - w) || 0);
-      g.drawImage(bg, sx, 0, iw, h);
-    } else { g.fillStyle = '#cfdcdc'; g.fillRect(0, 0, w, h); }
+  /* ---- the valley by day ---- */
+  function drawValley(scene, v) {
+    const { ctx: g, vw: w, vh: h } = scene;
+    const { home, walker, effect, time: t, sky, decor, guest, people, dog, building, busX, job } = v;
+    const plate = v.spring && ok(plates.spring) ? plates.spring : plates.winter;
+    if (ok(plate)) g.drawImage(plate, -cam.x, 0, view.bw, h);
+    else { g.fillStyle = v.spring ? '#bcd3b0' : '#cfdcdc'; g.fillRect(0, 0, w, h); }
     if (sky.snow) { g.fillStyle = `rgba(179,200,212,${sky.snow * 0.16})`; g.fillRect(0, 0, w, h); }
 
     const k = view.k, gy = view.ground;
-    const sx = (id) => W.toScreenX(W.spotX(id, home.house));
+    const sx = (id) => W.toScreenX(W.spotX(id));
     const popOf = (id) => effect && effect.id === id ? Math.max(0, Math.sin(clamp((t - effect.time) / 0.45, 0, 1) * Math.PI)) * (1 - clamp((t - effect.time) / 0.45, 0, 1)) : 0;
 
-    // back row: the fence runs behind the yard
-    if (home.fence && home.phase !== 'survey') {
-      const id = home.fence === 2 ? 'fence2' : 'fence1', segW = SPR[id].w * k * 0.98;
-      const x0 = W.toScreenX(FENCE[0] * view.bw), x1 = W.toScreenX(FENCE[1] * view.bw);
-      for (let x = x0 + segW / 2; x < x1; x += segW) drawSprite(g, id, x, gy - 34 * k, { pop: popOf('fence') });
-    }
-    // gathering spots
-    drawSprite(g, 'logs', sx('forest'), gy - 6 * k);
-    if (home.house >= 2) drawSprite(g, 'kiln', sx('kiln'), gy - 18 * k, { pop: popOf('kiln') });
-
-    // the home itself
-    const H = HOUSES[home.house];
-    if (H) {
-      const hx = sx('house');
-      shadow(g, hx, gy, SPR[H].w * k * 0.5, 0.18);
-      drawSprite(g, H, hx, gy, { pop: popOf('house') });
-      const hh = houseH(home.house) * k;
-      if (home.house >= 2) {
-        // indoor stove: chimney smoke by day, warm windows by night
-        if (home.fire) smoke(g, hx + SPR[H].w * k * (CHIMNEY[H] ?? 0.2), gy - hh * 0.98, t, 0.4 + home.fire * 0.2);
-        glow(g, hx, gy - hh * 0.42, SPR[H].w * k * 0.55, 'rgba(255,190,110,A)', (home.fire ? 0.12 : 0.04) + night * (home.fire ? 0.38 : 0.12));
-      }
-      if (decor) lights(g, hx, gy - hh * 0.62, SPR[H].w * k * 0.82, t);
-    } else {
-      // the staked-out plot
-      g.strokeStyle = 'rgba(80,96,96,.55)'; g.setLineDash([6 * k, 6 * k]); g.lineWidth = 2;
-      g.beginPath(); g.ellipse(sx('house'), gy - 4 * k, 120 * k, 18 * k, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-    }
-    // a staked outline where a garden or pond could go
-    const plot = (x, rx) => {
-      g.strokeStyle = 'rgba(80,96,96,.45)'; g.setLineDash([6 * k, 6 * k]); g.lineWidth = 2;
-      g.beginPath(); g.ellipse(x, gy - 2 * k, rx * k, 14 * k, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-      for (const dx of [-rx * 0.9, rx * 0.9]) { g.fillStyle = '#8a7258'; g.fillRect(x + dx * k - 2 * k, gy - 22 * k, 4 * k, 22 * k); }
-    };
-    if (home.phase !== 'survey' && home.house) {
-      if (!home.garden) plot(sx('garden'), 62);
-      if (!home.pond) plot(sx('pond'), 72);
-    }
-    if (home.phase !== 'survey') {
-      if (home.garden) drawSprite(g, home.garden === 2 ? 'garden2' : 'garden1', sx('garden'), gy, { pop: popOf('garden') });
-      if (home.pond) drawSprite(g, home.pond === 2 ? 'pond2' : 'pond1', sx('pond'), gy + 4 * k, { pop: popOf('pond') });
-    }
-    // the bus, at the same scale as the hero
-    {
-      const b = scene.bus, bx = sx('bus');
-      shadow(g, bx, gy, 280 * k, 0.24);
-      g.save(); g.translate(bx, gy); g.scale(k, k); g.translate(0, -Art.BUS.ground);
-      Art.drawBusInterior(g, b, t, { rain: 0 });
-      Art.drawBusBody(g, b, t, { rain: 0 });
-      Art.drawBusRoof(g, b, t, { rain: 0 });
-      g.fillStyle = '#eef4f4';   // snow on the roof
-      g.beginPath(); Art.rr(g, -236, -178, 470, 10, 5); g.fill();
-      g.restore();
-    }
-    // the outdoor fire ring (before there is a house with a stove)
-    if (home.house < 2 && home.phase !== 'survey') {
-      const fx = sx('fire');
-      drawSprite(g, 'firering', fx, gy + 6 * k);
+    // smoke out of the crack once a fire burns inside
+    if (home.cave && home.fire) smoke(g, W.toScreenX(CRACK[0] * view.bw), CRACK[1] * h, t, 0.5 + home.fire * 0.2);
+    // inside the open mouth: the cleared floor, the fire if lit, and the bedding
+    if (home.cave && !home.blocked) {
       if (home.fire) {
-        glow(g, fx, gy - 14 * k, (90 + home.fire * 30) * k, 'rgba(255,170,90,A)', 0.18 + night * 0.35);
-        flames(g, fx, gy - 4 * k, home.fire, t);
-        smoke(g, fx, gy - 30 * k, t, 0.35);
+        glow(g, sx('cave'), gy - 40 * k, 160 * k, 'rgba(255,170,90,A)', 0.35);
+        flames(g, sx('cave'), gy - 6 * k, home.fire, t);
       }
     }
-    // a building job in progress: a rising dust cloud over the spot
+    // ruins, scree and the yard stores (behind everything that moves)
+    if (!home.cabins) drawSprite(g, 'kiln', sx('kiln'), gy - 4 * k);
+    drawSprite(g, 'scree', sx('scree'), gy + 2 * k, { pop: popOf('scree') });
+    if (home.cave && home.stock.fuel >= 3) drawSprite(g, 'logs', sx('logs'), gy, { scale: home.stock.fuel >= 8 ? 1.15 : 1 });
+    if ((home.hole || v.spring) && home.stock.food >= 4) drawSprite(g, 'rack', sx('rack'), gy);
+    if (!v.spring && home.hole) drawSprite(g, 'icehole', sx('river'), gy + 6 * k, { pop: popOf('river') });
+    // spring: the fields and the cabin inside the moved-out wall
+    if (v.spring) {
+      if (home.garden) drawSprite(g, 'garden1', sx('garden'), gy, { pop: popOf('garden') });
+      if (home.pond) drawSprite(g, home.fish >= 0 ? 'pond2' : 'pond1', sx('pond'), gy + 4 * k, { pop: popOf('pond') });
+      if (home.cabins) { shadow(g, sx('cabin'), gy, 200 * k, 0.18); drawSprite(g, 'cabin', sx('cabin'), gy, { pop: popOf('cabin') }); }
+    }
+    // the palisade: a wall end on each side of the camp (Kingdom-style), a gate on the river side, the watchtower by it
+    if (home.wall) {
+      const pop = popOf('wall');
+      const broken = home.broken;
+      drawSprite(g, 'palisade', sx('wallL'), gy + 4 * k, { pop });
+      const right = home.wall >= 4 ? 'wallR2' : 'wallR';
+      drawSprite(g, home.wall >= 2 ? 'gate' : 'palisade', sx(right), gy + 4 * k, { pop, alpha: broken ? 0.55 : 1, scale: broken ? 0.8 : 1 });
+      if (home.wall >= 3) drawSprite(g, 'tower', sx('tower'), gy + 2 * k, { pop: home.wall === 3 ? pop : 0 });
+    }
+    // the bus: parked out in the clearing on arrival, then across the cave mouth
+    drawBus(g, scene, W.toScreenX(busX), gy, t);
+    if (home.blocked) {
+      // warm light spilling over the roof from the fire behind it
+      if (home.fire) glow(g, sx('cave'), gy - 200 * k, 150 * k, 'rgba(255,170,90,A)', 0.18 + v.night * 0.3);
+      if (home.sealed) for (const dx of [-292, 292]) drawSprite(g, 'planks', W.toScreenX(busX) + dx * k, gy + 3 * k, { pop: popOf('cave'), flip: dx > 0 });
+      if (decor) lights(g, W.toScreenX(busX), gy - 205 * k, 470 * k, t);
+    }
+    // a building job in progress: dust over the spot
     if (building) {
-      const bx = sx(building.id), q = building.q;
+      const bx = W.toScreenX(job?.to ?? W.spotX(building.id)) + (walker.dir * 40 * k), q = building.q;
       for (let i = 0; i < 7; i++) {
         const a = seed(i + Math.floor(t * 6)) * Math.PI * 2;
         g.fillStyle = `rgba(236,236,228,${0.35 * (1 - q * 0.5)})`;
         g.beginPath(); g.arc(bx + Math.cos(a) * 40 * k, gy - 20 * k - Math.abs(Math.sin(a)) * 30 * k, (8 + seed(i) * 10) * k, 0, Math.PI * 2); g.fill();
       }
     }
-
-    // people: a waiting visitor by the gate, residents pottering about the yard
+    // people: a visitor at the gate, residents busy at their work
     const figures = [];
-    if (guest && home.phase === 'day') figures.push({ id: guest.id, x: sx('guest'), bob: 0, flip: false });
+    if (guest && home.phase === 'day') figures.push({ id: guest.id, x: sx('guest') + (home.wall >= 4 ? 0 : 0), bob: 0, flip: true });
     if (home.phase !== 'night') people.forEach((p, i) => {
-      const base = [X.garden, X.house + 0.05, X.pond][i % 3] * view.bw;
-      figures.push({ id: p.id, x: W.toScreenX(base + Math.sin(t * 0.35 + i * 2) * 40 * k), bob: Math.abs(Math.sin(t * 3 + i)) * 1.5, flip: Math.cos(t * 0.35 + i * 2) > 0 });
+      const at = { he: v.spring && home.garden ? X.garden : X.logs, xu: X.scree + 0.03, lan: v.spring && home.pond ? X.pond : X.rack }[p.id] ?? X.logs;
+      const base = at * view.bw;
+      figures.push({ id: p.id, x: W.toScreenX(base + Math.sin(t * 0.35 + i * 2) * 30 * k), bob: Math.abs(Math.sin(t * 3 + i)) * 1.5, flip: Math.cos(t * 0.35 + i * 2) > 0 });
     });
     for (const f of figures) { shadow(g, f.x, gy + 8 * k, 16 * k); drawSprite(g, f.id, f.x, gy + 8 * k - f.bob, { flip: f.flip }); }
 
-    // 豆包 and the hero
-    if (home.phase !== 'night') {
-      if (dog && Art.drawDog) {
-        g.save(); g.translate(W.toScreenX(dog.x), gy + 10 * k); g.scale(k, k);
-        Art.drawDog(g, dog, t);
-        g.restore();
-      }
+    if (dog && Art.drawDog && !walker.hidden) {
+      g.save(); g.translate(W.toScreenX(dog.x), gy + 10 * k); g.scale(k, k);
+      Art.drawDog(g, dog, t);
+      g.restore();
+    }
+    if (!walker.hidden) {
       g.save();
       g.translate(W.toScreenX(walker.x), gy + 10 * k);
       shadow(g, 0, 0, 17 * k, 0.25);
       g.scale(k, k);
       Art.drawHero(g, walker, t);
+      // the ice rod: a short line from the hand down into the hole
+      if (walker.reach && job?.task?.fish) {
+        g.strokeStyle = '#3d3a33'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(walker.dir * 20, walker.reach.y); g.lineTo(walker.dir * 42, walker.reach.y + 8); g.lineTo(walker.dir * 42, 2); g.stroke();
+      }
       g.restore();
-    }
-
-    // night: darkness with warm pools around the fire and the windows
-    if (night > 0.003) {
-      g.fillStyle = `rgba(18,33,52,${night * 0.72})`;
-      g.fillRect(0, 0, w, h);
-      g.globalCompositeOperation = 'lighter';
-      if (home.house >= 2 && H) glow(g, sx('house'), gy - houseH(home.house) * k * 0.4, 220 * k, 'rgba(255,170,90,A)', night * (home.fire ? 0.32 : 0.1));
-      if (home.house < 2 && home.fire) glow(g, sx('fire'), gy - 14 * k, 200 * k, 'rgba(255,150,70,A)', night * 0.4);
-      if (home.house === 1) glow(g, sx('house'), gy - houseH(1) * k * 0.35, 90 * k, 'rgba(255,190,110,A)', night * 0.18);
-      g.globalCompositeOperation = 'source-over';
-      // the flames themselves stay bright in the dark
-      if (home.house < 2 && home.fire) { g.save(); g.globalAlpha = night; flames(g, sx('fire'), gy - 4 * k, home.fire, t); g.restore(); }
     }
 
     // reward text floating up from the spot
     if (effect && effect.label && !scene.reduceMotion) {
-      const q = clamp((t - effect.time) / 1.5, 0, 1);
-      const x = clamp(sx(effect.id), 90, w - 90), y = gy - (labelTop(effect.id, home.house) + 48) * k - q * 40 * k;
+      const q = clamp((t - effect.time) / 1.6, 0, 1);
+      const x = clamp(W.toScreenX(W.spotX(effect.id)), 120, w - 120), y = gy - (labelTop(effect.id, home) + 40) * k - q * 40 * k;
       g.save(); g.globalAlpha = Math.min(1, (1 - q) * 2.5);
       g.font = '800 ' + Math.max(13, 22 * k) + 'px sans-serif';
       g.textAlign = 'center';
@@ -555,6 +301,96 @@
       g.strokeText(effect.label, x, y); g.fillText(effect.label, x, y);
       g.restore();
     }
-    flakes(g, w, h, scene.reduceMotion ? 0 : t, sky.snow, night);
+  }
+
+  /* ---- inside the cave at night: fire, bedding, everyone around it, the bus wall at the mouth ---- */
+  const ROOM = { fire: [0.5, 0.705], floor: 0.735, back: 0.69, mouth: 0.915, beds: [[0.27, 'straw'], [0.15, 'bunk'], [0.36, 'straw'], [0.72, 'straw']] };
+  function drawCave(scene, v, alpha) {
+    const { ctx: g, vw: w, vh: h } = scene;
+    const { home, time: t, people, dog, walker } = v;
+    g.save();
+    g.globalAlpha = alpha;
+    // cover-fit the painted room
+    let ox = 0, oy = 0, cw = w, ch = h;
+    if (ok(caveRoom)) {
+      const z = Math.max(w / caveRoom.naturalWidth, h / caveRoom.naturalHeight);
+      cw = caveRoom.naturalWidth * z; ch = caveRoom.naturalHeight * z; ox = (w - cw) / 2; oy = (h - ch) / 2;
+      g.drawImage(caveRoom, ox, oy, cw, ch);
+    } else { g.fillStyle = '#3b4246'; g.fillRect(0, 0, w, h); }
+    const at = (fx, fy) => [ox + fx * cw, oy + fy * ch];
+    const k = ch / 720 * 0.95;   // the room is a close-up: people a bit larger than in the valley
+    const [fx, fy] = at(...ROOM.fire);
+    const floor = oy + ROOM.floor * ch;
+    // night: cool dark, then the firelight
+    g.fillStyle = `rgba(14,22,34,${home.fire ? 0.5 : 0.66})`; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    if (home.fire || home.heater) glow(g, fx, fy - 40 * k, (260 + home.fire * 60) * k, 'rgba(255,150,70,A)', home.fire ? 0.32 + home.fire * 0.06 : 0.12);
+    g.globalCompositeOperation = 'source-over';
+    // the bus seen from inside, blocking the mouth on the right
+    if (home.blocked) {
+      g.save();
+      g.beginPath(); g.rect(ox + cw * ROOM.mouth, 0, w, h); g.clip();
+      g.fillStyle = '#26323a'; g.fillRect(ox + cw * ROOM.mouth, 0, w, h);
+      g.translate(ox + cw * 1.12, floor + 6 * k); g.scale(k * 1.25, k * 1.25); g.translate(0, -Art.BUS.ground);
+      Art.drawBusBody(g, scene.bus, t, { rain: 0 });
+      g.restore();
+      g.fillStyle = 'rgba(14,22,34,.45)'; g.fillRect(ox + cw * ROOM.mouth, 0, w, h);
+      if (home.sealed) { drawSpriteAt(g, 'planks', ox + cw * (ROOM.mouth + 0.01), oy + ROOM.back * ch, k * 1.6); }
+    }
+    // bedding along the back wall
+    const nBeds = Math.min(4, [1, 2, 4][home.room]);
+    for (let i = 0; i < nBeds; i++) { const [bx, id] = ROOM.beds[i]; drawSpriteAt(g, id, ox + bx * cw, oy + ROOM.back * ch, k * 1.35); }
+    // the fire ring and the flames
+    if (home.fire) {
+      flames(g, fx, fy - 2 * k, home.fire, t, k * 1.3);
+      for (let i = 0; i < 5; i++) {
+        const q = (t * 0.8 + i * 0.2) % 1;
+        g.fillStyle = `rgba(255,199,117,${(1 - q) * 0.8})`;
+        g.beginPath(); g.arc(fx + (seed(i + 43) - 0.5) * 30 * k + q * 12 * k, fy - 30 * k - q * 120 * k, 2 * k * (1 - q), 0, Math.PI * 2); g.fill();
+      }
+    }
+    // everyone around the fire
+    const seats = [[-150, 1], [130, -1], [190, -1], [-215, 1]];
+    people.forEach((p, i) => {
+      const [dx, dir] = seats[i + 1] || [220 + i * 40, -1];
+      drawSpriteAt(g, p.id, fx + dx * k, floor + 4 * k, k * 1.2, dir < 0);
+    });
+    if (dog && Art.drawDog) {
+      g.save(); g.translate(fx - 95 * k, floor + 6 * k); g.scale(k * 1.15, k * 1.15);
+      Art.drawDog(g, { ...dog, state: 'lie', dir: 1 }, t);
+      g.restore();
+    }
+    g.save(); g.translate(fx + seats[0][0] * k, floor + 6 * k); g.scale(k * 1.15, k * 1.15);
+    Art.drawHero(g, { ...walker, state: 'sit', dir: 1, hold: null, reach: null, x: undefined, y: undefined }, t);
+    g.restore();
+    g.restore();
+  }
+  function drawSpriteAt(g, id, x, y, k, flip) {
+    const s = SPR[id];
+    if (!s || !ok(s.img)) {
+      const fb = FALLBACK[id]; if (!fb) return;
+      g.save(); g.translate(x, y); g.scale(k * (flip ? -1 : 1), k); fb(g, cur.t); g.restore(); return;
+    }
+    const keep = view.k; view.k = k;
+    const [w, hgt] = size(s);
+    view.k = keep;
+    g.save(); g.translate(x, y + hgt * s.foot); if (flip) g.scale(-1, 1);
+    g.drawImage(s.img, -w / 2, -hgt, w, hgt); g.restore();
+  }
+
+  W.draw = function (scene, v) {
+    const { ctx: g, vw: w, vh: h, dpr } = scene;
+    layout(w, h);
+    cur = { t: v.time };
+    const target = clamp(v.walker.x - w * 0.45, 0, Math.max(0, view.bw - w));
+    cam.x = cam.ready ? damp(cam.x, target, 3.2, v.dt || 0.016) : target;
+    cam.ready = true;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (v.night < 0.98) drawValley(scene, v);
+    if (v.night > 0.02) {
+      if (v.night < 0.98) { g.fillStyle = `rgba(18,33,52,${v.night * 0.7})`; g.fillRect(0, 0, w, h); }
+      drawCave(scene, v, clamp((v.night - 0.35) / 0.6, 0, 1));
+    }
+    flakes(g, w, h, scene.reduceMotion ? 0 : v.time, v.night > 0.5 ? 0 : v.sky.snow, v.night);
   };
 })();

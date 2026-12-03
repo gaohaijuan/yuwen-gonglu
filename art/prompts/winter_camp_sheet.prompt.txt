@@ -1,0 +1,11 @@
+A sprite sheet of separate winter cave-camp objects for the side-scrolling cozy post-apocalyptic game 余温公路, drawn exactly in the flat storybook style of the attached reference sheet: clean flat colour shapes, thin dark-brown outlines, soft cel shading, light from the top-left, warm muted palette. Every object in pure side elevation (straight-on, no perspective), standing on its own flat ground line, all at one consistent scale (a person would be about as tall as the palisade), with soft snow on top surfaces. Arrange nine objects in a tidy 3x3 grid with wide empty gaps, no two touching, nothing touching the image edges:
+1. one straight section of a defensive palisade: five tall vertical pine logs with sharpened pointed tops, lashed together with rope and one horizontal cross log, about as wide as it is tall;
+2. a reinforced palisade gate section: heavier vertical logs with sharpened tops, two dark iron bands across, a log gate in the middle with a wooden bar across it, same height as item 1;
+3. a small wooden watchtower on four log legs with diagonal braces, a ladder, a railed platform and a little pitched plank roof, about twice as tall as the palisade;
+4. an ice-fishing spot on a flat patch of frozen river ice: a round dark hole cut in the ice with chipped ice around it, a tiny wooden stool, a short ice-fishing rod propped on a forked stick, and a tin bucket;
+5. a fish drying rack: an A-frame of branches with two horizontal poles hung with rows of silver fish;
+6. a pile of grey broken rocks and loose scree stones, with a pick leaning against it;
+7. a rough plank wall panel: wide weathered boards nailed to two log posts, with a small low door hatch, as tall as the palisade;
+8. a low straw bedding on a woven mat with a folded grey wool blanket and a rolled pillow (very low, side view);
+9. a rough log bunk bed (two levels) with wool blankets.
+Background: one flat pure magenta #FF00FF everywhere. No people, no animals, no text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows on the background. Wide 16:9 image.

@@ -1,187 +1,248 @@
-/* Chapter six: an explicit day/night loop in the valley below the snow line. */
+/* Chapter six: 松溪谷. Winter in a cave behind the bus, then a palisaded camp that grows into a village.
+   Why a cave: the bus heater burns diesel and the battery lasts one night of light; a steel cabin is no place
+   for an open fire. A dry cave with a smoke crack can hold a fire, and the bus parked across its mouth is a wall. */
 (function () {
   'use strict';
   const YW = window.YW, { UI, Scene: S, U } = YW;
   const I = YW.DATA.ICON;
   const SKU = 'winterLanterns';
-  const names = { wood: '木料', stone: '山石', iron: '旧铁', brick: '红砖', seed: '菜种', food: '食物', fuel: '柴火' };
-  const icons = { wood: 'wood', stone: 'scrap', iron: 'hardware', brick: 'stack', seed: 'seed', food: 'food', fuel: 'm_spark' };
-  const shelters = [
-    { name: '空地', beds: 0, insulation: 0 },
-    { name: '挡风棚', beds: 1, insulation: 3, cost: { wood: 4 } },
-    { name: '木屋', beds: 2, insulation: 7, cost: { wood: 8, stone: 4 } },
-    { name: '砖屋', beds: 3, insulation: 12, cost: { brick: 9, wood: 4, stone: 4 } },
-    { name: '扩建砖屋', beds: 4, insulation: 15, cost: { brick: 8, wood: 6, iron: 4 } },
+  const SPRING_DAY = 8;
+  const names = { wood: '原木', fuel: '柴火', stone: '山石', iron: '旧铁', food: '食物', seed: '菜种', diesel: '柴油' };
+  const icons = { wood: 'wood', fuel: 'firewood', stone: 'scrap', iron: 'hardware', food: 'food', seed: 'seed', diesel: 'fuel' };
+  const BLOCK_DIESEL = 3, HEATER_DIESEL = 4;
+  // the cave's sleeping room: bedrolls → log bunks → a cleared back chamber
+  const rooms = [
+    { name: '铺盖卷', beds: 1 },
+    { name: '木床铺', beds: 3, cost: { wood: 4 } },
+    { name: '里间', beds: 5, cost: { wood: 3, iron: 2 } },
+  ];
+  // walls: Kingdom-style palisade ends on both sides of the camp; spring moves the right one out to the river
+  const walls = [
+    { name: '无遮挡' },
+    { name: '尖木桩栅栏', cost: { wood: 8 }, note: '两道削尖的原木桩，左边挡住林子，右边挡住河滩。游荡者进不了营地。' },
+    { name: '加固栅栏门', cost: { wood: 4, iron: 3 }, note: '加铁箍，换上能闩死的木门。大块头也撞不开。' },
+    { name: '瞭望台', cost: { wood: 5, stone: 2 }, note: '门边搭一座瞭望台。尸群还没到栅栏，就能先在台上放倒几个。' },
   ];
   const visitors = [
-    { id: 'he', name: '阿禾', role: '菜园', house: 2, day: 2, color: '#7d9869',
-      story: '「霜冻毁了我原来那块地。我还留着几粒种子，有空床的话，我能帮你照料菜园。」',
-      benefit: '有饭吃时帮忙照看耐寒菜，让幼苗长得更快。' },
-    { id: 'xu', name: '许师傅', role: '木工', house: 3, day: 4, color: '#a7765a',
-      story: '「我从山那边的工棚来。只要有张床，我还能做木工，也知道哪堆料能用。」',
-      benefit: '有饭吃时每天带回木料 2、山石 1。' },
-    { id: 'lan', name: '兰姐', role: '鱼池', house: 4, day: 5, color: '#718b9f',
-      story: '「下雪后我就一直在找个落脚处。鱼池怎么过冬我熟，能给我留间屋吗？」',
-      benefit: '有饭吃时会清理鱼池薄冰，让鱼更快长大。' },
+    { id: 'he', name: '阿禾', role: '拾柴 · 菜园', day: 3, color: '#7d9869',
+      story: '「我在山那边看见你们的烟，还有一圈尖木桩。霜冻毁了我的地，种子还留着几粒。」',
+      winter: '每天去林边拾回柴火 2。', spring: '开春后照料菜园，菜长得快一倍。' },
+    { id: 'xu', name: '许师傅', role: '木工', day: 4, color: '#a7765a',
+      story: '「我在工棚里熬了两个月。给我一张铺，我会伐木，也会搭房子。」',
+      winter: '每天带回原木 2。', spring: '开春后搭木屋少用 3 根原木。' },
+    { id: 'lan', name: '兰姐', role: '捕鱼', day: 5, color: '#718b9f',
+      story: '「我以前在这条河上打鱼。冰面哪里厚、哪里有鱼窝，我都知道。」',
+      winter: '冰洞凿开后，每天钓回食物 2。', spring: '开春后照看鱼塘，鱼长得快一倍。' },
   ];
   const byId = Object.fromEntries(visitors.map(person => [person.id, person]));
-  const skies = [
+  const winterSky = [
     { name: '阴晴', low: -5, snow: 0 }, { name: '小雪', low: -8, snow: 0.35 },
     { name: '风雪', low: -13, snow: 1 }, { name: '晴冷', low: -6, snow: 0 },
     { name: '小雪', low: -8, snow: 0.35 }, { name: '风雪', low: -11, snow: 0.8 }, { name: '阴冷', low: -7, snow: 0 },
   ];
+  const springSky = [{ name: '回暖', low: 2, snow: 0 }, { name: '细雨', low: 4, snow: 0 }, { name: '晴', low: 6, snow: 0 }, { name: '倒春寒', low: -2, snow: 0 }];
+  // who comes in the night: walkers are held by any palisade, a brute breaks a plain one
+  const THREAT = { 2: 'walkers', 4: 'walkers', 6: 'brute', 7: 'walkers' };
+  const threatOf = (day) => THREAT[day] || (day >= SPRING_DAY && day % 3 === 0 ? (day % 2 ? 'brute' : 'walkers') : null);
   const gathering = {
-    forest: { label: '林边', title: '倒木和枯枝', verb: '去林边拾柴', out: { wood: 5, fuel: 4 }, note: '倒木能建房，干枯枝可以添进火炉。', scene: 'wForest', dur: 6 },
-    stream: { label: '溪边', title: '溪边石滩', verb: '去溪边翻找', out: { stone: 4, food: 2 }, note: '搬走山石，顺手收下溪边能用的食材。', scene: 'wCreek', dur: 6 },
-    kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { brick: 5, iron: 3 }, note: '挑出还能用的旧砖和铁条。窑洞里黑，可能躲着僵尸。', scene: 'wKiln', dur: 9, danger: 0.45 },
+    forest: { label: '林边', title: '林边枯木', verb: '去林边伐木', out: { wood: 4, fuel: 3 }, scene: 'wForest', dur: 6,
+      note: '挑站着枯死的松树砍，木头干，劈开就能烧。' },
+    kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { iron: 3, stone: 2 }, scene: 'wKiln', dur: 8, danger: 0.45,
+      note: '窑里留着铁条和窑门的铁件。里面黑，可能躲着僵尸。' },
   };
-  const labels = { claim: '勘察空地', house: '安家', fire: '火塘', garden: '菜园', pond: '鱼池', fence: '栅栏', guest: '来访者' };
-  let root, el, home, hooks, focus, job, effect, walker, dog, time, nightLight, modal, showDecor, saved, gatheringNow;
-  // home stock keys → the item names and icons used by the search rooms (D.MAT)
-  const SHOW = { wood: 'wood', stone: 'stone', iron: 'iron', brick: 'brick', seed: 'seed', food: 'food', fuel: 'firewood' };
+  const labels = { cave: '岩洞', fire: '火塘', scree: '碎石坡', wall: '栅栏', river: '冰河', garden: '菜园', pond: '鱼塘', cabin: '木屋', guest: '来访者' };
+  let root, el, home, hooks, focus, job, effect, walker, dog, time, nightLight, modal, showDecor, saved, busy, busX;
+  const SHOW = { wood: 'wood', stone: 'stone', iron: 'iron', seed: 'seed', food: 'food', fuel: 'firewood' };
   const shown = (loot) => Object.fromEntries(Object.entries(loot).map(([k, n]) => [SHOW[k], n]));
-  const BUILD = new Set(['house', 'garden', 'pond', 'fence']);
+  const BUILD = new Set(['cave', 'wall', 'garden', 'pond', 'cabin', 'river', 'scree']);
   const H = (YW.Winter = {});
   H.debug = (patch) => { if (patch) { Object.assign(home, patch); render(); } return home; };   // test hook
-  const getSky = () => skies[(home.day - 1) % skies.length];
+  const spring = () => home.day >= SPRING_DAY;
+  const getSky = () => spring() ? springSky[(home.day - SPRING_DAY) % springSky.length] : winterSky[(home.day - 1) % winterSky.length];
   const describe = (values) => Object.entries(values).map(([key, n]) => names[key] + ' ' + n).join(' · ');
   const have = (cost) => Object.entries(cost).every(([id, n]) => home.stock[id] >= n);
   const add = (stock) => { for (const [id, n] of Object.entries(stock)) home.stock[id] += n; };
-  const beds = () => shelters[home.house].beds;
-  const waiting = () => visitors.find((person) => !home.people.includes(person.id) && home.house >= person.house && home.day >= person.day);
-  const warmth = () => getSky().low + shelters[home.house].insulation + home.fire * (home.house >= 2 ? 6 : 5) + (home.coat ? 2 : 0);
-  const signed = (n) => (n > 0 ? '+' : '') + n + '°C';
+  const beds = () => rooms[home.room].beds + home.cabins * 4;
   const portions = () => home.people.length + 1;
-  const locked = () => !!job || modal || gatheringNow || YW.Clock.paused || !!document.querySelector('#modals .veil');
+  const guarded = () => home.wall > 0 && !home.broken;
+  const waiting = () => visitors.find((p) => !home.people.includes(p.id) && home.day >= p.day && guarded() && beds() > portions());
+  const knocking = () => visitors.find((p) => !home.people.includes(p.id) && home.day >= p.day);
+  const working = (id) => home.people.includes(id) && home.fed;
+  // inside the cave: rock keeps the worst of the frost off, the bus and the plank wall stop the draught
+  const warmth = () => getSky().low + (home.cave ? 8 : 0) + (home.blocked ? 3 : 0) + (home.sealed ? 4 : 0) +
+    home.fire * 5 + (home.coat ? 2 : 0) + (home.heater ? 8 : 0);
+  const signed = (n) => (n > 0 ? '+' : '') + n + '°C';
+  const locked = () => !!job || modal || busy || YW.Clock.paused || !!document.querySelector('#modals .veil');
   const validInt = (value, min, max = Infinity) => Number.isInteger(value) && value >= min && value <= max;
-  H.valid = (d) => d?.v === 1 && ['survey', 'day', 'night'].includes(d.phase) && validInt(d.day, 1, 1000000) &&
-    validInt(d.house, 0, 4) && validInt(d.hp, 1, 100) && validInt(d.fire, 0, 3) && validInt(d.garden, 0, 2) &&
-    validInt(d.pond, 0, 2) && validInt(d.fence, 0, 2) && validInt(d.crop, -1, 2) && validInt(d.fish, 0, 2) &&
+  H.valid = (d) => d?.v === 2 && ['survey', 'day', 'night'].includes(d.phase) && validInt(d.day, 1, 1000000) &&
+    validInt(d.cave, 0, 1) && validInt(d.room, 0, 2) && validInt(d.wall, 0, 4) && validInt(d.hp, 1, 100) &&
+    validInt(d.fire, 0, 3) && validInt(d.garden, 0, 1) && validInt(d.crop, -1, 2) && validInt(d.pond, 0, 1) &&
+    validInt(d.fish, -1, 2) && validInt(d.cabins, 0, 1) &&
     Object.keys(names).every(key => validInt(d.stock?.[key], 0)) && Array.isArray(d.picked) &&
     Array.isArray(d.people) && new Set(d.people).size === d.people.length && d.people.every(id => Object.hasOwn(byId, id)) &&
     Array.isArray(d.report) && d.report.every(line => typeof line === 'string');
 
   function create(st) {
-    const stock = { wood: 3, stone: 1, iron: 0, brick: 0, seed: 2, food: 4, fuel: 2 };
-    const carry = { wood: 4, scrap: 2, seed: 2, food: 3 };
+    const stock = { wood: 2, fuel: 2, stone: 0, iron: 0, seed: 2, food: 4, diesel: 0 };
+    const carry = { wood: 4, scrap: 2, seed: 3, food: 4 };
     for (const [key, cap] of Object.entries(carry)) stock[key === 'scrap' ? 'iron' : key] += U.clamp(Math.floor(st.inv?.[key] || 0), 0, cap);
+    // whatever diesel survived the coast run; never less than enough to park across the cave mouth once
+    stock.diesel = U.clamp(Math.floor(st.inv?.fuel || 0), BLOCK_DIESEL + 2, 20);
     const welcome = st.life?.coast?.welcome;
     if (welcome === 'garden') stock.seed++;
     if (welcome === 'table') stock.food++;
     if (welcome === 'berth') stock.wood++;
-    return { v: 1, day: 1, phase: 'survey', house: 0, fire: 0, garden: 0, crop: -1, pond: 0, fish: 0,
-      ice: false, fence: 0, stock, picked: [], people: [], report: [], decor: false, hp: st.survival?.hp || 100, coat: !!st.survival?.coat };
+    return { v: 2, day: 1, phase: 'survey', cave: 0, blocked: false, sealed: false, room: 0, fire: 0, heater: false,
+      wall: 0, broken: false, hole: false, garden: 0, crop: -1, pond: 0, fish: -1, cabins: 0, village: false, fed: true,
+      stock, picked: [], people: [], report: [], decor: false, hp: st.survival?.hp || 100, coat: !!st.survival?.coat };
   }
 
   function available(id) {
-    if (home.phase === 'survey') return id === 'claim';
     if (home.phase === 'night') return false;
-    if (id === 'claim') return false;
-    if (id === 'kiln') return home.house >= 2;
-    if (id === 'guest') return !!waiting();
-    return home.house > 0 || id === 'house' || id === 'fire' || Object.hasOwn(gathering, id);
+    if (home.phase === 'survey') return id === 'cave';
+    if (id === 'cave') return true;
+    if (!home.cave) return id === 'forest' || id === 'scree';
+    if (id === 'fire') return !spring() || warmth() - home.fire * 5 < 4;
+    if (id === 'guest') return !!knocking();
+    if (id === 'kiln') return !home.cabins;
+    if (['garden', 'pond', 'cabin'].includes(id)) return spring() && home.wall >= 4;
+    return true;
   }
 
-  function offer(title, detail, verb, change, options = {}) {
-    return { title, detail, verb, change, ...options };
-  }
+  const offer = (title, detail, verb, change, options = {}) => ({ title, detail, verb, change, ...options });
 
   function activity(id) {
     if (gathering[id]) {
       const { title, note, verb, out } = gathering[id];
-      if (home.picked.includes(id)) return offer(title, '这一带今天已经找过了。明早可以再走一趟。');
-      return offer(title, note + ' 预计获得 ' + describe(out), verb, () => { home.picked.push(id); add(out); },
-        { reward: '+' + describe(out), sound: 'loot' });
+      if (home.picked.includes(id)) return offer(title, '今天已经去过了。明早再走一趟。');
+      return offer(title, note + ' 预计带回 ' + describe(out), verb, null, { gather: true });
     }
-    if (id === 'claim') return offer('松溪谷的向阳空地', '背靠松林，溪水从坡下经过。余温号停在这里，先搭一处能挡风的住处。', '勘察并安家', () => {
-      home.phase = 'day';
-      focus = 'house';
-    });
-    if (id === 'house') {
-      const next = shelters[home.house + 1];
-      const current = shelters[home.house];
-      if (!next) return offer(current.name, `可住 ${current.beds} 人，挡风保温 ${current.insulation}°C。屋里有了分开的床位和炉边长桌。`);
-      return offer(current.name, `${next.name}可住 ${next.beds} 人，夜里保温 +${next.insulation}°C。`, home.house ? '升级成' + next.name : '搭挡风棚', () => { home.house++; },
-        { cost: next.cost, reward: next.name + '完工', sound: 'place' });
+    if (id === 'cave') return caveTask();
+    if (id === 'fire') {
+      const lit = home.fire;
+      return offer('洞里的火塘', `顶上的石缝把烟抽出去。已添 ${lit}/3 捆柴，今夜洞里预计 ${signed(warmth())}。`,
+        lit < 3 ? (lit ? '再添一捆柴' : '生火') : '', () => { home.fire++; }, { cost: { fuel: 1 }, reward: '火更旺了', sound: 'flame' });
     }
-    if (id === 'fire') return offer(home.house >= 2 ? '室内炉火' : '石圈火塘',
-      `已放 ${home.fire}/3 捆柴。今夜预计 ${signed(warmth())}，柴火会烧到天亮。`, home.fire < 3 ? (home.fire ? '添一捆柴' : '点燃炉火') : '',
-      () => { home.fire++; }, { cost: { fuel: 1 }, reward: '炉火更暖了', sound: 'flame' });
+    if (id === 'scree') {
+      if (home.picked.includes('scree')) return offer('碎石坡', '能撬的石块今天都撬下来了。');
+      return offer('碎石坡', '崖脚落下的碎石，垒火塘、砌鱼塘、压木屋地基都用得上。', '撬石块',
+        () => { home.picked.push('scree'); add({ stone: 3 }); }, { reward: '+山石 3', sound: 'thunk' });
+    }
+    if (id === 'river') return riverTask();
+    if (id === 'wall') return wallTask();
     if (id === 'garden') {
-      if (!home.garden) return offer('耐寒小菜园', '用木框垒出高畦，种下耐寒菜，经过两晚长成。', '造小菜园',
-        () => { home.garden = 1; }, { cost: { wood: 3, stone: 1 }, sound: 'place' });
-      if (home.crop < 0) return offer('小菜园', '这里可以播耐寒菜。', '播种', () => { home.crop = 0; }, { cost: { seed: 1 }, sound: 'place' });
-      if (home.crop === 2) return offer('耐寒菜已成熟', '采下的菜今晚就能吃。也会收回一粒种子。', '收菜', () => { home.crop = -1; add({ food: 3, seed: 1 }); }, { reward: '+食物 3 · 菜种 1', sound: 'loot' });
-      return home.garden === 1
-        ? offer('菜苗 ' + (home.crop ? '已长叶' : '刚播种'), '风雪夜会暂缓生长，给菜畦装上防风玻璃盖。', '加保温盖',
-          () => { home.garden = 2; }, { cost: { wood: 2, iron: 2 }, sound: 'place' })
-        : offer('保温菜畦', `已有 ${home.crop}/2 段生长，过夜后再来看。`);
+      if (!home.garden) return offer('菜园', '栅栏里翻一块地，垒上石边。', '开出菜园', () => { home.garden = 1; },
+        { cost: { wood: 2, stone: 2 }, reward: '菜园翻好了' });
+      if (home.crop < 0) return offer('菜园', '地化开了，可以播种。两晚就能收。', '播种', () => { home.crop = 0; },
+        { cost: { seed: 1 }, sound: 'place', reward: '种下了' });
+      if (home.crop === 2) return offer('菜成熟了', '摘下来今晚就能吃，还能留一粒种子。', '收菜', () => { home.crop = -1; add({ food: 4, seed: 1 }); },
+        { reward: '+食物 4 · 菜种 1', sound: 'loot', ready: true });
+      return offer('菜园', `菜苗 ${home.crop}/2，过夜后再来看。`);
     }
     if (id === 'pond') {
-      if (!home.pond) return offer('溪水小鱼池', '围一块浅水，由溪水补给，放养的小鱼会慢慢长大。', '造小鱼池',
-        () => { home.pond = 1; }, { cost: { wood: 2, stone: 4 }, sound: 'place' });
-      if (home.ice) return offer('鱼池结了薄冰', '敲开冰面让鱼透气，流水重新露出来后就能长大。', '破冰', () => { home.ice = false; }, { reward: '鱼池通气了', sound: 'thunk' });
-      if (home.fish === 2) return offer('鱼长大了', '捞出长大的鱼，留些小鱼继续养。', '捞鱼', () => { home.fish = 0; add({ food: 4 }); }, { reward: '+食物 4', sound: 'loot' });
-      return home.pond === 1
-        ? offer('小鱼池', `小鱼 ${home.fish}/2 段生长。加挡风棚后，风雪夜池面也能保持畅通。`, '加鱼池挡风棚',
-          () => { home.pond = 2; }, { cost: { wood: 3, iron: 1 }, sound: 'place' })
-        : offer('有挡风棚的鱼池', `小鱼 ${home.fish}/2 段生长，过夜后再来看。`);
+      if (!home.pond) return offer('鱼塘', '在河湾边挖一口塘，用石块垒出进水口，河水自己流进来。', '挖鱼塘', () => { home.pond = 1; },
+        { cost: { stone: 4, wood: 2 }, reward: '鱼塘挖好了' });
+      if (home.fish < 0) return offer('鱼塘', '从河里捞几条活鱼放进去，三晚后能捞。', '放鱼苗', () => { home.fish = 0; },
+        { cost: { food: 1 }, sound: 'place', reward: '鱼苗下塘了' });
+      if (home.fish === 2) return offer('鱼长大了', '捞一半，留一半接着养。', '捞鱼', () => { home.fish = 1; add({ food: 5 }); },
+        { reward: '+食物 5', sound: 'loot', ready: true });
+      return offer('鱼塘', `塘里的鱼 ${home.fish}/2，过夜后再来看。`);
     }
-    if (id === 'fence') {
-      if (!home.fence) return offer('围出院子', '风雪天野物会靠近储物堆，先围一圈木栅栏。', '造小木栅栏',
-        () => { home.fence = 1; }, { cost: { wood: 4 }, sound: 'place' });
-      if (home.fence === 1) return offer('木栅栏', '木栏能挡住大部分野物，换成铁栅栏可以护住整晚的库存。', '升级铁栅栏',
-        () => { home.fence = 2; }, { cost: { iron: 6, brick: 1 }, sound: 'place' });
-      return offer('铁栅栏', '结实的铁栏护住了院子和食物。');
+    if (id === 'cabin') {
+      const cost = { wood: working('xu') ? 7 : 10, stone: 2 };
+      if (home.cabins) return offer('木屋', `木屋能睡 4 个人，加上洞里一共 ${beds()} 张床。旧砖窑的砖砌成了灶台。`);
+      return offer('木屋', '开春不用再全挤在洞里。拆掉旧砖窑，窑砖拿来压地基、砌灶台，再用原木搭一间能睡 4 人的木屋。', '拆砖窑，搭木屋',
+        () => { home.cabins = 1; }, { cost, reward: '木屋搭好了' });
     }
-    const person = waiting();
+    const person = knocking();
     if (id === 'guest' && person) {
-      const canInvite = beds() > portions() && warmth() >= 0;
-      return offer(person.name + ' · ' + person.role,
-        canInvite ? person.story + person.benefit : person.story + ' 添柴让屋内达到 0°C，留出空床再邀请。',
-        '邀请入住', () => { home.people.push(person.id); focus = 'house'; },
-        { disabled: !canInvite, cost: { food: 1 }, sound: 'finish', reward: person.name + '住进来了' });
+      const room = beds() > portions(), safe = guarded();
+      const why = !safe ? '先把栅栏立起来（或修好），营地安全了再请人进来。' : !room ? '洞里没有空铺了，先打木床铺。' : '';
+      return offer(person.name + ' · ' + person.role, person.story + (why ? ' ' + why : ' ' + person.winter),
+        '请进营地', () => { home.people.push(person.id); }, { disabled: !!why, cost: { food: 1 }, sound: 'finish', reward: person.name + '住进来了' });
     }
-    return offer('松溪谷', '看一看院子四周。');
+    return offer('松溪谷', '看一看四周。');
   }
 
-  function save() {
-    saved = hooks.save(home);
+  function caveTask() {
+    if (home.phase === 'survey') return offer('溪边岩洞', '崖底有一处干燥的岩洞，洞口不宽。先进去看看里面有没有东西。', '进洞查看', null, { survey: true });
+    if (!home.cave) return offer('溪边岩洞', '洞里还没清干净。', '再进去清理', null, { survey: true });
+    if (!home.blocked) return offer('把余温号堵在洞口', `倒车横停在洞口，车身就是一堵铁墙。只开这一小段，用柴油 ${BLOCK_DIESEL} 升。`,
+      '倒车堵住洞口', () => { home.blocked = true; }, { cost: { diesel: BLOCK_DIESEL }, reward: '洞口堵上了', drive: true });
+    if (!home.sealed) return offer('车身两头还漏风', '车头、车尾和石壁之间各有一道缝，夜里风往洞里灌。钉上木板墙，留一扇小门进出。', '钉木板墙',
+      () => { home.sealed = true; }, { cost: { wood: 5 }, reward: '风挡住了 +4°C' });
+    const next = rooms[home.room + 1];
+    if (next) return offer('洞里的铺位', `现在是${rooms[home.room].name}，能睡 ${rooms[home.room].beds} 人。${next.name}能睡 ${next.beds} 人。`,
+      home.room ? '清出里间' : '打木床铺', () => { home.room++; }, { cost: next.cost, reward: next.name + '弄好了' });
+    return offer('岩洞', `洞里有${rooms[home.room].name}，能睡 ${rooms[home.room].beds} 人。火塘、铺位、余温号，都在石壁里。`);
+  }
+
+  function riverTask() {
+    if (spring()) {
+      if (home.picked.includes('river')) return offer('松溪', '今天的网已经收过了。');
+      return offer('松溪', '冰化了，在河湾下一张网。', '下网捕鱼', () => { home.picked.push('river'); add({ food: 3 }); },
+        { reward: '+食物 3', sound: 'loot' });
+    }
+    if (!home.hole) return offer('结冰的河', '冰面有一掌厚。用斧头和铁条凿个冰洞，以后天天能下钩。', '凿冰洞',
+      () => { home.hole = true; }, { reward: '冰洞凿开了' });
+    if (home.picked.includes('river')) return offer('冰洞', '今天钓过了。冰洞明早还得再敲开一层薄冰。');
+    const n = getSky().snow >= 0.8 ? 2 : 3;
+    return offer('冰洞', `蹲在冰洞边下钩。${n === 2 ? '风雪天鱼不爱咬钩。' : ''}预计食物 ${n}。`, '冰钓',
+      () => { home.picked.push('river'); add({ food: n }); }, { reward: '+食物 ' + n, sound: 'loot', fish: true });
+  }
+
+  function wallTask() {
+    if (home.broken) return offer('栅栏被撞开一段', '昨夜大块头撞断了几根木桩。不修的话，下一拨尸群会直接进来。', '修栅栏',
+      () => { home.broken = false; }, { cost: { wood: 2 }, reward: '栅栏修好了' });
+    if (spring() && home.wall === 3) return offer('把栅栏往外扩', '开春要种地、挖塘、搭木屋。把右边那道栅栏挪到河边，圈出一大片地。', '扩建栅栏',
+      () => { home.wall = 4; }, { cost: { wood: 10 }, reward: '营地扩大了' });
+    const next = walls[home.wall + 1];
+    if (!next || home.wall >= 3) return offer(walls[Math.min(home.wall, 3)].name, home.wall >= 4 ? '栅栏圈住了岩洞、菜园、鱼塘和木屋。' : '营地两头都有栅栏，门边有瞭望台。');
+    const forecast = threatOf(home.day) ? ' 今晚林子里有动静。' : '';
+    return offer(next.name, next.note + forecast, '立' + next.name, () => { home.wall++; }, { cost: next.cost, reward: next.name + '完工' });
+  }
+
+  function save() { saved = hooks.save(home); }
+
+  function weatherLine() {
+    const sky = getSky(), t = threatOf(home.day);
+    const noise = t === 'brute' ? ' · 林子里有沉重的脚步声' : t ? ' · 傍晚有游荡者的动静' : '';
+    return `${spring() ? '春' : '冬'} · ${sky.name}　夜里 ${signed(sky.low)}${home.phase === 'day' ? noise : ''}`;
   }
 
   function render() {
-    const sky = getSky();
     root.dataset.phase = home.phase;
-    el.day.textContent = '冬季第 ' + home.day + ' 天';
-    el.weather.textContent = sky.name + '　今夜 ' + signed(sky.low);
+    root.dataset.season = spring() ? 'spring' : 'winter';
+    el.day.textContent = (spring() ? '开春' : '入冬') + '第 ' + home.day + ' 天';
+    el.weather.textContent = weatherLine();
     el.heat.textContent = signed(warmth());
     el.heat.dataset.cold = warmth() < 0;
     el.hp.textContent = home.hp;
-    el.residents.textContent = (home.house ? portions() : 0) + '/' + beds();
-    el.decorate.disabled = !home.house || !!job;
-    el.residentsButton.title = home.people.map(id => byId[id].name + ' · ' + byId[id].role).join('、') || '当前床位';
+    el.residents.textContent = portions() + '/' + beds();
+    el.decorate.disabled = !home.cave || !!job;
+    el.residentsButton.title = home.people.map(id => byId[id].name + ' · ' + byId[id].role).join('、') || '当前铺位';
     for (const [key, text] of Object.entries(el.stock)) text.textContent = home.stock[key];
     for (const [id, button] of Object.entries(el.spots)) {
       button.hidden = !available(id);
       if (button.hidden) continue;
-      const name = id === 'house' && home.house ? shelters[home.house].name
-        : id === 'fire' && home.house >= 2 ? '炉火'
-        : id === 'guest' ? waiting()?.name : labels[id] || gathering[id].label;
+      const name = id === 'guest' ? knocking()?.name : id === 'river' && spring() ? '松溪' : id === 'river' && home.hole ? '冰洞'
+        : id === 'cave' && home.phase === 'survey' ? '溪边岩洞' : labels[id] || gathering[id].label;
       button.textContent = name;
-      button.disabled = !!job;
-      button.dataset.ready = (id === 'garden' && home.crop === 2) || (id === 'pond' && home.fish === 2 && !home.ice);
+      button.disabled = !!job || busy;
+      button.dataset.ready = !!activity(id).ready || (id === 'wall' && home.broken);
       button.setAttribute('aria-pressed', String(focus === id));
     }
     el.tasks.hidden = home.phase === 'night';
     el.report.hidden = home.phase !== 'night';
     el.rest.hidden = home.phase === 'survey';
-    el.rest.disabled = !!job;
+    el.rest.disabled = !!job || busy;
     el.rest.textContent = home.phase === 'night' ? '迎接清晨' : '准备过夜';
     if (home.phase === 'night') {
-      el.reportTitle.textContent = '松溪谷的第 ' + home.day + ' 晚';
+      el.reportTitle.textContent = '岩洞里的第 ' + home.day + ' 晚';
       el.reportLines.replaceChildren(...home.report.map(line => Object.assign(document.createElement('li'), { textContent: line })));
       return;
     }
+    if (!available(focus)) focus = 'cave';
     const task = activity(focus);
     el.title.textContent = task.title;
     el.detail.textContent = task.detail;
@@ -191,7 +252,7 @@
     el.cost.dataset.missing = !!cost && !have(cost);
     if (cost) el.cost.setAttribute('aria-label', (have(cost) ? '所需材料 ' : '材料不足 ') + describe(cost));
     el.go.hidden = !task.verb;
-    el.go.disabled = !!job || !!task.disabled || (!!cost && !have(cost));
+    el.go.disabled = !!job || busy || !!task.disabled || (!!cost && !have(cost));
     el.go.textContent = job ? '正在动手…' : task.verb || '';
   }
 
@@ -206,135 +267,226 @@
     const task = activity(focus);
     if (!task.verb || task.disabled || (task.cost && !have(task.cost))) return;
     const A = YW.WinterArt, k = A.scale();
-    const to = A.spotX(focus, home.house) + standOff(focus) * k;
+    const to = (task.drive ? busX : A.spotX(focus)) + standOff(focus, task) * k;
     const from = walker.x;
     const travel = U.clamp(Math.abs(to - from) / (190 * k), 0.25, 3.2);
-    const work = gathering[focus] ? 0 : BUILD.has(focus) ? 1.25 : 0.5;
+    const work = task.gather || task.survey ? 0 : task.drive ? 0.3 : task.fish ? 2.4 : BUILD.has(focus) ? 1.25 : 0.5;
     job = { id: focus, task, from, to, started: time, travel, duration: travel + work };
     YW.Audio.sfx('tap');
     render();
   }
 
   // where the hero stands to work on a spot (world units from its centre)
-  function standOff(id) {
-    return { house: home.house ? -70 : -130, garden: -85, pond: -110, fence: -40, fire: -55, forest: 70, stream: -60, kiln: -130, guest: 50, claim: -130 }[id] ?? -60;
+  function standOff(id, task) {
+    if (task?.drive) return -250;                  // the driver's door end
+    return { cave: home.blocked ? 300 : 40, fire: home.blocked ? 300 : 20, wall: -45, scree: 60, river: -45, forest: 70, kiln: -130,
+      guest: -50, garden: -80, pond: -95, cabin: -120 }[id] ?? -60;
   }
 
-  /* gathering is a real search: walk in, open the close-up room, rummage, carry the haul home */
-  async function gather(id) {
-    const G = gathering[id], Scav = YW.Scav;
-    gatheringNow = true;
+  /* a close-up search room: walk in, rummage, maybe fight, carry the haul back to camp */
+  async function searchRoom({ scene, dur, out, danger = 0, ambushAt = null, tough = 0.35 }) {
+    const Scav = YW.Scav;
+    busy = true;
     render();
     let started = false, left = false;
-    Scav.openRoad({ id: G.scene, duration: G.dur, bag: {}, onSearch: () => { started = true; }, onAbort: () => { left = true; }, onLeave: () => { left = true; } });
+    Scav.openRoad({ id: scene, duration: dur, bag: {}, onSearch: () => { started = true; }, onAbort: () => { left = true; }, onLeave: () => { left = true; },
+      backLabel: '回到营地' });
     const scav = document.querySelector('.scav');
     if (scav) {
-      scav.querySelector('.sc-return').textContent = '回到院子';
+      scav.querySelector('.sc-return').textContent = '回到营地';
       scav.querySelector('.sc-board').style.display = 'none';
-      const tip = scav.querySelector('.sc-bag small'); if (tip) tip.textContent = '回到院子就收进库存';
+      const tip = scav.querySelector('.sc-bag small'); if (tip) tip.textContent = '回到营地就收进库存';
     }
-    const relabel = () => { const b = document.querySelector('.scav .sc-return'); if (b) b.textContent = '回到院子'; };
+    const relabel = () => { const b = document.querySelector('.scav .sc-return'); if (b) b.textContent = '回到营地'; };
     while (!started && !left && H.active()) await YW.wait(0.05);
     let done = false;
     if (started && !left) {
-      let t0 = YW.Clock.t, ambush = G.danger && Math.random() < G.danger ? 0.35 + Math.random() * 0.3 : 2;
+      let t0 = YW.Clock.t, ambush = ambushAt ?? (danger && Math.random() < danger ? 0.35 + Math.random() * 0.3 : 2);
       for (;;) {
         await YW.wait(0.05);
         if (left || !H.active()) break;
-        const p = U.clamp((YW.Clock.t - t0) / G.dur, 0, 1);
+        const p = U.clamp((YW.Clock.t - t0) / dur, 0, 1);
         if (p >= ambush) {
           ambush = 2;
           const f0 = YW.Clock.t;
-          const out = await Scav.roadIntrude(0.6, { tough: Math.random() < 0.35, cancelled: () => left });
+          const result = await Scav.roadIntrude(0.6, { tough: Math.random() < tough, cancelled: () => left });
           t0 += YW.Clock.t - f0;
-          if (out === 'fled') { left = true; break; }
+          if (result === 'fled') { left = true; break; }
         }
         Scav.roadProgress(p);
         if (p >= 1) { done = true; break; }
       }
     }
+    let haul = null;
     if (done) {
-      const haul = { ...G.out };
-      // 豆包 noses out one more thing from the same pile
+      haul = { ...out };
       if (hooks.state?.()?.companion === 'dog') {
         const keys = Object.keys(haul), key = keys[Math.floor(Math.random() * keys.length)];
         haul[key] += 1;
         YW.Audio.sfx('loot');
-        Scav.roadLoot(shown(G.out)); relabel();
+        Scav.roadLoot(shown(out)); relabel();
         await YW.wait(0.9);
         Scav.roadDog?.('fetch', shown({ [key]: 1 }));
         await YW.wait(1.9);
       } else {
         YW.Audio.sfx('loot');
-        Scav.roadLoot(shown(G.out)); relabel();
+        Scav.roadLoot(shown(out)); relabel();
         await YW.wait(1.3);
       }
+    }
+    Scav.closeRoad();
+    busy = false;
+    return haul;
+  }
+
+  async function gather(id) {
+    const G = gathering[id];
+    const haul = await searchRoom({ scene: G.scene, dur: G.dur, out: G.out, danger: G.danger || 0 });
+    if (!H.active()) return;
+    if (haul) {
       home.picked.push(id);
       add(haul);
       effect = { id, time, label: '+' + describe(haul) };
       save();
     }
-    Scav.closeRoad();
-    gatheringNow = false;
     walker.dir = -walker.dir;
+    render();
+  }
+
+  // first look inside: the reasoning, then the cave itself (someone's leftovers, and one thing still in there)
+  async function survey() {
+    if (home.phase === 'survey') {
+      modal = true;
+      const go = await UI.ask('为什么要找岩洞',
+        `<p>余温号的暖风烧柴油，电池只够点一夜灯。铁皮车厢里不能生明火，这个冬天只能靠柴火过。</p>
+         <p>这处岩洞三面是石壁，顶上有道石缝能把烟抽走，洞口不宽，余温号正好能横着堵住。坡下是结冰的河，林边有枯木。</p>
+         <p>先进去看看，洞里不一定是空的。</p>`,
+        [{ label: '再看看', value: false }, { label: '进洞查看', value: true, cls: 'primary' }], 'winter-dialog');
+      modal = false;
+      if (!go || !H.active()) { render(); return; }
+    }
+    const haul = await searchRoom({ scene: 'wCave', dur: 5, out: { fuel: 2, iron: 1 }, ambushAt: 0.4, tough: 0 });
+    if (!H.active()) return;
+    if (haul) {
+      home.cave = 1;
+      home.phase = 'day';
+      add(haul);
+      effect = { id: 'cave', time, label: '洞清干净了 +' + describe(haul) };
+      focus = 'cave';
+      UI.toast('洞里干燥，石缝通风。<small>下一步：把余温号倒进洞口。</small>', 'house', 4);
+      save();
+    }
+    render();
+  }
+
+  // reverse the bus across the cave mouth
+  async function drive(task) {
+    busy = true;
+    for (const [key, n] of Object.entries(task.cost)) home.stock[key] -= n;
+    render();
+    const A = YW.WinterArt, from = busX, to = A.spotX('cave');
+    walker.hidden = true;
+    YW.Audio.sfx('engineStart');
+    const t0 = time, dur = 2.8;
+    while (time - t0 < dur && H.active()) {
+      busX = U.lerp(from, to, U.Ease.inOutSine(U.clamp((time - t0) / dur, 0, 1)));
+      await YW.wait(0.016);
+    }
+    if (!H.active()) return;
+    busX = to;
+    task.change();
+    walker.hidden = false;
+    walker.x = walker.dest = to + 300 * A.scale();
+    walker.dir = -1;
+    effect = { id: 'cave', time, label: task.reward };
+    YW.Audio.sfx('thunk');
+    YW.Scene.addTrauma?.(0.1);
+    busy = false;
+    save();
     render();
   }
 
   function commit(action) {
     const { task } = action;
-    if (gathering[action.id]) { job = null; gather(action.id); return; }
+    job = null;
+    if (task.gather) { gather(action.id); return; }
+    if (task.survey) { survey(); return; }
+    if (task.drive) { drive(task); return; }
     if (task.cost) for (const [key, n] of Object.entries(task.cost)) home.stock[key] -= n;
     task.change();
-    job = null;
     effect = { id: action.id, time, label: task.reward || '' };
     YW.Audio.sfx(task.sound === 'flame' ? 'lamp' : task.sound || 'place');
-    if (BUILD.has(action.id)) { YW.Audio.sfx('finish'); YW.Scene.addTrauma?.(0.12); }
+    if (BUILD.has(action.id) && !task.fish && action.id !== 'scree') { YW.Audio.sfx('finish'); YW.Scene.addTrauma?.(0.12); }
+    if (action.id === 'guest' && home.people.length === visitors.length) UI.toast('松溪谷的营地住进了四个人。', 'house', 4);
+    checkVillage();
     save();
     render();
-    if (home.people.length === visitors.length && action.id === 'guest') {
-      UI.toast('松溪谷成了四个人的家。', 'house', 4);
-    }
+  }
+
+  function checkVillage() {
+    if (home.village || !home.cabins || !home.garden || !home.pond || home.people.length < 3) return;
+    home.village = true;
+    setTimeout(() => {
+      if (!H.active()) return;
+      modal = true;
+      UI.ask('松溪村', `<p>一圈栅栏，一口岩洞，${home.cabins} 间木屋，地里有菜，塘里有鱼。山那边看见炊烟的人，正一个个往这边走。</p>
+        <p>余温号停在洞口，柴油一滴没多用。这里不再是营地，是一个村子了。</p>`,
+        [{ label: '继续建设', value: true, cls: 'primary' }], 'winter-dialog').then(() => { modal = false; });
+    }, 900);
   }
 
   function night() {
-    const sky = getSky(), degree = warmth();
+    const sky = getSky();
     const need = portions(), eaten = Math.min(home.stock.food, need);
     home.stock.food -= eaten;
+    home.fed = eaten === need;
+    const degree = warmth();
     const cold = Math.min(28, Math.max(0, -degree * 3));
     const hungry = (need - eaten) * 9;
-    const loss = cold + hungry;
+    const lines = [`洞里体感 ${signed(degree)}${home.heater ? '（开了余温号的暖风）' : ''}。吃了 ${eaten}/${need} 份食物。`];
+    let loss = cold + hungry, raid = 0;
+    // the night visitors
+    const threat = threatOf(home.day);
+    if (threat) {
+      if (!home.blocked) {
+        raid = 25; home.stock.food = Math.max(0, home.stock.food - 2);
+        lines.push('洞口敞着，半夜有僵尸摸进洞里。打退了，但所有人都挂了彩，食物也被踩烂了 2 份。');
+      } else if (!guarded()) {
+        const scattered = Math.min(home.stock.fuel, 2);
+        home.stock.fuel -= scattered; raid = 8;
+        lines.push(`没有栅栏，尸群围着余温号拍了半夜。没人睡踏实${scattered ? `，洞外的柴堆也被踢散了 ${scattered} 捆` : ''}。`);
+      } else if (threat === 'brute' && home.wall === 1) {
+        home.broken = true; raid = 3;
+        lines.push('一个大块头撞断了一段木桩，被余温号挡在洞外。天亮后得修栅栏。');
+      } else if (home.wall >= 3) {
+        add({ iron: 1 });
+        lines.push('瞭望台上提前看到了尸群，在栅栏后放倒了几个，从它们身上拆下旧铁 1。');
+      } else lines.push(threat === 'brute' ? '大块头撞了几下加固的栅栏门，没撞开，天亮前走了。' : '游荡者在尖木桩外转了一圈，进不来，走了。');
+    } else if (home.day === 1) lines.push('夜里远处有嚎叫声。明天最好先立起栅栏。');
+    if (home.heater) home.heater = false;
+    // the residents' day's work counts once everyone has eaten
+    if (home.fed && !spring()) {
+      if (home.people.includes('he')) { add({ fuel: 2 }); lines.push('阿禾拾回柴火 2。'); }
+      if (home.people.includes('xu')) { add({ wood: 2 }); lines.push('许师傅带回原木 2。'); }
+      if (home.people.includes('lan') && home.hole) { add({ food: 2 }); lines.push('兰姐在冰洞钓回食物 2。'); }
+    }
+    if (home.fed && spring() && home.people.includes('xu')) { add({ wood: 2 }); lines.push('许师傅带回原木 2。'); }
+    if (home.crop >= 0 && home.crop < 2) {
+      home.crop = Math.min(2, home.crop + (working('he') ? 2 : 1));
+      lines.push(home.crop === 2 ? '菜成熟了，明早就能收。' : '菜苗多长了一截。');
+    }
+    if (home.fish >= 0 && home.fish < 2) {
+      home.fish = Math.min(2, home.fish + (working('lan') ? 2 : 1));
+      if (home.fish === 2) lines.push('塘里的鱼长大了。');
+    }
+    loss += raid;
+    if (loss) lines.push([cold && '冻', hungry && '饿', raid && '夜里的袭扰'].filter(Boolean).join('、') + `让生命下降 ${loss} 点。`);
     home.hp = Math.min(100, home.hp + (loss ? -loss : 5));
-    home.report = [`屋内体感 ${signed(degree)}。吃了 ${eaten}/${need} 份食物。`];
-    if (loss) home.report.push(`${cold ? '失温' : ''}${cold && hungry ? '和' : ''}${hungry ? '饥饿' : ''}让生命下降 ${loss} 点。`);
     if (home.hp <= 0) {
       home.hp = 30;
-      home.report.push('港湾的人带你去暖房缓过来。明早可以回松溪谷继续搭建。');
+      lines.push('你倒下了。港湾的人顺着烟找过来，把你背回暖房缓了过来。');
     }
-    const fed = eaten === need;
-    if (home.crop >= 0 && home.crop < 2) {
-      if (home.garden === 2 || sky.low >= -8) {
-        home.crop = Math.min(2, home.crop + (fed && home.people.includes('he') ? 2 : 1));
-        home.report.push(home.crop === 2 ? '菜成熟了，明早就能收。' : '菜苗多长了一层叶。');
-      } else home.report.push('风雪盖住了菜畦，菜苗今晚暂停生长。');
-    }
-    if (home.pond) {
-      const tended = fed && home.people.includes('lan');
-      home.ice = !tended && home.pond === 1 && (home.ice || sky.low <= -10);
-      if (!home.ice) {
-        home.fish = Math.min(2, home.fish + (tended ? 2 : 1));
-        if (home.fish === 2) home.report.push('池里的鱼长大了。');
-      } else home.report.push('鱼池结冰了，天亮后可以破冰。');
-    }
-    if (fed && home.people.includes('xu')) {
-      add({ wood: 2, stone: 1 });
-      home.report.push('许师傅带回木料 2、山石 1。');
-    }
-    if (sky.snow >= 0.8) {
-      const taken = Math.min(home.stock.food, [2, 1, 0][home.fence]);
-      home.stock.food -= taken;
-      if (taken) home.report.push('雪地有小兽的脚印，少了 ' + taken + ' 份食物。');
-      else if (home.fence === 2) home.report.push('铁栅栏外留下脚印，院子里的库存平安。');
-    }
+    home.report = lines;
     home.phase = 'night';
     save();
     render();
@@ -347,20 +499,33 @@
       home.fire = 0;
       home.picked = [];
       home.phase = 'day';
-      focus = waiting() ? 'guest' : 'fire';
+      if (home.day === SPRING_DAY) {
+        UI.toast('开春了。<small>河上的冰化了，地也软了。把栅栏往外扩，就能种地、挖塘、搭木屋。</small>', 'seed', 5);
+        home.hole = false;
+      }
+      focus = knocking() && guarded() ? 'guest' : home.broken ? 'wall' : 'fire';
       save();
       render();
       return;
     }
     modal = true;
-    const degree = warmth();
+    const canHeat = home.blocked && home.stock.diesel >= HEATER_DIESEL;
+    const threat = threatOf(home.day);
+    const warn = [];
+    if (!home.blocked) warn.push('<p><b>洞口还敞着。</b>夜里有东西摸进来就麻烦了，先把余温号倒进洞口。</p>');
+    if (threat && home.blocked && !guarded()) warn.push(`<p>${threat === 'brute' ? '林子里有沉重的脚步声' : '傍晚有游荡者的动静'}，营地还没有${home.broken ? '修好的' : ''}栅栏。</p>`);
+    if (warmth() < 0) warn.push('<p>洞里会冻得睡不着，再添柴。</p>');
+    if (home.stock.food < portions()) warn.push('<p>食物不够，去冰洞钓鱼。</p>');
+    const buttons = [{ label: '再准备一下', value: false }];
+    if (canHeat && warmth() < 6) buttons.push({ label: `开暖风过夜 · 柴油 ${HEATER_DIESEL}`, value: 'heat' });
+    buttons.push({ label: '就这样过夜', value: true, cls: 'primary' });
     const pick = await UI.ask('准备过夜',
-      `<p>预计屋内体感 <b>${signed(degree)}</b>，今晚需要 <b>${portions()} 份食物</b>。</p>
-       ${degree < 0 ? '<p>温度太低，睡下前可先去添柴或升级住处。</p>' : ''}
-       ${home.stock.food < portions() ? '<p>食物不够，可以再去溪边或者收菜、捞鱼。</p>' : ''}`,
-      [{ label: '再准备一下', value: false }, { label: '就这样过夜', value: true, cls: 'primary' }], 'winter-dialog');
+      `<p>洞里预计 <b>${signed(warmth())}</b>，今晚要吃 <b>${portions()} 份食物</b>。柴油还剩 ${home.stock.diesel} 升，省着用。</p>${warn.join('')}`,
+      buttons, 'winter-dialog');
     modal = false;
-    if (pick && H.active()) night();
+    if (!pick || !H.active()) return;
+    if (pick === 'heat') { home.stock.diesel -= HEATER_DIESEL; home.heater = true; }
+    night();
   }
 
   async function decorate() {
@@ -369,7 +534,7 @@
     const product = YW.Monet.PRODUCTS.find(p => p.sku === SKU);
     modal = true;
     showDecor = true;
-    const choice = await UI.ask(product.name, '<p>门廊花环、窗边暖灯和一串手做的小灯。可在家园里随时切换。</p>',
+    const choice = await UI.ask(product.name, '<p>洞口挂一串暖灯、一圈松枝花环。可以随时收起。</p>',
       [{ label: '关闭预览', value: 'back' }, { label: owned ? (home.decor ? '收起装饰' : '挂上装饰') : '¥' + product.price + ' 解锁装饰', value: 'apply', cls: 'primary' }], 'winter-dialog');
     if (H.active() && choice === 'apply' && (owned || await YW.Monet.buy(SKU))) {
       home.decor = owned ? !home.decor : true;
@@ -383,12 +548,12 @@
     if (locked()) return;
     modal = true;
     const list = home.people.map(id => {
-      const person = byId[id];
-      return `<p><b>${person.name} · ${person.role}</b><br>${person.benefit}</p>`;
+      const p = byId[id];
+      return `<p><b>${p.name} · ${p.role}</b><br>${spring() ? p.spring : p.winter}</p>`;
     }).join('');
-    await UI.ask('松溪谷的住户',
-      `<p>${home.house ? '你住在' + shelters[home.house].name + '。' : '先搭一间挡风棚。'} 每晚需要备好 ${portions()} 份食物。</p>${list}`,
-      [{ label: '回到院子', value: true, cls: 'primary' }], 'winter-dialog');
+    await UI.ask('营地的人',
+      `<p>洞里${rooms[home.room].name} ${rooms[home.room].beds} 张${home.cabins ? `，木屋 ${home.cabins * 2} 张` : ''}。每晚要备 ${portions()} 份食物。大家吃饱了才干得动活。</p>${list}`,
+      [{ label: '回到营地', value: true, cls: 'primary' }], 'winter-dialog');
     modal = false;
   }
 
@@ -398,7 +563,7 @@
     YW.Clock.hold();
     try {
       const choice = await UI.ask('松溪谷',
-        saved ? '<p>已记录今天完成的建造、搜寻和住户。</p>' : '<p>本机存档暂时不可用。留在家园可以保留当前进度。</p>',
+        saved ? '<p>已记录今天的建设、搜寻和住户。</p>' : '<p>本机存档暂时不可用。留在营地可以保留当前进度。</p>',
         [{ label: '返回标题', value: 'title' }, { label: '继续建设', value: 'back', cls: 'primary' }], 'winter-dialog');
       if (choice === 'title') hooks.leave();
     } finally {
@@ -411,18 +576,18 @@
     root = document.createElement('section');
     root.id = 'winter';
     root.className = 'winter';
-    root.setAttribute('aria-label', '第六章 冬季家园');
+    root.setAttribute('aria-label', '第六章 松溪谷');
     root.innerHTML = `
       <header class="winter-top">
         <div class="winter-location"><span data-w="day"></span><h1>松溪谷</h1><small data-w="weather"></small></div>
         <div class="winter-metrics">
-          <div>今夜体感<strong data-w="heat"></strong></div>
+          <div>洞里体感<strong data-w="heat"></strong></div>
           <div>生命<strong data-w="hp"></strong></div>
-          <button type="button" data-w="residentsButton">床位<strong data-w="residents"></strong></button>
+          <button type="button" data-w="residentsButton">铺位<strong data-w="residents"></strong></button>
         </div>
-        <div class="winter-menu"><button type="button" data-w="decorate">家园装饰</button><button type="button" class="winter-pause" aria-label="暂停">${I.pause}</button></div>
+        <div class="winter-menu"><button type="button" data-w="decorate">营地装饰</button><button type="button" class="winter-pause" aria-label="暂停">${I.pause}</button></div>
       </header>
-      <div class="winter-stock" aria-label="家园库存">${Object.entries(names).map(([key, name]) =>
+      <div class="winter-stock" aria-label="营地库存">${Object.entries(names).map(([key, name]) =>
         `<div>${I[icons[key]] || I.stack}<span>${name}</span><b data-stock="${key}"></b></div>`).join('')}</div>
       <div class="winter-landmarks">${[...Object.keys(gathering), ...Object.keys(labels)].map(id =>
         `<button type="button" data-spot="${id}" class="winter-spot" hidden></button>`).join('')}</div>
@@ -451,20 +616,22 @@
   H.open = function (st, checkpoint, callbacks) {
     hooks = callbacks;
     home = H.valid(checkpoint) ? checkpoint : create(st);
-    focus = home.phase === 'survey' ? 'claim' : home.house ? 'fire' : 'house';
+    focus = 'cave';
     time = 0;
     nightLight = home.phase === 'night' ? 1 : 0;
     job = effect = null;
-    modal = showDecor = false;
-    YW.WinterArt.layout(S.vw, S.vh);
-    const startX = YW.WinterArt.spotX('bus') + 300 * YW.WinterArt.scale();
-    walker = { x: startX, dir: 1, dest: startX, state: 'idle', seed: 12, scale: 1, pack: true, weapon: st.weapon, outfit: st.survival?.coat ? 'coat' : 'jacket' };
-    dog = st.companion === 'dog' ? { x: startX - 40, dir: 1, state: 'sit', phase: 0 } : null;
+    modal = showDecor = busy = false;
+    const A = YW.WinterArt;
+    A.layout(S.vw, S.vh);
+    busX = home.blocked ? A.spotX('cave') : A.spotX('arrive');
+    const startX = home.blocked ? busX + 300 * A.scale() : busX - 330 * A.scale();
+    walker = { x: startX, dir: -1, dest: startX, state: 'idle', seed: 12, scale: 1, pack: true, weapon: st.weapon, outfit: st.survival?.coat ? 'coat' : 'jacket' };
+    dog = st.companion === 'dog' ? { x: startX + 40, dir: -1, state: 'sit', phase: 0 } : null;
     mount();
     document.body.classList.add('in-winter');
     render();
     save();
-    if (home.phase === 'survey') UI.toast('第六章 · 雪线下的家', 'house', 3.5);
+    if (home.phase === 'survey') UI.toast('第六章 · 松溪谷<small>车里暖风烧柴油，电池只够一夜。找个能生火、能守住的地方过冬。</small>', 'house', 5);
   };
 
   H.active = () => !!root;
@@ -481,7 +648,7 @@
   H.tap = function (x, y) {
     if (locked() || home.phase === 'night' || y < S.vh * 0.47) return;
     const A = YW.WinterArt;
-    walker.dest = U.clamp(A.toValleyX(x), 40, A.worldWidth() - 40);
+    walker.dest = U.clamp(A.toValleyX(x), 40, A.walkLimit(spring()) - 40);
   };
   H.frame = function (dt) {
     time += dt;
@@ -489,43 +656,47 @@
     const A = YW.WinterArt;
     const k = A.scale(), px0 = walker.x;
     let building = null;
+    walker.reach = null;
     if (job) {
       const elapsed = time - job.started;
       walker.dir = job.to >= job.from ? 1 : -1;
       walker.x = U.lerp(job.from, job.to, U.Ease.inOutSine(U.clamp(elapsed / job.travel, 0, 1)));
       walker.dest = walker.x;
-      const working = elapsed >= job.travel;
-      walker.state = working ? (BUILD.has(job.id) ? 'work' : 'idle') : 'walk';
-      walker.hold = working && BUILD.has(job.id) ? 'hammer' : null;
-      if (working) {
-        walker.dir = A.spotX(job.id, home.house) >= walker.x ? 1 : -1;
-        if (BUILD.has(job.id)) {
+      const atWork = elapsed >= job.travel;
+      const builds = BUILD.has(job.id) && !job.task.fish;
+      walker.state = atWork ? (builds ? 'work' : 'idle') : 'walk';
+      walker.hold = atWork && builds ? 'hammer' : null;
+      if (atWork) {
+        walker.dir = (job.task.drive ? busX : A.spotX(job.id)) >= walker.x ? 1 : -1;
+        if (job.task.fish) {
+          // crouched over the hole, a hand on the short rod; a tug now and then
+          const tug = Math.max(0, Math.sin((elapsed - job.travel) * 5)) * 3;
+          walker.reach = { x: 17, y: -24 + tug, amount: U.clamp((elapsed - job.travel) / 0.3, 0, 1) };
+        } else if (builds) {
           building = { id: job.id, q: (elapsed - job.travel) / (job.duration - job.travel) };
           if (Math.floor(elapsed * 3.2) !== Math.floor((elapsed - dt) * 3.2)) YW.Audio.sfx('hammer');
         }
       }
       if (elapsed >= job.duration) { walker.state = 'idle'; walker.hold = null; commit(job); }
-    } else if (!gatheringNow) {
+    } else if (!busy) {
       const d = walker.dest - walker.x;
       walker.state = Math.abs(d) > 2 ? 'walk' : 'idle';
       if (walker.state === 'walk') walker.dir = Math.sign(d);
       walker.x += Math.sign(d) * Math.min(Math.abs(d), dt * 175 * k);
     }
-    // the stride follows the distance walked (in hero units), like the road scenes
     const moved = Math.abs(walker.x - px0) / k;
     if (walker.state === 'walk') walker.phase = (walker.phase || 0) + (moved > 0.01 ? moved * Math.PI / YW.Art.heroStride('walk') : dt * 9);
-    // 豆包 trots after the hero and sits when it catches up
     if (dog) {
       const want = walker.x - walker.dir * 42 * k, dd = want - dog.x;
       if (Math.abs(dd) > 6 * k) { dog.x += Math.sign(dd) * Math.min(Math.abs(dd), dt * (Math.abs(dd) > 120 * k ? 260 : 170) * k); dog.dir = Math.sign(dd); dog.state = Math.abs(dd) > 120 * k ? 'run' : 'walk'; dog.phase += dt * (dog.state === 'run' ? 15 : 9); }
       else { dog.state = 'sit'; dog.dir = walker.x >= dog.x ? 1 : -1; }
     }
-    if (effect && time - effect.time > 1.5) effect = null;
-    // spot labels ride along with the camera; ones off screen pin to the nearer edge, stacked, with an arrow
+    if (effect && time - effect.time > 1.6) effect = null;
+    // spot labels ride with the camera; off-screen ones pin to the nearer edge, stacked, with an arrow
     const edge = { l: [], r: [] }, placed = [];
     for (const [id, button] of Object.entries(el.spots)) {
       if (button.hidden) continue;
-      const at = A.labelAt(id, home.house), side = at.x < 0.1 ? 'l' : at.x > 0.9 ? 'r' : '';
+      const at = A.labelAt(id, home), side = at.x < 0.1 ? 'l' : at.x > 0.9 ? 'r' : '';
       if (side) edge[side].push({ button, at, d: side === 'l' ? -at.x : at.x });
       else placed.push({ button, x: at.x, y: at.y, side });
     }
@@ -539,6 +710,7 @@
       button.style.left = (x * 100) + '%';
       button.style.top = (label * 100) + '%';
     }
-    A.draw(S, { dt, dog, building, home, walker, effect, time, sky: getSky(), night: nightLight, decor: showDecor || (home.decor && YW.Monet.owned(SKU)), guest: waiting(), people: home.people.map(id => byId[id]) });
+    A.draw(S, { dt, dog, building, home, walker, effect, time, sky: getSky(), spring: spring(), busX, night: nightLight, job,
+      decor: showDecor || (home.decor && YW.Monet.owned(SKU)), guest: knocking(), people: home.people.map(id => byId[id]) });
   };
 })();

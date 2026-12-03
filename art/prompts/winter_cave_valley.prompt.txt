@@ -1,0 +1,11 @@
+Use case: stylized-concept
+Asset: A wide landscape backdrop for the original side-view game Yuwen Gonglu (余温公路). The attached reference image is STYLE ONLY: soft ink outlines, muted hand-painted materials, simple readable shapes, lightly textured storybook colour. Do not copy its content.
+Create a quiet northern river valley in deep winter, seen in pure flat side view like a 2D side-scrolling game stage. Ultra-wide 3:1 landscape.
+Layout from left to right (percent of image width):
+- 0% to 10%: the edge of a dense snowy spruce and pine forest, a few dead standing trees, fallen logs half in snow.
+- 10% to 40%: a tall weathered grey granite cliff that rises to about 20% height at the top of the image and drops straight down to the ground. Centred at about 25% width, at the very bottom of the cliff, a wide dark ARCHED CAVE MOUTH opening at ground level: about 16% of the image width wide and about 22% of the image height tall, with a flat floor level with the snow outside. The mouth is dark inside with a faint suggestion of a dry rock floor. A narrow natural crack high in the cliff above the cave lets a thin ribbon of air out (no smoke yet). Loose scree rocks and boulders gather at the foot of the cliff around 12% to 15% width.
+- 40% to 68%: an OPEN, level, empty snowy clearing, low contrast, soft sparse grass tufts only, for buildings to be drawn on top later.
+- 68% to 100%: a wide frozen river running across the far midground and coming forward on the right, its flat snow-dusted ice surface reaching the playable ground at about 80% to 95% width, pale blue-grey ice with a few wind-swept clear patches, low bushes and a couple of pines on the far bank.
+Far behind everything: pale blue-grey mountain ridges and misty spruce forest. Overcast cold daylight, restrained slate blue, pine green and bone white, atmospheric perspective, fine paper-like brush texture.
+The playable ground line is perfectly horizontal at about 78% of the image height across the whole width; the cave floor, the clearing and the river ice all meet it. Below 86% height, a darker near-foreground strip of low snowy rocks and dry winter shrubs. Keep the top 22% calm sky for a game HUD.
+No buildings, no vehicles, no people, no animals, no fences, no fire, no orange light, no text, no letters, no watermark, no frame, no interface.
