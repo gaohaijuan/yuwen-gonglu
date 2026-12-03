@@ -10,6 +10,7 @@
   const names = { wood: '原木', fuel: '柴火', stone: '山石', iron: '旧铁', food: '食物', seed: '菜种', diesel: '柴油' };
   const icons = { wood: 'wood', fuel: 'firewood', stone: 'scrap', iron: 'hardware', food: 'food', seed: 'seed', diesel: 'fuel' };
   const BLOCK_DIESEL = 3, HEATER_DIESEL = 4;
+  const COMFORT = 8;   // below this the cave is too cold to sleep through: health drops 3 per degree
   // the cave's sleeping room: bedrolls → log bunks → a cleared back chamber
   const rooms = [
     { name: '铺盖卷', beds: 1 },
@@ -45,7 +46,7 @@
   const THREAT = { 2: 'walkers', 4: 'walkers', 6: 'brute', 7: 'walkers' };
   const threatOf = (day) => THREAT[day] || (day >= SPRING_DAY && day % 3 === 0 ? (day % 2 ? 'brute' : 'walkers') : null);
   const gathering = {
-    forest: { label: '林边', title: '林边枯木', verb: '去林边伐木', out: { wood: 4, fuel: 3 }, scene: 'wForest', dur: 6,
+    forest: { label: '林边', title: '林边枯木', verb: '去林边伐木', out: { wood: 4, fuel: 2 }, scene: 'wForest', dur: 6,
       note: '挑站着枯死的松树砍，木头干，劈开就能烧。' },
     kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { iron: 3, stone: 2 }, scene: 'wKiln', dur: 8, danger: 0.45,
       note: '窑里留着铁条和窑门的铁件。里面黑，可能躲着僵尸。' },
@@ -105,7 +106,7 @@
     if (home.phase === 'survey') return id === 'cave';
     if (id === 'cave') return true;
     if (!home.cave) return id === 'forest' || id === 'scree';
-    if (id === 'fire') return !spring() || warmth() - home.fire * 5 < 4;
+    if (id === 'fire') return !spring() || warmth() - home.fire * 5 < COMFORT;
     if (id === 'guest') return !!knocking();
     if (id === 'kiln') return !home.cabins;
     if (['garden', 'pond', 'cabin'].includes(id)) return spring() && home.wall >= 4;
@@ -123,7 +124,7 @@
     if (id === 'cave') return caveTask();
     if (id === 'fire') {
       const lit = home.fire;
-      return offer('洞里的火塘', `顶上的石缝把烟抽出去。已添 ${lit}/3 捆柴，洞里现在 ${signed(warmth())}${lit < 3 ? `，再添一捆能到 ${signed(warmth() + 5)}` : ''}。`,
+      return offer('洞里的火塘', `顶上的石缝把烟抽出去。已添 ${lit}/3 捆柴，洞里现在 ${signed(warmth())}${lit < 3 ? `，再添一捆能到 ${signed(warmth() + 5)}` : ''}。到 ${COMFORT}°C 才睡得暖。`,
         lit < 3 ? (lit ? '再添一捆柴' : '生火') : '', () => { home.fire++; }, { cost: { fuel: 1 }, reward: '火更旺了', sound: 'flame' });
     }
     if (id === 'scree') {
@@ -135,7 +136,7 @@
     if (id === 'wall') return wallTask();
     if (id === 'garden') {
       if (!home.garden) return offer('菜园', '栅栏里翻一块地，垒上石边。', '开出菜园', () => { home.garden = 1; },
-        { cost: { wood: 2, stone: 2 }, reward: '菜园翻好了' });
+        { cost: { wood: 2, stone: 4 }, reward: '菜园翻好了' });
       if (home.crop < 0) return offer('菜园', '地化开了，可以播种。两晚就能收。', '播种', () => { home.crop = 0; },
         { cost: { seed: 1 }, sound: 'place', reward: '种下了' });
       if (home.crop === 2) return offer('菜成熟了', '摘下来今晚就能吃，还能留一粒种子。', '收菜', () => { home.crop = -1; add({ food: 4, seed: 1 }); },
@@ -144,7 +145,7 @@
     }
     if (id === 'pond') {
       if (!home.pond) return offer('鱼塘', '在河湾边挖一口塘，用石块垒出进水口，河水自己流进来。', '挖鱼塘', () => { home.pond = 1; },
-        { cost: { stone: 4, wood: 2 }, reward: '鱼塘挖好了' });
+        { cost: { stone: 6, wood: 2 }, reward: '鱼塘挖好了' });
       if (home.fish < 0) return offer('鱼塘', '从河里捞几条活鱼放进去，三晚后能捞。', '放鱼苗', () => { home.fish = 0; },
         { cost: { food: 1 }, sound: 'place', reward: '鱼苗下塘了' });
       if (home.fish === 2) return offer('鱼长大了', '捞一半，留一半接着养。', '捞鱼', () => { home.fish = 1; add({ food: 5 }); },
@@ -152,7 +153,7 @@
       return offer('鱼塘', `塘里的鱼 ${home.fish}/2，过夜后再来看。`);
     }
     if (id === 'cabin') {
-      const cost = { wood: working('xu') ? 7 : 10, stone: 2 };
+      const cost = { wood: working('xu') ? 7 : 10, stone: 5 };
       if (home.cabins) return offer('木屋', `木屋能睡 4 个人，加上洞里一共 ${beds()} 张床。旧砖窑的砖砌成了灶台。`);
       return offer('木屋', '开春不用再全挤在洞里。拆掉旧砖窑，窑砖拿来压地基、砌灶台，再用原木搭一间能睡 4 人的木屋。', '拆砖窑，搭木屋',
         () => { home.cabins = 1; }, { cost, reward: '木屋搭好了' });
@@ -197,8 +198,8 @@
   function wallTask() {
     if (home.broken) return offer('栅栏被撞开一段', '昨夜大块头撞断了几根木桩。不修的话，下一拨尸群会直接进来。', '修栅栏',
       () => { home.broken = false; }, { cost: { wood: 2 }, reward: '栅栏修好了' });
-    if (spring() && home.wall === 3) return offer('把栅栏往外扩', '开春要种地、挖塘、搭木屋。把右边那道栅栏挪到河边，圈出一大片地。', '扩建栅栏',
-      () => { home.wall = 4; }, { cost: { wood: 10 }, reward: '营地扩大了' });
+    if (spring() && home.wall === 3) return offer('把栅栏往外扩', '开春要种地、挖塘、搭木屋。把右边那道栅栏挪到河边，圈出一大片地。河边土软，门柱底下要垫山石。', '扩建栅栏',
+      () => { home.wall = 4; }, { cost: { wood: 10, stone: 4 }, reward: '营地扩大了' });
     const next = walls[home.wall + 1];
     if (!next || home.wall >= 3) return offer(walls[Math.min(home.wall, 3)].name, home.wall >= 4 ? '栅栏圈住了岩洞、菜园、鱼塘和木屋。' : '营地两头都有栅栏，门边有瞭望台。');
     const forecast = threatOf(home.day) ? ' 今晚林子里有动静。' : '';
@@ -219,7 +220,7 @@
     el.day.textContent = (spring() ? '开春' : '入冬') + '第 ' + home.day + ' 天';
     el.weather.textContent = weatherLine();
     el.heat.textContent = signed(warmth());
-    el.heat.dataset.cold = warmth() < 0;
+    el.heat.dataset.cold = warmth() < COMFORT;
     el.hp.textContent = home.hp;
     el.residents.textContent = portions() + '/' + beds();
     el.decorate.disabled = !home.cave || !!job;
@@ -444,7 +445,7 @@
     home.stock.food -= eaten;
     home.fed = eaten === need;
     const degree = warmth();
-    const cold = Math.min(28, Math.max(0, -degree * 3));
+    const cold = Math.min(28, Math.max(0, (COMFORT - degree) * 3));
     const hungry = (need - eaten) * 9;
     const lines = [`洞里体感 ${signed(degree)}${home.heater ? '（开了余温号的暖风）' : ''}。吃了 ${eaten}/${need} 份食物。`];
     let loss = cold + hungry, raid = 0;
@@ -517,10 +518,10 @@
     const warn = [];
     if (!home.blocked) warn.push('<p><b>洞口还敞着。</b>夜里有东西摸进来就麻烦了，先把余温号倒进洞口。</p>');
     if (threat && home.blocked && !guarded()) warn.push(`<p>${threat === 'brute' ? '林子里有沉重的脚步声' : '傍晚有游荡者的动静'}，营地还没有${home.broken ? '修好的' : ''}栅栏。</p>`);
-    if (warmth() < 0) warn.push('<p>洞里会冻得睡不着，再添柴。</p>');
+    if (warmth() < COMFORT) warn.push(`<p>洞里不到 ${COMFORT}°C，夜里冻得睡不踏实，会掉生命。再添柴${canHeat ? '，或开余温号的暖风' : ''}。</p>`);
     if (home.stock.food < portions()) warn.push('<p>食物不够，去冰洞钓鱼。</p>');
     const buttons = [{ label: '再准备一下', value: false }];
-    if (canHeat && warmth() < 6) buttons.push({ label: `开暖风过夜 · 柴油 ${HEATER_DIESEL}`, value: 'heat' });
+    if (canHeat && warmth() < COMFORT) buttons.push({ label: `开暖风过夜 · 柴油 ${HEATER_DIESEL}`, value: 'heat' });
     buttons.push({ label: '就这样过夜', value: true, cls: 'primary' });
     const pick = await UI.ask('准备过夜',
       `<p>洞里预计 <b>${signed(warmth())}</b>，今晚要吃 <b>${portions()} 份食物</b>。柴油还剩 ${home.stock.diesel} 升，省着用。</p>${warn.join('')}`,

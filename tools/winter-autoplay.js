@@ -85,7 +85,7 @@
 
   YW.WinterAuto = {
     async start(opts = {}) {
-      opts = { days: 12, warm: 6, wallFirst: true, ...opts };
+      opts = { days: 12, warm: 8, wallFirst: true, ...opts };
       const H = YW.Winter, log = [], nights = [], issues = [];
       if (!H.active()) return { issues: ['不在第六章'] };
       const errors = [];

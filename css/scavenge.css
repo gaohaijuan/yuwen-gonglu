@@ -91,6 +91,8 @@
   border-radius: 8px;
 }
 .sc-prep .sc-cont { top: min(var(--sc-y), calc(100% - 108px)); }
+/* a fallen tree lies long and low: give it more width than a box or a cabinet */
+.sc-cont[data-prop="deadwood"] { width: min(34%, 420px); }
 .sc-art {
   position: absolute;
   inset: 0;

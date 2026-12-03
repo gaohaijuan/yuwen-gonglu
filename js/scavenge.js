@@ -74,7 +74,7 @@
     rsField: { bg: 'rs-field', title: '田边农具棚', action: '翻农具棚的木箱', doing: '翻找木箱中', prop: 'crate', place: [60, 79, 19], key: '1' },
     rsKitchen: { bg: 'rs-kitchen', title: '农舍厨房', action: '翻橱柜', doing: '翻找橱柜中', prop: 'cabinet', place: [63, 78, 28], key: '2' },
     // 第六章 · 雪线下的家 (gathering in the valley)
-    wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '拾木料和柴', doing: '劈柴捡木料中', prop: 'lumber', place: [63, 77, 16], key: '1' },
+    wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '锯倒木、劈柴', doing: '锯木劈柴中', prop: 'deadwood', place: [64, 79, 30], key: '1' },
     wCreek: { bg: 'w-creek', title: '松溪谷 · 溪边石滩', action: '翻找石滩', doing: '搬石头中', prop: 'box', place: [63, 77, 17], key: '2' },
     wCave: { bg: 'w-cave', title: '松溪谷 · 溪边岩洞', action: '翻看前人留下的纸箱', doing: '翻找前人留下的东西', prop: 'box', place: [36, 78, 17], key: '1' },
     wKiln: { bg: 'w-kiln', title: '松溪谷 · 旧砖窑', action: '挑砖和旧铁', doing: '挑拣砖块中', prop: 'crate', place: [63, 77, 21], key: '3' },
@@ -104,6 +104,7 @@
     drawer: [[0.50, 0.43], [0.44, 0.38], 384 / 301],
     drum: [[0.37, 0.11], [0.38, 0.16], 446 / 338],
     lumber: [[0.31, 0.48], [0.32, 0.40], 374 / 235],
+    deadwood: [[0.40, 0.55], [0.64, 0.62], 479 / 229],   // hand on the trunk; the sawn rounds and split wood
     seedcabinet: [[0.22, 0.42], [0.24, 0.67], 356 / 288],
   };
 

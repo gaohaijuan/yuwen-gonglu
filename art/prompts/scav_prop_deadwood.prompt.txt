@@ -1,0 +1,8 @@
+A two-frame sprite sheet of the SAME fallen dead pine tree section for the cozy post-apocalyptic side-view game in the attached art references. Match their storybook 2D illustration exactly: thin warm dark-brown outlines, soft cel shading with gentle gradients, light from the top-left, subtle paper texture, muted warm colours. The second reference is the snowy forest-edge scene this prop will stand in, so the snow and wood colours must fit it.
+
+Draw two isolated sprites side by side, each lying on its own flat bottom edge, pure straight-on side view, same scale in both, each about twice as wide as it is tall (similar size to the covered plank stack in the first reference):
+Left (before): a fallen dead pine trunk lying on the ground: grey-brown weathered bark peeling in places, a few dry broken branch stubs sticking up, the root end on the left with a few twisted roots, the trunk sawn off cleanly on the right showing pale dry rings, a thin line of snow along the top of the trunk and on the stubs.
+Right (after): the same fallen trunk, now shorter because its right part has been cut away: next to it lie three sawn trunk rounds standing on end and a small neat pile of freshly split firewood with pale insides, a few wood chips scattered on the ground; the snow on the remaining trunk is knocked loose.
+Keep the left part of the trunk (root end) identical in both frames so they line up.
+
+Background: one flat pure magenta #FF00FF everywhere, with wide empty gaps between the two sprites and nothing touching the image edges. No tools, no tarp, no planks or lumber boards, no people, no animals, no text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows on the background. Wide 16:9 image.
