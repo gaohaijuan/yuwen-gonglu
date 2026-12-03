@@ -56,7 +56,10 @@
   const shown = (loot) => Object.fromEntries(Object.entries(loot).map(([k, n]) => [SHOW[k], n]));
   const BUILD = new Set(['cave', 'wall', 'garden', 'pond', 'cabin', 'river', 'scree']);
   const H = (YW.Winter = {});
-  H.debug = (patch) => { if (patch) { Object.assign(home, patch); render(); } return home; };   // test hook
+  H.debug = (patch) => {   // test hook
+    if (patch) { Object.assign(home, patch); if ('blocked' in patch) busX = YW.WinterArt.spotX(home.blocked ? 'cave' : 'arrive'); render(); }
+    return home;
+  };
   const spring = () => home.day >= SPRING_DAY;
   const getSky = () => spring() ? springSky[(home.day - SPRING_DAY) % springSky.length] : winterSky[(home.day - 1) % winterSky.length];
   const describe = (values) => Object.entries(values).map(([key, n]) => names[key] + ' ' + n).join(' · ');

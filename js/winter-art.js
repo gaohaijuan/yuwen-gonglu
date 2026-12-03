@@ -22,7 +22,7 @@
 
   // where things stand, as a fraction of the valley width (measured on the painted plate)
   const X = { forest: 0.035, wallL: 0.075, scree: 0.135, cave: 0.269, fire: 0.269, arrive: 0.52, logs: 0.405, rack: 0.437,
-    wallR: 0.475, tower: 0.5, guest: 0.53, kiln: 0.665, river: 0.86, garden: 0.52, cabin: 0.6, pond: 0.705, wallR2: 0.765 };
+    wallR: 0.475, wall: 0.475, tower: 0.5, guest: 0.53, kiln: 0.665, river: 0.86, garden: 0.52, cabin: 0.6, pond: 0.705, wallR2: 0.765 };
   const CRACK = [0.2625, 0.345];          // the smoke crack above the cave, plate fractions
   const SPRING_EDGE = 0.75;               // the thawed river bank: nobody walks on the water
   const LABEL_DX = { cave: 0.04, fire: -0.035 };
