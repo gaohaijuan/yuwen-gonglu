@@ -195,7 +195,7 @@
         v.style.visibility = '';
         if (ok) finish('ad');
       };
-      v.querySelector('.offer-spark').onclick = () => { if (M.spend(cost)) finish('sparks'); };
+      v.querySelector('.offer-spark').onclick = () => { if (!done && M.spend(cost)) finish('sparks'); };
       v.querySelector('.offer-no').onclick = () => finish(null);
       const shop = v.querySelector('.offer-shop');
       if (shop) shop.onclick = async () => { defuse(); v.style.visibility = 'hidden'; await M.openShop(); v.style.visibility = ''; finish(await M.offer(placement, Object.assign({}, o, { timer: 0 }))); };

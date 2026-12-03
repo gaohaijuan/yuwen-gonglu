@@ -1,5 +1,6 @@
 /* The valley uses the existing scaled game HUD and modal layer. */
-body.in-winter #ui > :not(#winter, #modals, #toasts, #rotate) { visibility: hidden; }
+body.in-winter #ui > :not(#winter, #modals, #toasts, #rotate, .scav) { visibility: hidden; }
+body.in-winter .scav { z-index: 6; }
 body.in-winter #toasts { top: 137px; }
 .winter {
   --w-ink: #203c3b;
@@ -167,3 +168,8 @@ body.in-winter #toasts { top: 137px; }
   .winter-stock div + div { border-left: 0; }
   .winter-bottom:has(.winter-rest:not([hidden])) { grid-template-columns: 1fr; }
 }
+
+/* labels for spots off screen: pinned to the edge with an arrow pointing the way */
+.winter-spot[data-edge="l"]::before { content: '‹ '; }
+.winter-spot[data-edge="r"]::after { content: ' ›'; }
+.winter-spot[data-edge="l"], .winter-spot[data-edge="r"] { opacity: .88; }

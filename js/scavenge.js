@@ -7,6 +7,7 @@
   const Scav = (YW.Scav = { open: false, next: null });
   const assetDir = 'assets/scavenge/';
   const HOME = { x: 7, y: 74 }; // doorway spot the hero enters from, returns to and leaves by
+  const REACH_TIME = 0.22, PRY_PULL = 0.44;
   const sfx = (name, rate) => YW.Audio && YW.Audio.sfx(name, rate);
 
   // Sprites use percentages of the stage: floor x/y and height.
@@ -39,6 +40,12 @@
     ],
   };
 
+  // Only the first gas station visit and the market stockroom have a bonus tin.
+  const stashPlaces = {
+    gas: { 0: [86, 74, 14] },
+    store: { 1: [79, 73, 14] },
+  };
+
   const roadScenes = {
     pump: { bg: 'gas', title: '国道服务站 · 油泵区', action: '抽取燃油', doing: '抽取燃油中', prop: 'drum', place: [60, 77, 21], duration: 6, key: '1', interaction: 'pump' },
     office: { bg: 'duty', title: '国道服务站 · 值班室', action: '翻找工作台', doing: '翻找工作台中', prop: 'drawer', place: [62, 76, 23], duration: 12, key: '2' },
@@ -61,6 +68,10 @@
     pharmacy: { bg: 'clinic-pharmacy', title: '小镇诊所 · 药房', action: '翻找药柜', doing: '翻找药柜中', prop: 'cabinet', place: [63, 76, 30], key: '1' },
     ward: { bg: 'clinic-ward', title: '小镇诊所 · 病房', action: '翻储物箱', doing: '翻找储物箱中', prop: 'box', place: [63, 77, 17], key: '2' },
     boiler: { bg: 'clinic-boiler', title: '小镇诊所 · 锅炉房', action: '抽柴油、拆电线', doing: '抽取柴油中', prop: 'drum', place: [65, 76, 22], key: '3', interaction: 'pump' },
+    // 第六章 · 雪线下的家 (gathering in the valley)
+    wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '拾木料和柴', doing: '劈柴捡木料中', prop: 'lumber', place: [63, 77, 16], key: '1' },
+    wCreek: { bg: 'w-creek', title: '松溪谷 · 溪边石滩', action: '翻找石滩', doing: '搬石头中', prop: 'box', place: [63, 77, 17], key: '2' },
+    wKiln: { bg: 'w-kiln', title: '松溪谷 · 旧砖窑', action: '挑砖和旧铁', doing: '挑拣砖块中', prop: 'crate', place: [63, 77, 21], key: '3' },
     // 第四章 · 大桥封锁线
     bridgeRelief: { bg: 'ck-relief', title: '桥头检查站 · 应急物资车', action: '搬物资箱', doing: '翻找物资箱中', prop: 'crate', place: [63, 77, 21], key: '1' },
     bridgeParts: { bg: 'ck-parts', title: '桥头检查站 · 护栏检修柜', action: '翻找检修柜', doing: '翻找检修柜中', prop: 'cabinet', place: [63, 76, 30], key: '2' },
@@ -83,6 +94,7 @@
     fridge: [[0.69, 0.49], [0.41, 0.50], 361 / 400],
     crate: [[0.40, 0.17], [0.40, 0.25], 424 / 300],
     box: [[0.49, 0.27], [0.43, 0.35], 398 / 288],
+    tin: [[0.50, 0.66], [0.42, 0.57], 512 / 339],
     drawer: [[0.50, 0.43], [0.44, 0.38], 384 / 301],
     drum: [[0.37, 0.11], [0.38, 0.16], 446 / 338],
     lumber: [[0.31, 0.48], [0.32, 0.40], 374 / 235],
@@ -123,11 +135,32 @@
       else actor.interaction = actor.reach = null;
       return;
     }
-    const opened = interaction.phase !== 'open';
+    const prying = interaction.phase === 'pry';
+    const opened = interaction.phase !== 'open' && !prying;
     const target = propPoint(interaction.button, opened);
     const x = (target.x - actor.x * stage.clientWidth / 100) / scale * actor.dir;
     const y = (target.y - actor.y * stage.clientHeight / 100) / scale;
-    const blend = Ease.outCubic(clamp(elapsed / 0.22, 0, 1));
+    const blend = Ease.outCubic(clamp(elapsed / REACH_TIME, 0, 1));
+    if (prying) {
+      const pull = Ease.inOutSine(clamp((elapsed - REACH_TIME) / PRY_PULL, 0, 1));
+      const angle = lerp(0.28, 1.08, pull);
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const handX = x - 18 * dx, handY = y - 18 * dy;
+      actor.reach = { x: handX, y: handY, amount: blend };
+
+      // The pry bar pivots at the latch and stays in the same hand as the arm bends.
+      g.save();
+      g.globalAlpha *= clamp((elapsed - 0.13) / 0.09, 0, 1);
+      g.lineCap = g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo((handX - 2 * dx) * actor.dir, handY - 2 * dy);
+      g.lineTo(x * actor.dir, y);
+      g.lineTo((x + 1.5) * actor.dir, y + 1);
+      g.lineWidth = 2.7; g.strokeStyle = '#463a30'; g.stroke();
+      g.lineWidth = 1.35; g.strokeStyle = '#b2b4a7'; g.stroke();
+      g.restore();
+      return;
+    }
     if (interaction.phase === 'take') {
       const withdraw = Ease.inOutSine(clamp((elapsed - 0.32) / 0.34, 0, 1));
       actor.reach = { x: x - 3 * withdraw, y: y + 5 * withdraw, amount: blend * (1 - withdraw) };
@@ -171,7 +204,7 @@
     let frameId, sequence = 0, lastTime = YW.Clock.t, lastScale = 0, lastWidth = 0, lastHeight = 0;
     const stance = (button, scale) => {
       const target = propPoint(button, false);
-      const reach = button.dataset.prop ? 0.23 : Number(button.dataset.reach);
+      const reach = Number(button.dataset.reach ?? 0.23);
       return [(target.x - target.dir * reach * Art.heroHeight() * scale) / stage.clientWidth * 100,
         target.floor / stage.clientHeight * 100, target.dir];
     };
@@ -381,11 +414,13 @@
     return { d, canvas, go, head, remove() { cancelAnimationFrame(frame); canvas.remove(); } };
   }
 
+  // backgrounds still waiting on Codex art: borrow a close match until the painted one lands
+  const STAND_IN = { 'w-forest': 'lumber-sawmill', 'w-creek': 'dock-fuel', 'w-kiln': 'clinic-boiler' };
   function mountRoom(bg, title, status, mode, spots, footer, fitted = false) {
     const root = html(`
       <div class="scav sc-${mode}${fitted ? ' sc-built-in' : ''}" aria-label="${title}">
         <div class="sc-stage${fitted ? ' sc-art-stage' : ''}">
-          <img class="sc-background" src="${assetDir}${bg}.webp" alt="" draggable="false">
+          <img class="sc-background" src="${assetDir}${bg}.webp" alt="" draggable="false"${STAND_IN[bg] ? ` onerror="this.onerror=null;this.src='${assetDir}${STAND_IN[bg]}.webp'"` : ''}>
           <div class="sc-shade"></div>
           ${spots}
           <canvas width="560" height="650" aria-hidden="true"></canvas>
@@ -622,6 +657,14 @@
         containers.map(({ name, prop, place }) => spotButton(name, prop, place)).join(''),
         '<div class="sc-banner" role="status"></div>', fitted);
       const buttons = [...room.root.querySelectorAll('.sc-cont')];
+      const stashPlace = opts.bonus && stashPlaces[location.id]?.[round];
+      const stash = stashPlace ? html(spotButton('上锁的铁盒', 'tin', stashPlace)) : null;
+      if (stash) {
+        stash.classList.add('sc-stash');
+        stash.dataset.reach = 0.49;
+        stash.disabled = true;
+        room.root.querySelector('.sc-stage').appendChild(stash);
+      }
       let remaining = buttons.length, searching = false;
       Scav.open = true;
       combo = 0;
@@ -650,7 +693,7 @@
         room.status.textContent = c.prop ? '翻找' + c.name + '中' : '正在从' + c.name + '取物资';
         if (c.prop) {
           room.actor.interact(button, 'open');
-          await YW.wait(0.22);
+          await YW.wait(REACH_TIME);
           openProp(room, button);
           room.actor.interact(button, 'rummage');
         } else {
@@ -690,12 +733,16 @@
           return;
         }
 
-        room.status.textContent = '正在离开';
         const banner = room.root.querySelector('.sc-banner');
         banner.textContent = '搜刮完成';
         banner.classList.add('show');
         sfx('harvest');
-        if (opts.bonus) await bonusStash();
+        Scav.next = null;
+        if (stash) {
+          YW.wait(1).then(() => banner.classList.remove('show'));
+          await bonusStash();
+        }
+        room.status.textContent = '正在离开';
         await room.actor.walk(HOME.x, HOME.y);
         room.root.classList.add('out');
         await YW.wait(0.27);
@@ -705,23 +752,56 @@
         resolve({ fled: false });
       }
 
-
-      /* a locked tin in the corner: optional extra loot for an ad or 火种 */
+      // Wait for the player to inspect the tin or leave the room.
       async function bonusStash() {
         const loot = opts.bonus();
         if (!loot) return;
-        const btn = html(`<button class="sc-bonus" type="button">${YW.Monet.icon('video')}<span><b>撬开角落的铁盒</b><small>${UI.lootText(loot)}</small></span><i></i></button>`);
-        room.root.appendChild(btn);
-        const clicked = await new Promise((res) => {
-          const t = setTimeout(() => res(false), 4200);
-          btn.onclick = () => { clearTimeout(t); res(true); };
+        const leave = html('<button class="btn ghost sc-leave" type="button">离开</button>');
+        const ready = () => {
+          stash.classList.remove('busy');
+          stash.disabled = leave.disabled = false;
+          room.status.textContent = '点击铁盒查看，或直接离开';
+        };
+        room.root.appendChild(leave);
+        stash.classList.add('ready');
+        ready();
+        await new Promise((finish) => {
+          leave.addEventListener('click', finish, { once: true });
+          stash.onclick = async () => {
+            stash.disabled = leave.disabled = true;
+            stash.classList.add('busy');
+            room.status.textContent = '走向铁盒';
+            sfx('thunk');
+            await room.actor.approach(stash);
+            const pick = await YW.Monet.offer('doubleLoot', {
+              title: '撬开铁盒', icon: 'starter', desc: `铁盒里有 <b>${UI.lootText(loot)}</b>。`, decline: '先不撬',
+            });
+            await YW.wait(0.46); // Let the offer fade before showing the action.
+            if (!pick) {
+              ready();
+              stash.focus({ preventScroll: true });
+              return;
+            }
+
+            room.status.textContent = '正在撬铁盒';
+            room.actor.interact(stash, 'pry');
+            await YW.wait(REACH_TIME);
+            sfx('thunk');
+            squashProp(stash, 0.4);
+            await YW.wait(PRY_PULL);
+            openProp(room, stash);
+            room.actor.interact(stash, 'rummage');
+            await collect(room, stash, splitLoot(loot), UI.lootChip, onGain, false, 0.16);
+            room.actor.pose('idle', 1);
+            stash.querySelector('.sc-lbl b').textContent = '✓ 铁盒';
+            stash.classList.remove('busy');
+            stash.classList.add('done');
+            finish();
+          };
         });
-        btn.remove();
-        if (!clicked) return;
-        const pick = await YW.Monet.offer('doubleLoot', { title: '撬开铁盒', icon: 'starter', desc: `里面是 <b>${UI.lootText(loot)}</b>。` });
-        if (!pick) return;
-        sfx('open');
-        await collect(room, room.root.querySelector('.sc-cont.done') || buttons[0], splitLoot(loot), UI.lootChip, onGain);
+        stash.onclick = null;
+        stash.disabled = true;
+        leave.remove();
       }
 
       buttons.forEach((button, i) => button.addEventListener('click', () => search(i)));

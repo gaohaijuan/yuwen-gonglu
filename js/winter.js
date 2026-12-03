@@ -31,13 +31,18 @@
     { name: '小雪', low: -8, snow: 0.35 }, { name: '风雪', low: -11, snow: 0.8 }, { name: '阴冷', low: -7, snow: 0 },
   ];
   const gathering = {
-    forest: { label: '林边', title: '倒木和枯枝', verb: '拾木料和柴', out: { wood: 5, fuel: 4 }, note: '倒木能建房，干枯枝可以添进火炉。' },
-    stream: { label: '溪边', title: '溪边石滩', verb: '翻找石滩', out: { stone: 4, food: 2 }, note: '搬走山石，顺手收下溪边能用的食材。' },
-    kiln: { label: '旧砖窑', title: '旧砖窑', verb: '搜红砖和旧铁', out: { brick: 5, iron: 3 }, note: '挑出还能用的旧砖和铁条，带回松溪谷。' },
+    forest: { label: '林边', title: '倒木和枯枝', verb: '去林边拾柴', out: { wood: 5, fuel: 4 }, note: '倒木能建房，干枯枝可以添进火炉。', scene: 'wForest', dur: 6 },
+    stream: { label: '溪边', title: '溪边石滩', verb: '去溪边翻找', out: { stone: 4, food: 2 }, note: '搬走山石，顺手收下溪边能用的食材。', scene: 'wCreek', dur: 6 },
+    kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { brick: 5, iron: 3 }, note: '挑出还能用的旧砖和铁条。窑洞里黑，可能躲着僵尸。', scene: 'wKiln', dur: 9, danger: 0.45 },
   };
   const labels = { claim: '勘察空地', house: '安家', fire: '火塘', garden: '菜园', pond: '鱼池', fence: '栅栏', guest: '来访者' };
-  let root, el, home, hooks, focus, job, effect, walker, time, nightLight, modal, showDecor, saved;
+  let root, el, home, hooks, focus, job, effect, walker, dog, time, nightLight, modal, showDecor, saved, gatheringNow;
+  // home stock keys → the item names and icons used by the search rooms (D.MAT)
+  const SHOW = { wood: 'wood', stone: 'stone', iron: 'iron', brick: 'brick', seed: 'seed', food: 'food', fuel: 'firewood' };
+  const shown = (loot) => Object.fromEntries(Object.entries(loot).map(([k, n]) => [SHOW[k], n]));
+  const BUILD = new Set(['house', 'garden', 'pond', 'fence']);
   const H = (YW.Winter = {});
+  H.debug = (patch) => { if (patch) { Object.assign(home, patch); render(); } return home; };   // test hook
   const getSky = () => skies[(home.day - 1) % skies.length];
   const describe = (values) => Object.entries(values).map(([key, n]) => names[key] + ' ' + n).join(' · ');
   const have = (cost) => Object.entries(cost).every(([id, n]) => home.stock[id] >= n);
@@ -47,7 +52,7 @@
   const warmth = () => getSky().low + shelters[home.house].insulation + home.fire * (home.house >= 2 ? 6 : 5) + (home.coat ? 2 : 0);
   const signed = (n) => (n > 0 ? '+' : '') + n + '°C';
   const portions = () => home.people.length + 1;
-  const locked = () => !!job || modal || YW.Clock.paused || !!document.querySelector('#modals .veil');
+  const locked = () => !!job || modal || gatheringNow || YW.Clock.paused || !!document.querySelector('#modals .veil');
   const validInt = (value, min, max = Infinity) => Number.isInteger(value) && value >= min && value <= max;
   H.valid = (d) => d?.v === 1 && ['survey', 'day', 'night'].includes(d.phase) && validInt(d.day, 1, 1000000) &&
     validInt(d.house, 0, 4) && validInt(d.hp, 1, 100) && validInt(d.fire, 0, 3) && validInt(d.garden, 0, 2) &&
@@ -200,21 +205,90 @@
     if (locked() || !available(focus)) return;
     const task = activity(focus);
     if (!task.verb || task.disabled || (task.cost && !have(task.cost))) return;
-    const target = YW.WinterArt.position(focus, home.house);
+    const A = YW.WinterArt, k = A.scale();
+    const to = A.spotX(focus, home.house) + standOff(focus) * k;
     const from = walker.x;
-    const travel = U.clamp(Math.abs(target.x - from) * S.vw / 440, 0.22, 1.08);
-    job = { id: focus, task, from, started: time, travel, duration: travel + (focus === 'house' ? 0.65 : 0.42) };
+    const travel = U.clamp(Math.abs(to - from) / (190 * k), 0.25, 3.2);
+    const work = gathering[focus] ? 0 : BUILD.has(focus) ? 1.25 : 0.5;
+    job = { id: focus, task, from, to, started: time, travel, duration: travel + work };
     YW.Audio.sfx('tap');
+    render();
+  }
+
+  // where the hero stands to work on a spot (world units from its centre)
+  function standOff(id) {
+    return { house: home.house ? -70 : -130, garden: -85, pond: -110, fence: -40, fire: -55, forest: 70, stream: -60, kiln: -130, guest: 50, claim: -130 }[id] ?? -60;
+  }
+
+  /* gathering is a real search: walk in, open the close-up room, rummage, carry the haul home */
+  async function gather(id) {
+    const G = gathering[id], Scav = YW.Scav;
+    gatheringNow = true;
+    render();
+    let started = false, left = false;
+    Scav.openRoad({ id: G.scene, duration: G.dur, bag: {}, onSearch: () => { started = true; }, onAbort: () => { left = true; }, onLeave: () => { left = true; } });
+    const scav = document.querySelector('.scav');
+    if (scav) {
+      scav.querySelector('.sc-return').textContent = '回到院子';
+      scav.querySelector('.sc-board').style.display = 'none';
+      const tip = scav.querySelector('.sc-bag small'); if (tip) tip.textContent = '回到院子就收进库存';
+    }
+    const relabel = () => { const b = document.querySelector('.scav .sc-return'); if (b) b.textContent = '回到院子'; };
+    while (!started && !left && H.active()) await YW.wait(0.05);
+    let done = false;
+    if (started && !left) {
+      let t0 = YW.Clock.t, ambush = G.danger && Math.random() < G.danger ? 0.35 + Math.random() * 0.3 : 2;
+      for (;;) {
+        await YW.wait(0.05);
+        if (left || !H.active()) break;
+        const p = U.clamp((YW.Clock.t - t0) / G.dur, 0, 1);
+        if (p >= ambush) {
+          ambush = 2;
+          const f0 = YW.Clock.t;
+          const out = await Scav.roadIntrude(0.6, { tough: Math.random() < 0.35, cancelled: () => left });
+          t0 += YW.Clock.t - f0;
+          if (out === 'fled') { left = true; break; }
+        }
+        Scav.roadProgress(p);
+        if (p >= 1) { done = true; break; }
+      }
+    }
+    if (done) {
+      const haul = { ...G.out };
+      // 豆包 noses out one more thing from the same pile
+      if (hooks.state?.()?.companion === 'dog') {
+        const keys = Object.keys(haul), key = keys[Math.floor(Math.random() * keys.length)];
+        haul[key] += 1;
+        YW.Audio.sfx('loot');
+        Scav.roadLoot(shown(G.out)); relabel();
+        await YW.wait(0.9);
+        Scav.roadDog?.('fetch', shown({ [key]: 1 }));
+        await YW.wait(1.9);
+      } else {
+        YW.Audio.sfx('loot');
+        Scav.roadLoot(shown(G.out)); relabel();
+        await YW.wait(1.3);
+      }
+      home.picked.push(id);
+      add(haul);
+      effect = { id, time, label: '+' + describe(haul) };
+      save();
+    }
+    Scav.closeRoad();
+    gatheringNow = false;
+    walker.dir = -walker.dir;
     render();
   }
 
   function commit(action) {
     const { task } = action;
+    if (gathering[action.id]) { job = null; gather(action.id); return; }
     if (task.cost) for (const [key, n] of Object.entries(task.cost)) home.stock[key] -= n;
     task.change();
     job = null;
     effect = { id: action.id, time, label: task.reward || '' };
     YW.Audio.sfx(task.sound === 'flame' ? 'lamp' : task.sound || 'place');
+    if (BUILD.has(action.id)) { YW.Audio.sfx('finish'); YW.Scene.addTrauma?.(0.12); }
     save();
     render();
     if (home.people.length === visitors.length && action.id === 'guest') {
@@ -382,7 +456,10 @@
     nightLight = home.phase === 'night' ? 1 : 0;
     job = effect = null;
     modal = showDecor = false;
-    walker = { x: 0.17, dir: 1, dest: 0.17, state: 'idle', seed: 12, scale: 1, outfit: st.survival?.coat ? 'coat' : 'jacket' };
+    YW.WinterArt.layout(S.vw, S.vh);
+    const startX = YW.WinterArt.spotX('bus') + 300 * YW.WinterArt.scale();
+    walker = { x: startX, dir: 1, dest: startX, state: 'idle', seed: 12, scale: 1, pack: true, weapon: st.weapon, outfit: st.survival?.coat ? 'coat' : 'jacket' };
+    dog = st.companion === 'dog' ? { x: startX - 40, dir: 1, state: 'sit', phase: 0 } : null;
     mount();
     document.body.classList.add('in-winter');
     render();
@@ -403,36 +480,65 @@
   };
   H.tap = function (x, y) {
     if (locked() || home.phase === 'night' || y < S.vh * 0.47) return;
-    walker.dest = U.clamp(x / S.vw, 0.08, 0.94);
+    const A = YW.WinterArt;
+    walker.dest = U.clamp(A.toValleyX(x), 40, A.worldWidth() - 40);
   };
   H.frame = function (dt) {
     time += dt;
     nightLight = U.damp(nightLight, home.phase === 'night' ? 1 : 0, 4, dt);
     const A = YW.WinterArt;
+    const k = A.scale(), px0 = walker.x;
+    let building = null;
     if (job) {
       const elapsed = time - job.started;
-      const target = A.position(job.id, home.house).x + (job.id === 'stream' ? -0.033 : 0.026);
-      walker.dir = target >= job.from ? 1 : -1;
-      walker.x = U.lerp(job.from, target, U.Ease.inOutSine(U.clamp(elapsed / job.travel, 0, 1)));
+      walker.dir = job.to >= job.from ? 1 : -1;
+      walker.x = U.lerp(job.from, job.to, U.Ease.inOutSine(U.clamp(elapsed / job.travel, 0, 1)));
       walker.dest = walker.x;
-      walker.state = elapsed < job.travel ? 'walk' : 'work';
-      if (elapsed >= job.duration) { walker.state = 'idle'; commit(job); }
-    } else {
+      const working = elapsed >= job.travel;
+      walker.state = working ? (BUILD.has(job.id) ? 'work' : 'idle') : 'walk';
+      walker.hold = working && BUILD.has(job.id) ? 'hammer' : null;
+      if (working) {
+        walker.dir = A.spotX(job.id, home.house) >= walker.x ? 1 : -1;
+        if (BUILD.has(job.id)) {
+          building = { id: job.id, q: (elapsed - job.travel) / (job.duration - job.travel) };
+          if (Math.floor(elapsed * 3.2) !== Math.floor((elapsed - dt) * 3.2)) YW.Audio.sfx('hammer');
+        }
+      }
+      if (elapsed >= job.duration) { walker.state = 'idle'; walker.hold = null; commit(job); }
+    } else if (!gatheringNow) {
       const d = walker.dest - walker.x;
-      walker.state = Math.abs(d) > 0.003 ? 'walk' : 'idle';
+      walker.state = Math.abs(d) > 2 ? 'walk' : 'idle';
       if (walker.state === 'walk') walker.dir = Math.sign(d);
-      walker.x += Math.sign(d) * Math.min(Math.abs(d), dt * 0.26);
+      walker.x += Math.sign(d) * Math.min(Math.abs(d), dt * 175 * k);
+    }
+    // the stride follows the distance walked (in hero units), like the road scenes
+    const moved = Math.abs(walker.x - px0) / k;
+    if (walker.state === 'walk') walker.phase = (walker.phase || 0) + (moved > 0.01 ? moved * Math.PI / YW.Art.heroStride('walk') : dt * 9);
+    // 豆包 trots after the hero and sits when it catches up
+    if (dog) {
+      const want = walker.x - walker.dir * 42 * k, dd = want - dog.x;
+      if (Math.abs(dd) > 6 * k) { dog.x += Math.sign(dd) * Math.min(Math.abs(dd), dt * (Math.abs(dd) > 120 * k ? 260 : 170) * k); dog.dir = Math.sign(dd); dog.state = Math.abs(dd) > 120 * k ? 'run' : 'walk'; dog.phase += dt * (dog.state === 'run' ? 15 : 9); }
+      else { dog.state = 'sit'; dog.dir = walker.x >= dog.x ? 1 : -1; }
     }
     if (effect && time - effect.time > 1.5) effect = null;
+    // spot labels ride along with the camera; ones off screen pin to the nearer edge, stacked, with an arrow
+    const edge = { l: [], r: [] }, placed = [];
     for (const [id, button] of Object.entries(el.spots)) {
       if (button.hidden) continue;
-      const { x, label } = A.position(id, home.house);
-      const point = `${(100 * x).toFixed(1)}% ${(100 * label).toFixed(1)}%`;
+      const at = A.labelAt(id, home.house), side = at.x < 0.1 ? 'l' : at.x > 0.9 ? 'r' : '';
+      if (side) edge[side].push({ button, at, d: side === 'l' ? -at.x : at.x });
+      else placed.push({ button, x: at.x, y: at.y, side });
+    }
+    for (const side of ['l', 'r']) edge[side].sort((a, b) => a.d - b.d).forEach((e, i) =>
+      placed.push({ button: e.button, x: side === 'l' ? 0.055 : 0.945, y: 0.36 + i * 0.075, side }));
+    for (const { button, x, y: label, side } of placed) {
+      const point = `${(100 * x).toFixed(1)}% ${(100 * label).toFixed(1)}% ${side}`;
       if (button.dataset.pos === point) continue;
       button.dataset.pos = point;
+      button.dataset.edge = side;
       button.style.left = (x * 100) + '%';
       button.style.top = (label * 100) + '%';
     }
-    A.draw(S, { home, walker, effect, time, sky: getSky(), night: nightLight, decor: showDecor || (home.decor && YW.Monet.owned(SKU)), guest: waiting(), people: home.people.map(id => byId[id]) });
+    A.draw(S, { dt, dog, building, home, walker, effect, time, sky: getSky(), night: nightLight, decor: showDecor || (home.decor && YW.Monet.owned(SKU)), guest: waiting(), people: home.people.map(id => byId[id]) });
   };
 })();

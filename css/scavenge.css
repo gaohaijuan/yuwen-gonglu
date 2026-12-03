@@ -196,6 +196,20 @@
 }
 .sc-fixture.done .sc-lbl { opacity: .78; }
 
+.sc-stash { width: min(16%, 170px); }
+.sc-prep .sc-stash .sc-lbl {
+  top: calc(100% + 3px);
+  opacity: 0;
+  transition: opacity .16s ease-out;
+}
+.sc-prep .sc-stash.ready:not(.busy) .sc-lbl { opacity: 1; }
+.sc-leave {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.sc-leave:disabled { opacity: .55; }
+
 .sc-banner {
   position: absolute;
   left: 50%;

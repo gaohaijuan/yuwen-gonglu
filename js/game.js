@@ -400,6 +400,7 @@
       else if (choice === 'coast') G.startCoast();
       else if (choice === 'winter') {
         previewBus(['engine', 'bed', 'lamp']);
+        st.companion = 'dog';   // by chapter 6 豆包 is part of the crew
         enterWinter(YW.Save.loadWinterPreview(), true);
       }
       else { YW.Save.clear(); pickHero().then(intro); }
@@ -437,6 +438,7 @@
         return YW.Save.save(st);
       },
       leave() { resetRunUI(); G.boot(); },
+      state: () => st,
     });
   }
 
@@ -3367,7 +3369,7 @@
       return;
     }
     if (YW.Scav.open) {
-      if ((e.key === 'Enter' || e.key === ' ') && !e.target?.closest?.('.sc-cont:not(:disabled)')) {
+      if (!modal && (e.key === 'Enter' || e.key === ' ') && !e.target?.closest?.('button:not(:disabled)')) {
         e.preventDefault();
         YW.Scav.next?.();
       }

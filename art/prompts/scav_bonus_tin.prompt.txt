@@ -1,0 +1,7 @@
+A two-frame sprite sheet of the SAME small locked steel toolbox for the cozy post-apocalyptic side-view game in the attached art reference. Match its storybook 2D illustration, warm dark-brown thin outlines, muted painted steel, simple soft cel shading with gentle gradients, worn edges, and diffuse light from the top left.
+
+Draw two isolated sprites side by side. Left: closed toolbox. Right: the same toolbox with the rear-hinged lid raised so the empty dark interior is visible. The rectangular bottom shell has muted blue-gray steel (#62767B), a rolled rim, rounded corners, and a single worn brass clasp (#B38D55) centered at its front edge. Add a few scratches and flecks of warm rust near the corners. Keep the front and bottom shell identical in both frames. No handles protruding from the sides, no hanging lock, and no tools or contents.
+
+Use a straight-on frontal view with a modest downward angle, just enough to see the top of the closed lid and the inside of the open case. Both sprites are exactly the same width and share the same ground baseline. The closed box is a squat case about two and a half times as wide as it is tall. The open lid reads clearly as a separate panel on the same physical case. Center the sprites in their respective halves and leave generous clearance on all sides and between them.
+
+One flat pure magenta #FF00FF everywhere outside the sprites. No text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows. Do not reference or imitate any existing game. Wide 2:1 canvas.

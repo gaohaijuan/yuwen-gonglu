@@ -49,8 +49,6 @@
     const intruder = q('.sc-intruder')[0];
     sight(intruder, 'intruder');
     if (intruder) { for (let i = taps(); i > 0; i--) intruder.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true; }
-    const bonus = q('.sc-bonus')[0];
-    if (bonus) return click(bonus, 'bonus stash');
     // title and hero picker: go through them like a player (removing them leaks their key listeners)
     const start = q('#titleScreen #startBtn')[0];
     if (start) return click(start, 'title → 开始');
@@ -119,8 +117,12 @@
   }
 
   function scavRoom() {
-    const left = q('.sc-cont:not(.done)').filter((b) => !b.disabled);
+    const left = q('.sc-cont:not(.done, .sc-stash)');
     if (left.length) { const b = left[Math.floor(rnd() * left.length)]; return click(b, 'container ' + b.textContent.trim()); }
+    const stash = q('.sc-stash')[0];
+    if (stash && !pressed.has(stash)) return click(stash, 'bonus stash');
+    const leave = q('.sc-leave')[0];
+    if (leave) return click(leave, 'leave search room');
     return true;
   }
 

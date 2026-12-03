@@ -1,0 +1,11 @@
+A sprite sheet of separate winter homestead yard objects for the side-scrolling cozy post-apocalyptic game 余温公路, drawn exactly in the flat storybook style of the attached reference street: clean flat colour shapes, thin dark-brown outlines, soft cel shading, light from the top-left, warm muted palette. Every object in pure side elevation (straight-on, no perspective), standing on its own flat ground line, all at one consistent scale, with soft snow on top surfaces. Arrange nine objects in a tidy 3x3 grid with wide empty gaps, no two touching, nothing touching the image edges:
+1. a small raised wooden garden bed with a few hardy green seedlings poking through snow;
+2. the same garden bed covered by a little glass cold-frame greenhouse lid with a wooden frame, lush green leaves inside;
+3. a small round fish pond ringed with grey stones, dark blue water with thin ice at the edges;
+4. the same stone pond under a simple wooden lean-to roof shelter, open water, two small fish visible;
+5. one straight section of rustic wooden picket fence, about four posts wide;
+6. one straight section of dark wrought-iron fence with brick posts, about four posts wide;
+7. a stacked pile of split firewood logs with an axe stuck in a chopping block;
+8. a ring of stones campfire with crossed logs, unlit, with a little snow around;
+9. a crumbling old brick kiln ruin with a dark arched opening, loose bricks and rusty iron bars around it.
+Background: one flat pure magenta #FF00FF everywhere. No people, no animals, no text, no letters, no numbers, no watermark, no logos, no UI, no cast shadows on the background. Wide 16:9 image.
