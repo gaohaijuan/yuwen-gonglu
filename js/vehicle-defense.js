@@ -81,7 +81,8 @@
     }
     if (!target) return;
     target.age += dt;
-    const autoAt = target.direction === 'right' ? 2.3 : JUMP + 0.38;
+    // a mounted bow fires as soon as the zombie is clearly coming at its side, well before it reaches the bus
+    const autoAt = target.direction === 'right' ? 1.2 : target.direction === 'left' ? 1.4 : 1.6;
     if (!target.outdoor && target.age >= autoAt && G.boltReady(target.direction)) { hit(!target.targeted); return; }
     // nothing shot it before it reached the bus (no crossbow on that side, or no bolts): it always does damage —
     // the front one cracks the windscreen, the sides and rear dent the body. Already wrecked: it gets at the people.

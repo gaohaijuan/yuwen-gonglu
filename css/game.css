@@ -639,19 +639,19 @@ svg { display: block; }
 #workbenchBtn[hidden] { display: none !important; }
 
 /* ---------- 片区俯视地图 (chapters 4–5) ---------- */
-.district { position: absolute; inset: 0; z-index: 2; pointer-events: auto; background: #3b4238; }
+.district { position: absolute; inset: 0; z-index: 2; pointer-events: auto; background: #3b4238; --h: 720px; --w: 1280px; }
 .district-map { position: absolute; inset: 0; width: 100%; height: 100%; }
 .district-top { position: absolute; left: 16px; top: 14px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 14px; }
 .district-top b { font-size: 17px; font-weight: 900; }
 .district-horde { font-size: 13px; font-weight: 800; color: #fff; background: #b4573a; padding: 2px 9px; border-radius: 8px; }
 .district-horde[data-calm="true"] { background: #5f7a5a; }
 .district-pins { position: absolute; inset: 0; pointer-events: none; }
-.district-pin { position: absolute; transform: translate(-50%, calc(-100% - 14px)); pointer-events: auto; display: grid; gap: 2px; justify-items: center;
+.district-pin { position: absolute; transform: translate(calc(var(--w) * 0.078), -50%); pointer-events: auto; display: grid; gap: 2px; justify-items: center;
   padding: 5px 9px 6px; border-radius: 11px; border: 1.5px solid var(--line); background: linear-gradient(#fbf6e9, #efe5cf);
   box-shadow: 0 3px 0 rgba(60,50,30,.35), 0 6px 14px rgba(10,14,12,.35); font: inherit; color: #33302a; cursor: pointer; }
-.district-pin[data-up="false"] { transform: translate(-50%, 14px); }
-.district-pin::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: inherit; border: inherit; border-top: 0; border-left: 0; transform: translateX(-50%) rotate(45deg); }
-.district-pin[data-up="false"]::after { bottom: auto; top: -7px; transform: translateX(-50%) rotate(225deg); }
+.district-pin[data-side="l"] { transform: translate(calc(-100% - var(--w) * 0.078), -50%); }
+.district-pin::after { content: ""; position: absolute; left: -7px; top: 50%; width: 12px; height: 12px; background: inherit; border: inherit; border-top: 0; border-right: 0; transform: translateY(-50%) rotate(45deg); }
+.district-pin[data-side="l"]::after { left: auto; right: -7px; transform: translateY(-50%) rotate(225deg); }
 .district-pin b { font-size: 13px; font-weight: 900; white-space: nowrap; }
 .district-pin .loot { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
 .district-pin .loot svg { width: 17px; height: 17px; }

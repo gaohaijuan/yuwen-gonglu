@@ -404,7 +404,7 @@
   }
 
   /* 豆包 in a search room: its own little canvas, walked about in stage % like the walker */
-  function makeDog(stage) {
+  function makeDog(stage, faceX = null) {
     const canvas = document.createElement('canvas');
     canvas.width = 400; canvas.height = 260;
     canvas.className = 'sc-dog';
@@ -418,6 +418,8 @@
     const paint = () => {
       const sc = scaleOf(), t = YW.Clock.t;
       if (d.state === 'walk' || d.state === 'run') d.phase += (t - last) * (d.state === 'run' ? 15 : 9);
+      // sitting or lying, it keeps its face (and its wagging tail's attention) on its person
+      else if (faceX && d.state !== 'cower') { const fx = faceX(); if (Number.isFinite(fx) && Math.abs(fx - d.x) > 1) d.dir = fx > d.x ? 1 : -1; }
       last = t;
       canvas.style.left = d.x + '%';
       canvas.style.setProperty('--sc-floor', d.y + '%');
@@ -1105,7 +1107,7 @@
     }));
     board.addEventListener('click', onBoard);
     for (const [key, amount] of Object.entries(carried)) showBagItem(room, key, amount);
-    if (YW.Game.state()?.companion === 'dog') room.dog = makeDog(room.root.querySelector('.sc-stage'));
+    if (YW.Game.state()?.companion === 'dog') room.dog = makeDog(room.root.querySelector('.sc-stage'), () => room.actor.x());
     roadRoom = room;
     Scav.open = true;
     combo = 0;
@@ -1134,7 +1136,7 @@
     if (!room || !room.root.isConnected) return;
     const stage = room.root.querySelector('.sc-stage');
     if (what === 'cower') {
-      room.dog = room.dog || makeDog(stage);
+      room.dog = room.dog || makeDog(stage, () => room.actor.x());
       Object.assign(room.dog.d, { x: 83, y: 73, dir: -1, state: 'cower' });
       return;
     }

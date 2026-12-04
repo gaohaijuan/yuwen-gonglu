@@ -38,7 +38,7 @@
   const bowMounts = (Art.bowMounts = {
     rear: { muzzle: [-330, -82], workAt: [-288, -75] },
     front: { muzzle: [253, -182], workAt: [219, -168] },
-    left: { muzzle: [-69, 31], workAt: [-74, 9] },
+    left: { muzzle: [-22, -160], workAt: [-8, -177] },   // on the roof edge above the middle windows, aimed down at the near lane
     right: { muzzle: [208, -181], workAt: [183, -166] },
   });
   // Side-on camera. The far-side lane approaches behind the bus, the near lane from the foreground.
@@ -1292,8 +1292,14 @@
     arm(-1, lift > 0.5); arm(1, lift > 0.5 || (nude && pose.running && scrub > 0.6));
     if (!kid) {
       // hair: darker over the crown, wet and flatter while the water runs
-      g.fillStyle = nude ? 'rgba(76,56,46,0.55)' : 'rgba(70,58,52,0.5)';
-      g.beginPath(); g.ellipse(0.8, -66 + (pose.running ? 0.8 : 0), 6.8, 5.2, 0, Math.PI * 0.95, Math.PI * 2.05); g.fill();
+      g.fillStyle = nude ? 'rgba(76,56,46,0.6)' : 'rgba(70,58,52,0.55)';
+      const wet = pose.running ? 0.8 : 0;
+      g.beginPath(); g.ellipse(0.8, -66 + wet, 6.8, 5.2, 0, Math.PI * 0.95, Math.PI * 2.05); g.fill();
+      if (Art.heroId() === 'woman') {
+        // 林岚: hair down past the ears to the nape, and the bun at the back of the head
+        g.beginPath(); g.ellipse(-2.5, -60 + wet, 5.2, 7.5, 0.15, 0, TAU); g.fill();
+        g.beginPath(); g.ellipse(-7.2, -63 + wet * 1.5, 3.6, 3.4, 0, 0, TAU); g.fill();
+      }
       if (nude) {   // a little warmth where the lamp catches the shoulder: a glow, not an outline
         g.fillStyle = 'rgba(246,202,176,0.35)';
         g.beginPath(); g.ellipse(-2, -46, 4, 8, 0, 0, TAU); g.fill();

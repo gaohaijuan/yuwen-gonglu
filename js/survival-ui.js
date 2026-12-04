@@ -28,7 +28,7 @@
           <div class="life-content"></div>
         </section>
       </div>
-      ${['garden', 'barrel', 'dryrack', 'waste', 'target'].map((id) =>
+      ${['garden', 'barrel', 'dryrack', 'waste', 'glass', 'body', 'target'].map((id) =>
         `<button type="button" class="life-hotspot" data-world="${id}" hidden><span class="life-tag"></span></button>`).join('')}`;
     UI.el.ui.insertBefore(root, UI.el.modals);
     for (const id of ['toolbar', 'panel', 'hp', 'status', 'content']) el[id] = root.querySelector(`.life-${id}`);
@@ -186,6 +186,14 @@
     const tankOverControls = tank && YW.Cabin.active() && UI.worldToUI(...tank)[1] - 10 >= YW.Cabin.controlsTop();
     place('waste', tankOverControls ? null : tank,
       h.waste ? `污水箱 · ${h.waste} 份` : '污水箱', h.waste ? 'dirty' : '');
+    // damage on the bus shows where it is, with what fixing it takes; tap it to go and patch it
+    const wreck = h.wreck || {};
+    for (const part of ['glass', 'body']) {
+      const W = G.WRECK?.[part], lvl = wreck[part] || 0;
+      const at = enabled && lvl && W ? S.busToWorld(...Art.WRECK_AT[part]) : null;
+      const cost = W && lvl ? Object.entries(W.cost).map(([k, n]) => `${D.MAT[k].name} ${n * lvl}`).join(' ') : '';
+      place(part, at, p.parked ? `修${W?.name} · ${cost}` : `${W?.name}${W?.states[lvl] || ''}`, 'dirty');
+    }
     const target = playing && !YW.Clock.paused && VehicleDefense.hint();
     place('target', target ? [target.x, target.y] : null, target?.text, 'danger');
   }
@@ -227,6 +235,7 @@
     if (id === 'target') VehicleDefense.attack();
     else if (id === 'garden') G.plantAction();
     else if (id === 'dryrack') G.openLaundry(true);
+    else if (id === 'glass' || id === 'body') G.repairPart(id);
     else G.lifeAction(id === 'waste' ? 'clean' : id);
   }
 

@@ -1,6 +1,6 @@
 A top-down district map (looking straight down from above, bird's-eye, NO perspective, NO horizon) for the cozy post-apocalyptic road-trip game 余温公路, painted in the same flat storybook style and warm muted palette as the attached references (clean flat colour shapes, thin dark-brown outlines, soft cel shading, subtle paper texture). Roofs, trees, cars and props are all seen from directly above. Wide 16:9 image, the map fills the whole frame edge to edge.
 
-This district: the approach road to a broken bridge, with farmland and a river levee. Overcast, damp, green-grey. Along the top edge, the old highway bridge is visibly broken off mid-span over the river; the main road instead bends away along the levee and leaves at the right edge toward a floodgate.
+This district: the approach road to a broken bridge, with farmland and a river levee. Overcast, damp, green-grey. A narrow strip of river runs along the very top edge (top 5% of the image height), with the old highway bridge visibly broken off mid-span over it; the main road instead bends away along the levee and leaves at the right edge toward a floodgate.
 - A: a small inspection post with a supply crate stack under a tarp;
 - B: a farm tool shed of weathered planks beside a vegetable field;
 - C: a tool shed on top of the grassy river embankment;
@@ -15,7 +15,7 @@ The road layout is FIXED and must be followed exactly (positions are % of image 
   C: from (58%, 49%) north up to a pad at (58%, 24%)
   D: from (72%, 48%) south down to a pad at (72%, 78%)
   F: from (86%, 46%) north up to a pad at (86%, 24%)
-- Each searchable place (described below) stands just behind its pad, away from the main road, so the pad stays clear: places A, C, F sit above their pads (toward the top edge), places B, D below theirs (toward the bottom edge).
+- Each searchable place (described below) stands just behind its pad, away from the main road, centred on the pad's x and about 11% of the image height beyond it, its footprint about 14% of the width and 12% of the height: places A, C, F sit above their pads (centres at 17%, 13%, 13% height), places B, D below theirs (centres at 89% height).
 - Everything else is scenery: overgrown verges, abandoned cars pushed onto the shoulder, puddles, scattered debris, fences, a few bare or leafy trees. Keep all roads and pads clearly readable and free of objects.
 
 No people, no zombies, no animals, no readable text, no letters, no numbers, no signs with writing, no map pins, no icons, no UI, no compass, no frame, no watermark.

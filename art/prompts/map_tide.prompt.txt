@@ -1,6 +1,6 @@
 A top-down district map (looking straight down from above, bird's-eye, NO perspective, NO horizon) for the cozy post-apocalyptic road-trip game 余温公路, painted in the same flat storybook style and warm muted palette as the attached references (clean flat colour shapes, thin dark-brown outlines, soft cel shading, subtle paper texture). Roofs, trees, cars and props are all seen from directly above. Wide 16:9 image, the map fills the whole frame edge to edge.
 
-This district: a low-tide harbour loading area. Evening, warm low sun. The bottom-right corner and the right edge are wet tidal mudflats and shallow water with moored boats lying on the mud; a long seawall runs along the top.
+This district: a low-tide harbour loading area. Evening, warm low sun. The bottom-right corner (right 18%, bottom 14%) is wet tidal mudflat and shallow water with moored boats lying on the mud; a low seawall runs along the top edge.
 - A: a waterproofed warehouse with a loading door and pallets;
 - B: a small roadside shop with an awning;
 - C: a seed store shed with sacks and crates outside;
@@ -15,7 +15,7 @@ The road layout is FIXED and must be followed exactly (positions are % of image 
   C: from (58%, 49%) north up to a pad at (58%, 24%)
   D: from (72%, 48%) south down to a pad at (72%, 78%)
   F: from (86%, 46%) north up to a pad at (86%, 24%)
-- Each searchable place (described below) stands just behind its pad, away from the main road, so the pad stays clear: places A, C, F sit above their pads (toward the top edge), places B, D below theirs (toward the bottom edge).
+- Each searchable place (described below) stands just behind its pad, away from the main road, centred on the pad's x and about 11% of the image height beyond it, its footprint about 14% of the width and 12% of the height: places A, C, F sit above their pads (centres at 17%, 13%, 13% height), places B, D below theirs (centres at 89% height).
 - Everything else is scenery: overgrown verges, abandoned cars pushed onto the shoulder, puddles, scattered debris, fences, a few bare or leafy trees. Keep all roads and pads clearly readable and free of objects.
 
 No people, no zombies, no animals, no readable text, no letters, no numbers, no signs with writing, no map pins, no icons, no UI, no compass, no frame, no watermark.

@@ -1289,6 +1289,7 @@
     const forward = direction === 'rear' || direction === 'front' ? 1 : -1;
     if (direction === 'front') await toRoof(mount.workAt[0] - 24);
     else if (direction === 'right') await toRoof(mount.workAt[0] + 26);
+    else if (direction === 'left') await toRoof(mount.workAt[0] + 24);
     else await toWorld(x - forward * 34);
     hero().dir = forward;
     if (st.phase === 'prep' && !st.freeBuild) spendTime(recipe.t);
@@ -1481,10 +1482,14 @@
 
   // the rear crossbow looks after itself: once the horde closes in on the bus it drops the one in front
   function autoBolt(gap) {
-    const site = roadSite();
-    if (!st.built.crossbow || S.horde.show < 0.05 || gap > site.catchGap + site.dangerSeconds * site.hordeSpeed + 160) return;
-    // the last bolt stays in the rack for whatever climbs onto the bus
-    if (st.road.bolts < 2 || !G.boltReady('rear')) return;
+    // as soon as the horde is in bow range (the same range as aiming by hand) the rear bow shoots on its own
+    if (!st.built.crossbow || S.horde.show < 0.05 || gap > BOLT_RANGE) return;
+    if (st.road.bolts < 1) {
+      if (!st.road.emptySaid) { st.road.emptySaid = true; UI.toast('车尾弩没箭了<small>停车后点「生命」里的自动弩补箭（木板 1、废铁 1 补 4 支）。</small>', 'crossbow', 3.4, 'warn'); }
+      return;
+    }
+    // a zombie climbing onto the rear of the bus comes first: the bow keeps its next shot for that one
+    if (!G.boltReady('rear') || YW.VehicleDefense.hint()?.direction === 'rear') return;
     const lead = S.horde.list?.filter((z) => !S.horde.down.has(z)).sort((a, b) => b.dx - a.dx)[0];
     if (!lead || !G.launchBolt([S.horde.x + lead.dx, W.GROUND + 6 + lead.dy - 44], 'rear')) return;
     S.horde.down.set(lead, S.t);
@@ -1731,6 +1736,13 @@
     b.head = 0;
     if (stop.place === 'site') stop.stopped = true;
     if (st.road.pursuit) showHold();
+    // pulled in at the camp on purpose and nothing chasing: camp straight away (熄灯过夜 and the camp jobs appear)
+    if (stop.place === 'camp' && !st.road.pursuit) {
+      st.busy = true; st.road.ending = true;
+      UI.setRouteControls();
+      ending();
+      return;
+    }
     renderStop();
     UI.caption(stop.place === 'camp' ? `到了${CAMP_BY_ID[today().camp].short}。` : '车停稳了。',
       stop.place === 'camp' ? '这里还可以下车走走。准备好了再扎营。' : stop.place === 'shoulder' ? '路边有能进去翻找的地方，进去后可以在几处之间来回。' : '下车步行，找好物资再回车。', 3.1);
@@ -2827,7 +2839,7 @@
   };
 
   G.openCoat = async function () {
-    if (!G.canUseLife() || (!sheltering() && st.phase !== 'prep') || st.survival.coat || st.survival.daily.settled) return;
+    if (!G.canUseLife() || !canBuildHere() || st.survival.coat || st.survival.daily.settled) return;
     YW.SurvivalUI.close();
     st.busy = true;
     refreshLife();
@@ -2838,7 +2850,7 @@
   };
 
   G.openClimate = async function () {
-    if (!G.canUseLife() || (!sheltering() && st.phase !== 'prep') || !st.built.ac || YW.Cabin.acting()) return;
+    if (!G.canUseLife() || !canBuildHere() || !st.built.ac || YW.Cabin.acting()) return;
     YW.SurvivalUI.close();
     const run = st, power = st.survival.power;
     const charge = Math.floor(power.charge);
@@ -2870,7 +2882,7 @@
     const bows = mountedBows();
     const boltCapacity = 8 + 4 * bows.length;
     return {
-      parked: sheltering() || st.phase === 'prep',
+      parked: canBuildHere(),   // prep yard, camp, dawn, or any stop with the bus standing still
       freezing: Survival.freezing(st.day),
       nextCold: !Survival.freezing(st.day) && Survival.freezing(st.day + 1),
       hasFood: !!Survival.food(st),
@@ -2883,7 +2895,7 @@
   };
 
   const dryWeather = () => S.look.rain <= 0.01;
-  const canHandleClothes = () => G.canUseLife() && (sheltering() || st.phase === 'prep');
+  const canHandleClothes = () => G.canUseLife() && canBuildHere();
   const clothingPose = (id, garment, seconds) =>
     animate(seconds, (_, progress) => G.setCabinPose(id, progress, { garment }), Ease.linear);
 
@@ -3499,6 +3511,25 @@
     st.life.coast.arrival = { x: b.x, dock, radio: b.decor.radio > 0.6 ? 1 : 0 };
   }
 
+  // 熄灯: with a bed, walk over, lie down under the blanket and sleep; without one, doze off sitting by the door
+  async function lightsOut() {
+    const h = hero();
+    YW.Cabin.close();
+    if (st.built.bed) {
+      await toBus(BUS.slots.bed + 6);
+      h.dir = -1; h.pack = false; h.hold = null; h.blanket = true; h.closedEyes = true;
+      h.state = 'sleep'; h.sleepProgress = 0;
+      await animate(1.1, (_, k) => { h.sleepProgress = k; }, Ease.inOutSine);
+    } else {
+      await toBus(BUS.slots.idle);
+      h.state = 'sit'; h.closedEyes = true;
+    }
+    if (S.bus.lampOn != null) await animate(0.8, (_, k) => { S.bus.lampOn = 1 - k; });
+    await wait(1.2);
+    h.closedEyes = false; h.blanket = false; h.sleepProgress = 0; h.state = 'idle';
+    if (st.built.lamp) S.bus.lampOn = 1;
+  }
+
   G.endNight = async function () {
     if (st?.phase !== 'camp' || st.busy || st.fieldTrip || st.sheet || YW.Clock.paused || document.querySelector('#modals .veil')) return;
     const run = st;
@@ -3534,6 +3565,7 @@
       if (run === st && st.phase === 'camp') showCoastEnd(true);
       return;
     }
+    await lightsOut();
     try { await YW.Monet.interstitial('night'); } finally {
       if (!today().last) advanceToMorning();
       else showEnd();
@@ -3567,7 +3599,7 @@
     st.warmth = Math.max(0, st.warmth - W.warmth);
     S.bus.shake = 1; S.addTrauma(0.3);
     sfx(part === 'glass' ? 'thunk' : 'batHit');
-    UI.toast(`僵尸${W.hit}<small>${W.name}${W.states[w[part]]} · 家的温度 −${W.warmth}。停车后点左上「车况」修补就能恢复。</small>`, 'wrench', 4, 'warn');
+    UI.toast(`僵尸${W.hit}<small>${W.name}${W.states[w[part]]} · 家的温度 −${W.warmth}。停车后点车上的「修${W.name}」标签，下车用${Object.keys(W.cost).map((k) => D.MAT[k].name).join('和')}补好，温度就加回来。</small>`, 'wrench', 4, 'warn');
     UI.setVstat(st.inv.fuel, st.warmth);
     persist();
     return true;
@@ -3591,18 +3623,44 @@
         <p>${parts.length ? '没装自动弩的方向，僵尸扑上车就会撞坏那一侧：车头撞挡风玻璃，两侧和车尾撞车身。修好后家的温度加回来。' : '车子完好。车头、两侧都装上自动弩，僵尸就扑不上来。'}</p>
         ${parts.length && !parked ? '<p class="stopline">停车后才能修。</p>' : ''}`, buttons, 'offer');
     } finally { YW.Clock.release(); }
-    if (!pick || !WRECK[pick] || !canBuildHere()) return;
-    const cost = repairCost(pick);
-    if (!hasMats(cost)) return;
-    for (const [k, n] of Object.entries(cost)) st.inv[k] -= n;
-    const back = WRECK[pick].warmth * w[pick];
-    w[pick] = 0;
-    st.warmth = Math.min(100, st.warmth + back);
-    sfx('hammer'); setTimeout(() => sfx('finish'), 300);
-    UI.toast(`${WRECK[pick].name}修好了<small>${WRECK[pick].fix}。家的温度 +${back}</small>`, 'wrench', 3);
-    UI.setInv(st.inv);
-    UI.setVstat(st.inv.fuel, st.warmth);
-    persist();
+    if (!pick || !WRECK[pick]) return;
+    await wait(0.3);
+    await G.repairPart(pick);
+  };
+  // where the damage is on the bus (bus-local): the windscreen hit at the front, the first dent on the near side
+  Art.WRECK_AT = { glass: [262, -96], body: [-196, 12] };
+  // the hero gets out, walks to the damage and patches it with a hammer: boards and cloth over the cracked
+  // windscreen, the dents knocked flat and welded with scrap. The lost warmth comes back.
+  G.repairPart = async function (part) {
+    const w = st?.survival?.wreck, W = WRECK[part];
+    if (!w || !W || !w[part] || st.busy || st.fieldTrip) return;
+    if (!canBuildHere()) { UI.toast(`停车后才能修${W.name}`, 'wrench', 2.4); return; }
+    const cost = repairCost(part);
+    if (!hasMats(cost)) {
+      UI.toast(`修${W.name}还缺材料<small>需要 ${Object.entries(cost).map(([k, n]) => `${D.MAT[k].name} ${n}（有 ${st.inv[k] || 0}）`).join('、')}</small>`, 'wrench', 3.2, 'warn');
+      return;
+    }
+    YW.Cabin.close();
+    YW.SurvivalUI.close();
+    st.busy = true;
+    try {
+      const [lx, ly] = Art.WRECK_AT[part];
+      const front = part === 'glass';
+      await toWorld(S.bus.x + lx + (front ? 30 : -6));
+      hero().dir = front ? -1 : 1;
+      const [wx, wy] = S.busToWorld(lx, ly);
+      for (const [k, n] of Object.entries(cost)) st.inv[k] -= n;
+      UI.setInv(st.inv, { spend: cost });
+      await workAt(wx, wy, 'world', 1.8);
+      const back = W.warmth * w[part];
+      w[part] = 0;
+      st.warmth = Math.min(100, st.warmth + back);
+      sfx('finish');
+      UI.toast(`${W.name}修好了<small>${W.fix}。家的温度 +${back}</small>`, 'wrench', 3);
+      UI.setVstat(st.inv.fuel, st.warmth);
+      persist();
+      await toBus(BUS.slots.idle);
+    } finally { st.busy = false; sync(); }
   };
 
   G.loseHealth = function (points, message) {
