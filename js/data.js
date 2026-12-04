@@ -28,6 +28,7 @@
     brick: { name: '红砖', use: '砌砖房和铁栅栏的砖柱' },
     iron: { name: '旧铁', use: '保温盖、鱼池挡风棚和铁栅栏' },
     firewood: { name: '柴火', use: '添进火塘或炉子，让夜里暖和' },
+    straw: { name: '稻草', use: '铺稻草床、编稻草被和枕头' },
     smgpart: { chip: '枪机', name: '冲锋枪枪机', use: '凑齐两个，在营地工作台造一把冲锋枪' },
     bowpart: { chip: '弩件', name: '弩的部件', use: '弩臂和绞盘，凑齐两个，在营地工作台造一把猎弩' },
   };
@@ -486,6 +487,7 @@
   ICON.stone = svg(`<g ${O}><path d="M5 22c0-5 4-9 9-10 5-1 11 1 13 6 1 4-2 8-7 8H9c-3 0-4-2-4-4z" fill="#9aa3a6"/><path d="M11 15c2-2 5-3 8-2" fill="none" stroke="#c9d1d4" stroke-width="1.4"/></g>`);
   ICON.brick = svg(`<g ${O}><rect x="4" y="9" width="24" height="15" rx="1.5" fill="#b8604a"/><path d="M4 16.5h24M12 9v7.5M20 16.5V24" fill="none"/></g>`);
   ICON.iron = svg(`<g ${O}><rect x="5" y="12" width="22" height="5" rx="1.5" fill="#7d878c"/><rect x="7" y="19" width="18" height="5" rx="1.5" fill="#6a7377"/></g><path d="M9 14h12" stroke="#c9d1d4" stroke-width="1.2" stroke-linecap="round"/>`);
+  ICON.straw = svg(`<g ${O}><path d="M6 24c3-8 6-14 10-18 4 4 7 10 10 18z" fill="#e3c172"/><path d="M8 24h16" fill="none"/></g><path d="M12 22 15 10m2 12 1-13m3 13-3-11" stroke="#a9853f" stroke-width="1.1" stroke-linecap="round"/><path d="M7 18h18" stroke="#b5532f" stroke-width="2"/>`);
   ICON.firewood = svg(`<g ${O}><rect x="4" y="15" width="24" height="6" rx="3" fill="#a8743e" transform="rotate(-12 16 18)"/><rect x="4" y="15" width="24" height="6" rx="3" fill="#8a5a34" transform="rotate(14 16 18)"/></g><circle cx="7" cy="20" r="1.6" fill="#e3c08a"/>`);
   ICON.dog = svg(`<g ${O}><path d="M7 16c0-5 4-8 9-8s9 3 9 8-4 9-9 9-9-4-9-9z" fill="#d9a35c"/><path d="M7.5 10c-3 2-3.5 7-1.5 9 2-1 3-4 3.5-7zM24.5 10c3 2 3.5 7 1.5 9-2-1-3-4-3.5-7z" fill="#9a6232"/><path d="M12 21.5c2 2.2 6 2.2 8 0" fill="#f3e3c4"/></g><circle cx="13" cy="15" r="1.4" fill="#3d2c1f"/><circle cx="19" cy="15" r="1.4" fill="#3d2c1f"/><ellipse cx="16" cy="19" rx="2" ry="1.4" fill="#3d2c1f"/><path d="M10 25.5h12" stroke="#c8473a" stroke-width="2.4" stroke-linecap="round"/>`);
 

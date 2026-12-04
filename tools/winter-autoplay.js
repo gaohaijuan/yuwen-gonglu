@@ -42,13 +42,15 @@
   async function doSpot(id, log) {
     const spot = $(`[data-spot="${id}"]`);
     if (!spot || spot.hidden || spot.disabled) return false;
-    spot.click();
-    await wait(0.15);
-    const go = $('.winter-go');
-    if (!visible(go) || go.disabled) return false;
-    const title = $('.winter-task h2').textContent, verb = go.textContent;
     const before = JSON.stringify(YW.Winter.state());
-    go.click();
+    spot.click();   // one tap: the hero goes and does it when it can be done
+    await wait(0.15);
+    const title = $('.winter-task h2')?.textContent || id, go = $('.winter-go'), verb = go?.textContent || '';
+    const started = YW.Winter.busy() || $('#modals .veil') || $('.scav');
+    if (!started) {
+      if (!visible(go) || go.disabled) return false;
+      go.click();
+    }
     // walking and working, then maybe a dialog (the survey) or a search room
     await until(() => $('#modals .veil') || $('.scav') || !YW.Winter.busy(), 20);
     if ($('#modals .veil')) { await answer(['进洞查看']); await until(() => $('.scav') || !YW.Winter.busy(), 20); }

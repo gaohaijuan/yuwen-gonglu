@@ -254,11 +254,14 @@
       g.beginPath(); g.arc(px, py, 2.4 * k, 0, Math.PI * 2); g.fill();
     }
   }
-  function drawBus(g, scene, x, gy, t) {
+  function drawBus(g, scene, x, gy, t, driver) {
     const k = view.k;
     shadow(g, x, gy, 280 * k * BUS_K, 0.24);
     g.save(); g.translate(x, gy); g.scale(k * BUS_K, k * BUS_K); g.translate(0, -Art.BUS.ground);
-    Art.drawBusInterior(g, scene.bus, t, { rain: 0 });
+    // the hero at the wheel while reversing the bus into place
+    Art.drawBusInterior(g, scene.bus, t, { rain: 0 }, driver ? (gg) => {
+      gg.save(); gg.translate(Art.BUS.slots.driver, 0); Art.drawHero(gg, { ...driver, x: 0, y: 0, state: 'drive', dir: 1, hold: null, reach: null }, t); gg.restore();
+    } : null);
     Art.drawBusBody(g, scene.bus, t, { rain: 0 });
     Art.drawBusRoof(g, scene.bus, t, { rain: 0 });
     g.fillStyle = '#eef4f4';   // snow on the roof
@@ -308,7 +311,7 @@
       if (home.wall >= 3) drawSprite(g, 'tower', sx('tower'), gy + 2 * k, { pop: home.wall === 3 ? pop : 0 });
     }
     // the bus: parked out in the clearing on arrival, then across the cave mouth
-    drawBus(g, scene, W.toScreenX(busX), gy, t);
+    drawBus(g, scene, W.toScreenX(busX), gy, t, v.driving ? walker : null);
     if (home.blocked) {
       // warm light spilling over the roof from the fire behind it
       if (home.fire) glow(g, sx('cave'), gy - 200 * k * BUS_K, 150 * k, 'rgba(255,170,90,A)', 0.18 + v.night * 0.3);
@@ -341,6 +344,7 @@
     }
     if (!walker.hidden) {
       g.save();
+      if (walker.alpha != null && walker.alpha < 1) g.globalAlpha *= walker.alpha;
       g.translate(W.toScreenX(walker.x), gy + 10 * k);
       shadow(g, 0, 0, 17 * k * PEOPLE, 0.25);
       g.scale(k * PEOPLE, k * PEOPLE);
@@ -378,9 +382,24 @@
     beds: [[0.25, 'straw', 80], [0.11, 'bunk', 86], [0.75, 'straw', 80], [0.84, 'straw', 80]],
   };
   // around the fire, in rig units from its centre: [dx, facing]; the hero takes the first seat
-  const SEATS = [[-62, 1], [58, -1], [100, -1], [-108, 1]];
+  const SEATS = [[-48, 1], [58, -1], [100, -1], [-108, 1]];
+  // a straw quilt: plaited golden straw with a red cord at each end
+  function strawQuilt(g, x, y, R) {
+    g.save(); g.translate(x, y);
+    g.beginPath(); Art.rr(g, -26 * R, -8 * R, 52 * R, 11 * R, 4 * R);
+    g.fillStyle = Art.vgrad(g, -8 * R, 3 * R, '#e6c87a', '#b8913f'); g.fill();
+    g.strokeStyle = '#6e5527'; g.lineWidth = 0.9 * R; g.stroke();
+    g.strokeStyle = 'rgba(120,88,36,0.6)'; g.lineWidth = 0.6 * R;
+    for (let i = -24; i < 26; i += 3) { g.beginPath(); g.moveTo(i * R, -7.5 * R); g.lineTo((i + 1.5) * R, 2.5 * R); g.stroke(); }
+    g.fillStyle = '#b5532f'; g.fillRect(-20 * R, -8.5 * R, 1.6 * R, 12 * R); g.fillRect(18 * R, -8.5 * R, 1.6 * R, 12 * R);
+    g.restore();
+  }
+  let bedBox = null;
+  W.onBed = (x, y) => !!bedBox && x > bedBox[0] && x < bedBox[2] && y > bedBox[1] && y < bedBox[3];
+
   function drawCave(scene, v, alpha) {
     const { ctx: g, vw: w, vh: h } = scene;
+    const sleepQ = v.sleeping || 0;
     const { home, time: t, people, dog, walker } = v;
     g.save();
     g.globalAlpha = alpha;
@@ -416,9 +435,15 @@
     if (home.fire || home.heater) glow(g, fx, fy - 40 * R, (90 + home.fire * 18) * R, 'rgba(255,150,70,A)', home.fire ? 0.32 + home.fire * 0.06 : 0.12);
     g.globalCompositeOperation = 'source-over';
     // bedding along the back wall
+    // the hero's own bed is the straw bed (none yet: a blanket on the bare rock); more beds come with the room upgrades
     const nBeds = Math.min(4, [1, 2, 4][home.room]);
+    { const [bx] = ROOM.beds[0]; bedBox = [ox + bx * cw - 45 * R, back - 30 * R, ox + bx * cw + 45 * R, back + 8 * R]; }
     for (let i = 0; i < nBeds; i++) {
       const [bx, id, size] = ROOM.beds[i];
+      if (i === 0 && !home.strawBed) {
+        g.fillStyle = '#6d7577'; g.beginPath(); Art.rr(g, ox + bx * cw - 26 * R, back - 3 * R, 52 * R, 4 * R, 2 * R); g.fill();
+        continue;
+      }
       drawSpriteAt(g, id, ox + bx * cw, back, R, false, { w: size });
     }
     // the household: a crate shelf with the lantern, split wood stacked by the fire
@@ -447,10 +472,28 @@
       g.restore();
     }
     const hx = fx + SEATS[0][0] * R;
-    drawSpriteAt(g, 'stump', hx + 5 * R, floor, R, false, { w: 26 });
-    g.save(); g.translate(hx, floor - 9 * R); g.scale(R, R);   // sitting: the shins reach down to the floor
-    Art.drawHero(g, { ...walker, state: 'sit', dir: 1, hold: null, reach: null, x: undefined, y: undefined }, t);
-    g.restore();
+    // sitting pose (measured): feet hang ~12 rig units below the origin (8 for the child), the seat is ~6 above it.
+    // Feet go on the floor and the stump is cut to reach exactly under the seat.
+    const feet = Art.heroId() === 'kid' ? 8 : 12, seatTop = feet + 6;
+    if (sleepQ < 1) {
+      g.save(); g.globalAlpha *= 1 - sleepQ;
+      drawSpriteAt(g, 'stump', hx + 4 * R, floor, R, false, { hu: seatTop });
+      g.save(); g.translate(hx, floor - feet * R); g.scale(R, R);
+      Art.drawHero(g, { ...walker, state: 'sit', dir: 1, hold: null, reach: null, x: undefined, y: undefined }, t);
+      g.restore(); g.restore();
+    } else drawSpriteAt(g, 'stump', hx + 4 * R, floor, R, false, { hu: seatTop });
+    // lying on the straw bed under the straw quilt
+    if (sleepQ > 0) {
+      const [bx] = ROOM.beds[0], bedX = ox + bx * cw, bedY = back;
+      g.save(); g.globalAlpha *= sleepQ;
+      g.translate(bedX - 36 * R, bedY - 8 * R); g.scale(-R, R); g.rotate(-Math.PI / 2);   // feet to the left, head on the pillow (right), face up
+      Art.drawHero(g, { ...walker, state: 'idle', dir: 1, hold: null, reach: null, pack: false, x: undefined, y: undefined }, t * 0.2);
+      g.restore();
+      g.save(); g.globalAlpha *= sleepQ;
+      if (home.strawQuilt) strawQuilt(g, bedX - 8 * R, bedY - 7 * R, R);
+      else { g.fillStyle = '#7f8a8c'; g.beginPath(); Art.rr(g, bedX - 34 * R, bedY - 14 * R, 46 * R, 9 * R, 3 * R); g.fill(); }
+      g.restore();
+    }
     g.restore();
   }
   function drawSpriteAt(g, id, x, y, k, flip, override) {

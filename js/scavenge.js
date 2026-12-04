@@ -74,7 +74,7 @@
     rsField: { bg: 'rs-field', title: '田边农具棚', action: '翻农具棚的木箱', doing: '翻找木箱中', prop: 'crate', place: [60, 79, 19], key: '1' },
     rsKitchen: { bg: 'rs-kitchen', title: '农舍厨房', action: '翻橱柜', doing: '翻找橱柜中', prop: 'cabinet', place: [63, 78, 28], key: '2' },
     // 第六章 · 雪线下的家 (gathering in the valley)
-    wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '锯倒木、劈柴', doing: '锯木劈柴中', prop: 'deadwood', place: [64, 79, 30], key: '1' },
+    wForest: { bg: 'w-forest', title: '松溪谷 · 林边倒木', action: '用斧头劈倒木', doing: '抡斧劈柴中', prop: 'deadwood', place: [64, 79, 30], key: '1', interaction: 'chop' },
     wCreek: { bg: 'w-creek', title: '松溪谷 · 溪边石滩', action: '翻找石滩', doing: '搬石头中', prop: 'box', place: [63, 77, 17], key: '2' },
     wCave: { bg: 'w-cave', title: '松溪谷 · 溪边岩洞', action: '翻看前人留下的纸箱', doing: '翻找前人留下的东西', prop: 'box', place: [36, 78, 17], key: '1' },
     wKiln: { bg: 'w-kiln', title: '松溪谷 · 旧砖窑', action: '挑砖和旧铁', doing: '挑拣砖块中', prop: 'crate', place: [63, 77, 21], key: '3' },
@@ -171,6 +171,31 @@
     if (interaction.phase === 'take') {
       const withdraw = Ease.inOutSine(clamp((elapsed - 0.32) / 0.34, 0, 1));
       actor.reach = { x: x - 3 * withdraw, y: y + 5 * withdraw, amount: blend * (1 - withdraw) };
+      return;
+    }
+    if (interaction.phase === 'chop') {
+      // an axe from the pack: raised over the shoulder, brought down on the trunk, again and again
+      const c = Math.max(0, elapsed - REACH_TIME) * 1.45 % 1;
+      const up = c < 0.6 ? Ease.inOutSine(c / 0.6) : 1 - Ease.outCubic(clamp((c - 0.6) / 0.14, 0, 1));
+      // in the actor's own units (forward = +x, feet at 0): over the head when raised, in front of the hips on the hit
+      const hx = lerp(22, 5, up), hy = lerp(-36, -66, up);
+      actor.reach = { x: hx, y: hy, amount: blend };
+      if (blend < 0.3) return;
+      const ang = lerp(0.55, -2.2, up), len = 17;   // handle direction: forward-down on the hit, back-up when raised
+      const ex = hx + Math.cos(ang) * len, ey = hy + Math.sin(ang) * len;
+      g.save(); g.lineCap = 'round';
+      g.lineWidth = 2.4; g.strokeStyle = '#5a3d27';
+      g.beginPath(); g.moveTo((hx - Math.cos(ang) * 2) * actor.dir, hy - Math.sin(ang) * 2); g.lineTo(ex * actor.dir, ey); g.stroke();
+      g.lineWidth = 1; g.strokeStyle = '#a77b4f';
+      g.beginPath(); g.moveTo((hx) * actor.dir, hy - 0.5); g.lineTo((ex - 0.5) * actor.dir, ey - 0.5); g.stroke();
+      // the head: a steel wedge across the end of the handle, blade facing the swing
+      g.translate(ex * actor.dir, ey); g.scale(actor.dir, 1); g.rotate(ang);
+      g.fillStyle = '#8d979c'; g.strokeStyle = '#3d3a35'; g.lineWidth = 0.8;
+      g.beginPath(); g.moveTo(-2.5, -2); g.lineTo(2.5, -2); g.lineTo(4, 6); g.lineTo(-3.5, 5); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#d9e0e2'; g.fillRect(-3.2, 4, 7, 1.2);
+      g.restore();
+      if (up < 0.05 && !interaction.struck) { interaction.struck = true; YW.Audio?.sfx('thunk'); }
+      if (up > 0.5) interaction.struck = false;
       return;
     }
     const pump = interaction.phase === 'pump';

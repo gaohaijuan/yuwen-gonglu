@@ -7,13 +7,13 @@
   const I = YW.DATA.ICON;
   const SKU = 'winterLanterns';
   const SPRING_DAY = 8;
-  const names = { wood: '原木', fuel: '柴火', stone: '山石', iron: '旧铁', food: '食物', seed: '菜种', diesel: '柴油' };
-  const icons = { wood: 'wood', fuel: 'firewood', stone: 'scrap', iron: 'hardware', food: 'food', seed: 'seed', diesel: 'fuel' };
+  const names = { wood: '原木', fuel: '柴火', straw: '稻草', stone: '山石', iron: '旧铁', food: '食物', seed: '菜种', diesel: '柴油' };
+  const icons = { wood: 'wood', fuel: 'firewood', straw: 'straw', stone: 'scrap', iron: 'hardware', food: 'food', seed: 'seed', diesel: 'fuel' };
   const BLOCK_DIESEL = 3, HEATER_DIESEL = 4;
   const COMFORT = 8;   // below this the cave is too cold to sleep through: health drops 3 per degree
   // the cave's sleeping room: bedrolls → log bunks → a cleared back chamber
   const rooms = [
-    { name: '铺盖卷', beds: 1 },
+    { name: '一张地铺', beds: 1 },
     { name: '木床铺', beds: 3, cost: { wood: 4 } },
     { name: '里间', beds: 5, cost: { wood: 3, iron: 2 } },
   ];
@@ -46,14 +46,14 @@
   const THREAT = { 2: 'walkers', 4: 'walkers', 6: 'brute', 7: 'walkers' };
   const threatOf = (day) => THREAT[day] || (day >= SPRING_DAY && day % 3 === 0 ? (day % 2 ? 'brute' : 'walkers') : null);
   const gathering = {
-    forest: { label: '林边', title: '林边枯木', verb: '去林边伐木', out: { wood: 4, fuel: 2 }, scene: 'wForest', dur: 6,
-      note: '挑站着枯死的松树砍，木头干，劈开就能烧。' },
-    kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { iron: 3, stone: 2 }, scene: 'wKiln', dur: 8, danger: 0.45,
-      note: '窑里留着铁条和窑门的铁件。里面黑，可能躲着僵尸。' },
+    forest: { label: '林边', title: '林边枯木', verb: '去林边伐木', out: { wood: 4, fuel: 2, straw: 1 }, scene: 'wForest', dur: 6,
+      note: '挑站着枯死的松树砍，木头干，劈开就能烧。树下还能扯一把干草。' },
+    kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { iron: 3, stone: 2, straw: 3 }, scene: 'wKiln', dur: 8, danger: 0.45,
+      note: '窑里留着铁条、窑门的铁件，还有当年垫砖坯的稻草。里面黑，可能躲着僵尸。' },
   };
   const labels = { cave: '岩洞', fire: '火塘', scree: '碎石坡', wall: '栅栏', river: '冰河', garden: '菜园', pond: '鱼塘', cabin: '木屋', guest: '来访者' };
-  let root, el, home, hooks, focus, job, effect, walker, dog, time, nightLight, modal, showDecor, saved, busy, busX;
-  const SHOW = { wood: 'wood', stone: 'stone', iron: 'iron', seed: 'seed', food: 'food', fuel: 'firewood' };
+  let root, el, home, hooks, focus, job, effect, walker, dog, time, nightLight, modal, showDecor, saved, busy, busX, driving = false;
+  const SHOW = { wood: 'wood', stone: 'stone', iron: 'iron', seed: 'seed', food: 'food', fuel: 'firewood', straw: 'straw' };
   const shown = (loot) => Object.fromEntries(Object.entries(loot).map(([k, n]) => [SHOW[k], n]));
   const BUILD = new Set(['cave', 'wall', 'garden', 'pond', 'cabin', 'river', 'scree']);
   const H = (YW.Winter = {});
@@ -73,8 +73,9 @@
   const knocking = () => visitors.find((p) => !home.people.includes(p.id) && home.day >= p.day);
   const working = (id) => home.people.includes(id) && home.fed;
   // inside the cave: rock keeps the worst of the frost off, the bus and the plank wall stop the draught
+  // sleeping on bare rock costs warmth; a straw bed lifts you off it, a straw quilt keeps the heat in
   const warmth = () => getSky().low + (home.cave ? 8 : 0) + (home.blocked ? 3 : 0) + (home.sealed ? 4 : 0) +
-    home.fire * 5 + (home.coat ? 2 : 0) + (home.heater ? 8 : 0);
+    home.fire * 5 + (home.coat ? 2 : 0) + (home.heater ? 8 : 0) + (home.strawBed ? 0 : -3) + (home.strawQuilt ? 3 : 0);
   const signed = (n) => (n > 0 ? '+' : '') + n + '°C';
   const locked = () => !!job || modal || busy || YW.Clock.paused || !!document.querySelector('#modals .veil');
   const validInt = (value, min, max = Infinity) => Number.isInteger(value) && value >= min && value <= max;
@@ -87,7 +88,7 @@
     Array.isArray(d.report) && d.report.every(line => typeof line === 'string');
 
   function create(st) {
-    const stock = { wood: 2, fuel: 2, stone: 0, iron: 0, seed: 2, food: 4, diesel: 0 };
+    const stock = { wood: 2, fuel: 2, straw: 0, stone: 0, iron: 0, seed: 2, food: 4, diesel: 0 };
     const carry = { wood: 4, scrap: 2, seed: 3, food: 4 };
     for (const [key, cap] of Object.entries(carry)) stock[key === 'scrap' ? 'iron' : key] += U.clamp(Math.floor(st.inv?.[key] || 0), 0, cap);
     // whatever diesel survived the coast run; never less than enough to park across the cave mouth once
@@ -97,7 +98,7 @@
     if (welcome === 'table') stock.food++;
     if (welcome === 'berth') stock.wood++;
     return { v: 2, day: 1, phase: 'survey', cave: 0, blocked: false, sealed: false, room: 0, fire: 0, heater: false,
-      wall: 0, broken: false, hole: false, garden: 0, crop: -1, pond: 0, fish: -1, cabins: 0, village: false, fed: true,
+      strawBed: false, strawQuilt: false, wall: 0, broken: false, hole: false, garden: 0, crop: -1, pond: 0, fish: -1, cabins: 0, village: false, fed: true,
       stock, picked: [], people: [], report: [], decor: false, hp: st.survival?.hp || 100, coat: !!st.survival?.coat };
   }
 
@@ -175,6 +176,10 @@
       '倒车堵住洞口', () => { home.blocked = true; }, { cost: { diesel: BLOCK_DIESEL }, reward: '洞口堵上了', drive: true });
     if (!home.sealed) return offer('车身两头还漏风', '车头、车尾和石壁之间各有一道缝，夜里风往洞里灌。钉上木板墙，留一扇小门进出。', '钉木板墙',
       () => { home.sealed = true; }, { cost: { wood: 5 }, reward: '风挡住了 +4°C' });
+    if (!home.strawBed) return offer('铺稻草床', '石头地又冷又硬，睡在上面洞里体感 −3°C。用稻草铺一张厚厚的地铺，再扎一个稻草枕头。',
+      '铺稻草床', () => { home.strawBed = true; }, { cost: { straw: 4 }, reward: '稻草床铺好了' });
+    if (!home.strawQuilt) return offer('编稻草被', '把稻草编成一床厚被子，夜里盖着，洞里体感 +3°C。', '编稻草被',
+      () => { home.strawQuilt = true; }, { cost: { straw: 3 }, reward: '稻草被编好了 +3°C' });
     const next = rooms[home.room + 1];
     if (next) return offer('洞里的铺位', `现在是${rooms[home.room].name}，能睡 ${rooms[home.room].beds} 人。${next.name}能睡 ${next.beds} 人。`,
       home.room ? '清出里间' : '打木床铺', () => { home.room++; }, { cost: next.cost, reward: next.name + '弄好了' });
@@ -240,7 +245,7 @@
     el.report.hidden = home.phase !== 'night';
     el.rest.hidden = home.phase === 'survey';
     el.rest.disabled = !!job || busy;
-    el.rest.textContent = home.phase === 'night' ? '迎接清晨' : '准备过夜';
+    el.rest.textContent = home.phase === 'night' ? (home.strawBed ? '躺下睡觉' : '在地上睡') : '准备过夜';
     if (home.phase === 'night') {
       el.reportTitle.textContent = '岩洞里的第 ' + home.day + ' 晚';
       el.reportLines.replaceChildren(...home.report.map(line => Object.assign(document.createElement('li'), { textContent: line })));
@@ -260,10 +265,14 @@
     el.go.textContent = job ? '正在动手…' : task.verb || '';
   }
 
+  // one tap does it: if there is something to do here and it can be afforded, the hero goes and does it;
+  // otherwise the strip below just explains (what is missing, or why not)
   function select(id) {
     if (!available(id) || locked()) return;
     focus = id;
     render();
+    const task = activity(id);
+    if (task.verb && !task.disabled && !(task.cost && !have(task.cost))) act();
   }
 
   function act() {
@@ -282,7 +291,7 @@
 
   // where the hero stands to work on a spot (world units from its centre)
   function standOff(id, task) {
-    if (task?.drive) return -250;                  // the driver's door end
+    if (task?.drive) return YW.Art.BUS.door * YW.WinterArt.busScale() / YW.WinterArt.scale() + 26;   // by the bus door
     return { cave: home.blocked ? 300 : 40, fire: home.blocked ? 300 : -48,   // beside the hearth, not in it wall: -45, scree: 60, river: -45, forest: 70, kiln: -130,
       guest: -50, garden: -80, pond: -95, cabin: -120 }[id] ?? -60;
   }
@@ -369,7 +378,7 @@
       modal = false;
       if (!go || !H.active()) { render(); return; }
     }
-    const haul = await searchRoom({ scene: 'wCave', dur: 5, out: { fuel: 2, iron: 1 }, ambushAt: 0.4, tough: 0 });
+    const haul = await searchRoom({ scene: 'wCave', dur: 5, out: { fuel: 2, iron: 1, straw: 2 }, ambushAt: 0.4, tough: 0 });
     if (!H.active()) return;
     if (haul) {
       home.cave = 1;
@@ -388,20 +397,33 @@
     busy = true;
     for (const [key, n] of Object.entries(task.cost)) home.stock[key] -= n;
     render();
-    const A = YW.WinterArt, from = busX, to = A.spotX('cave');
-    walker.hidden = true;
+    const A = YW.WinterArt, from = busX, to = A.spotX('cave'), door = () => busX + YW.Art.BUS.door * A.busScale();
+    // climb in through the door, take the wheel
+    YW.Audio.sfx('door');
+    for (let q = 0; q < 1 && H.active(); q += 0.08) { walker.x = U.lerp(walker.x, door(), 0.35); walker.alpha = 1 - q; await YW.wait(0.03); }
+    walker.hidden = true; walker.alpha = 1;
+    driving = true;
+    await YW.wait(0.35);
     YW.Audio.sfx('engineStart');
     const t0 = time, dur = 2.8;
     while (time - t0 < dur && H.active()) {
       busX = U.lerp(from, to, U.Ease.inOutSine(U.clamp((time - t0) / dur, 0, 1)));
+      walker.x = walker.dest = door();   // the camera rides along with the driver
       await YW.wait(0.016);
     }
     if (!H.active()) return;
     busX = to;
     task.change();
+    YW.Audio.sfx('door');
+    await YW.wait(0.3);
+    driving = false;
+    // and climb out again at the door, stepping off to the side
     walker.hidden = false;
-    walker.x = walker.dest = to + 300 * A.scale();
-    walker.dir = -1;
+    walker.x = door(); walker.alpha = 0;
+    for (let q = 0; q <= 1 && H.active(); q += 0.1) { walker.alpha = q; await YW.wait(0.03); }
+    walker.alpha = 1;
+    walker.dest = door() + 50 * A.scale();
+    walker.dir = 1;
     effect = { id: 'cave', time, label: task.reward };
     YW.Audio.sfx('thunk');
     YW.Scene.addTrauma?.(0.1);
@@ -496,9 +518,21 @@
     render();
   }
 
-  async function rest() {
-    if (locked() || home.phase === 'survey') return;
-    if (home.phase === 'night') {
+  // at night: the hero gets up from the fire, lies down on the straw bed under the straw quilt, and sleeps till dawn
+  let sleeping = 0;
+  async function sleep() {
+    if (busy || modal || home.phase !== 'night') return;
+    busy = true; render();
+    for (let q = 0; q <= 1; q += 0.04) { sleeping = q; await YW.wait(0.03); }
+    sleeping = 1;
+    await YW.wait(1.6);
+    busy = false;
+    morning();
+    sleeping = 0;
+  }
+  H.sleepTap = (x, y) => { if (home?.phase === 'night' && YW.WinterArt.onBed(x, y)) sleep(); };
+
+  function morning() {
       home.day++;
       home.fire = 0;
       home.picked = [];
@@ -510,8 +544,11 @@
       focus = knocking() && guarded() ? 'guest' : home.broken ? 'wall' : 'fire';
       save();
       render();
-      return;
-    }
+  }
+
+  async function rest() {
+    if (locked() || home.phase === 'survey') return;
+    if (home.phase === 'night') { sleep(); return; }
     modal = true;
     const canHeat = home.blocked && home.stock.diesel >= HEATER_DIESEL;
     const threat = threatOf(home.day);
@@ -619,6 +656,7 @@
 
   H.open = function (st, checkpoint, callbacks) {
     hooks = callbacks;
+    if (checkpoint?.stock && !Number.isInteger(checkpoint.stock.straw)) checkpoint.stock.straw = 0;
     home = H.valid(checkpoint) ? checkpoint : create(st);
     focus = 'cave';
     time = 0;
@@ -651,8 +689,16 @@
     if (e.key === 'Escape') { e.preventDefault(); menu(); }
   };
   H.tap = function (x, y) {
+    if (home?.phase === 'night' && !locked()) { H.sleepTap(x, y); return; }
     if (locked() || home.phase === 'night' || y < S.vh * 0.47) return;
     const A = YW.WinterArt;
+    // tapping the thing itself (the scree, the ice hole, the fire…) works like tapping its label
+    const k = A.scale(), ground = A.groundY();
+    if (y < ground + 30 * k) {
+      const near = Object.keys(el.spots).filter((id) => !el.spots[id].hidden && id !== 'guest')
+        .map((id) => ({ id, d: Math.abs(A.toScreenX(A.spotX(id)) - x) })).filter((s) => s.d < 60 * k).sort((a, b) => a.d - b.d)[0];
+      if (near) { select(near.id); return; }
+    }
     walker.dest = U.clamp(A.toValleyX(x), 40, A.walkLimit(spring()) - 40);
   };
   H.frame = function (dt) {
@@ -715,7 +761,7 @@
       button.style.left = (x * 100) + '%';
       button.style.top = (label * 100) + '%';
     }
-    A.draw(S, { dt, dog, building, home, walker, effect, time, sky: getSky(), spring: spring(), busX, night: nightLight, job,
+    A.draw(S, { dt, dog, building, home, walker, effect, time, sky: getSky(), spring: spring(), busX, driving, sleeping, night: nightLight, job,
       decor: showDecor || (home.decor && YW.Monet.owned(SKU)), guest: knocking(), people: home.people.map(id => byId[id]) });
   };
 })();
