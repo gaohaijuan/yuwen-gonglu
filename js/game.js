@@ -1581,9 +1581,45 @@
   function busDoorWorld() { return S.bus.x + BUS.door + 34; }
   const secs = (d) => Math.max(1, Math.round(d / WALK_SPEED + 0.5));
 
+  /* chapters 4–5: the day's stop is a district on a top-down map (js/district.js) instead of one roadside site */
+  function enterDistrict() {
+    const stop = st.road.stop, r = st.road, site = roadSite(), day = today();
+    stop.phase = 'district';
+    stop.stopped = true;
+    YW.Cabin.close();
+    UI.clearBubble();
+    let boltSaid = false;
+    YW.District.open(site.id, {
+      day: st.day, site, ambush: day.ambush, ambushDanger: day.ambushDanger, tough: day.tough,
+      doneMap: (st.life.districtDone ||= {}),
+      bank(loot, id) {
+        for (const [k, n] of Object.entries(loot)) { st.inv[k] = (st.inv[k] || 0) + n; stop.banked[k] = (stop.banked[k] || 0) + n; }
+        st.life.districtDone[`${st.day}:${id}`] = true;
+        UI.setInv(st.inv); UI.setVstat(st.inv.fuel, st.warmth);
+        persist();
+      },
+      hurt() { if (!G.damageBus('body')) G.loseHealth(10, '尸群扑上了车，生命 −10。'); },
+      bolt() {
+        if (!st.built.crossbow || r.bolts < 2) return false;
+        r.bolts--;
+        sfx('crossbow');
+        if (!boltSaid) { boltSaid = true; UI.toast('车尾弩自动开火<small>压住了追来的尸群。弩箭用完要回营地补。</small>', 'crossbow', 2.6); }
+        return true;
+      },
+      done(found) {
+        stop.phase = 'done';
+        S.bus.running = true; S.bus.speed = 60;
+        const got = Object.keys(found).length ? UI.lootText(found) : '什么都没拿';
+        UI.caption('开出片区。', `这一片带走了：${got}`, 3.2);
+        persist(); sync();
+      },
+    });
+  }
+
   async function offerStop() {
     const stop = st.road.stop;
     const site = roadSite();
+    if (today().chapter.id >= 4 && YW.District?.has(site.id)) { enterDistrict(); return; }
     const seconds = stopWindow(site);
     stop.phase = 'offer';
     YW.Clock.paused = true; // reading the offer never costs safety (doc §19.6)

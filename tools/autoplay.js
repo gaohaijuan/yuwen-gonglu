@@ -177,6 +177,7 @@
       if (A.done) return;
       if (overlays()) return;
       if (YW.Scav.open) { scavRoom(); return; }
+      if (YW.District?.active()) { if (YW.District.autoStep()) { A.tally.district = (A.tally.district || 0) + 1; } return; }
       if (YW.Bridge.active()) { YW.Bridge.attackClosest(); return; }
       const threat = YW.VehicleDefense.hint();
       if (threat && !threat.text.startsWith('已锁定')) { YW.VehicleDefense.attack(); note('counter zombie'); return; }

@@ -637,3 +637,32 @@ svg { display: block; }
 .next-chapter small { font-size: 12.5px; opacity: 0.9; line-height: 1.35; }
 
 #workbenchBtn[hidden] { display: none !important; }
+
+/* ---------- 片区俯视地图 (chapters 4–5) ---------- */
+.district { position: absolute; inset: 0; z-index: 2; pointer-events: auto; background: #3b4238; }
+.district-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.district-top { position: absolute; left: 16px; top: 14px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 14px; }
+.district-top b { font-size: 17px; font-weight: 900; }
+.district-horde { font-size: 13px; font-weight: 800; color: #fff; background: #b4573a; padding: 2px 9px; border-radius: 8px; }
+.district-horde[data-calm="true"] { background: #5f7a5a; }
+.district-pins { position: absolute; inset: 0; pointer-events: none; }
+.district-pin { position: absolute; transform: translate(-50%, calc(-100% - 14px)); pointer-events: auto; display: grid; gap: 2px; justify-items: center;
+  padding: 5px 9px 6px; border-radius: 11px; border: 1.5px solid var(--line); background: linear-gradient(#fbf6e9, #efe5cf);
+  box-shadow: 0 3px 0 rgba(60,50,30,.35), 0 6px 14px rgba(10,14,12,.35); font: inherit; color: #33302a; cursor: pointer; }
+.district-pin[data-up="false"] { transform: translate(-50%, 14px); }
+.district-pin::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: inherit; border: inherit; border-top: 0; border-left: 0; transform: translateX(-50%) rotate(45deg); }
+.district-pin[data-up="false"]::after { bottom: auto; top: -7px; transform: translateX(-50%) rotate(225deg); }
+.district-pin b { font-size: 13px; font-weight: 900; white-space: nowrap; }
+.district-pin .loot { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.district-pin .loot svg { width: 17px; height: 17px; }
+.district-pin .loot i { font-style: normal; font-size: 11.5px; font-weight: 900; margin-right: 3px; }
+.district-pin small { font-size: 11px; font-weight: 800; color: #5b5546; }
+.district-pin small em { font-style: normal; color: #b4573a; }
+.district-pin.here { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(234,124,47,.35), 0 6px 14px rgba(10,14,12,.35); }
+.district-pin.done { opacity: .55; }
+.district-pin:disabled { cursor: default; }
+.district-exit { position: absolute; right: 16px; top: calc(45% - 24px); min-height: 46px; padding: 0 16px; border-radius: 14px; border: 2px solid var(--orange-edge);
+  background: linear-gradient(#ffb15c, var(--orange)); color: #fff; font: inherit; font-size: 16px; font-weight: 900; box-shadow: 0 4px 0 var(--orange-edge); }
+.district-exit small { font-size: 11px; font-weight: 800; opacity: .9; }
+.district-exit:disabled { opacity: .55; }
+body.in-district #bottom, body.in-district .life-layer, body.in-district .route-action { visibility: hidden; }
