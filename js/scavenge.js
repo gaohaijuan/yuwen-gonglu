@@ -996,7 +996,7 @@
     if (key !== 'radio') badge.querySelector('b').textContent = amount;
   }
 
-  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onBoard, extras = [], doors = [], enterFrom = null,
+  Scav.openRoad = function ({ id, duration, bag: carried = {}, onSearch, onAbort, onBoard, extras = [], doors = [], enterFrom = null, place: placeAt = null, flip = false,
     mainDone = false, onExtra = null, onDoor = null, backLabel = null }) {
     Scav.closeRoad();
     const config = roadScenes[id];
@@ -1005,7 +1005,7 @@
     const doorMarkup = doors.map((d) => `<button class="sc-door sc-door-${d.side}" type="button" data-side="${d.side}">
       <span>${d.side === 'left' ? '‹ ' : ''}${d.label}${d.side === 'right' ? ' ›' : ''}</span></button>`).join('');
     const room = mountRoom(config.bg, config.title, mainDone ? '这里的大件已经搜过了' : config.prop ? '点选现场开始搜刮' : '点击货架拿取物资', 'road',
-      spotButton(config.action, config.prop, config.place, mainDone ? '' : `<span class="sc-duration">${duration || config.duration} 秒</span>`) + extraMarkup + doorMarkup,
+      spotButton(config.action, config.prop, placeAt || config.place, mainDone ? '' : `<span class="sc-duration">${duration || config.duration} 秒</span>`) + extraMarkup + doorMarkup,
       `<div class="sc-road-controls">
         <div class="sc-bag paper">${I.stack}<span>背包</span><small>带回车上才算到手</small><div class="sc-bag-items"></div></div>
         <div class="sc-road-buttons">
@@ -1014,6 +1014,7 @@
         </div>
       </div>`, !config.prop);
     const button = room.root.querySelector('.sc-cont:not(.sc-extra)');
+    if (flip) button.querySelector('.sc-art')?.style.setProperty('transform', 'scaleX(-1)');   // a different tree each day
     const back = room.root.querySelector('.sc-return');
     if (enterFrom) {
       // walked in through the door on that side

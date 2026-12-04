@@ -109,7 +109,7 @@
     const x = W.toScreenX(((X[id] ?? X.cave) + (LABEL_DX[id] || 0)) * view.bw);
     return { x: x / view.w, y: (view.ground - labelTop(id, home) * view.k) / view.h };
   };
-  const labelTop = (id, home) => ({ cave: 250, fire: 205, scree: 70, forest: 150, kiln: 150, guest: 110, wall: 130, river: 70,
+  const labelTop = (id, home) => ({ cave: home?.blocked ? 300 : 250, fire: home?.blocked ? 255 : 205, logs: 120, scree: 70, forest: 150, kiln: 150, guest: 110, wall: 130, river: 70,
     garden: 105, pond: 90, cabin: 280 }[id] || 90);
 
   function size(s) {
@@ -269,6 +269,78 @@
     g.restore();
   }
 
+  function drawWalker(g, walker, gy, k, t, job) {
+    g.save();
+    if (walker.alpha != null && walker.alpha < 1) g.globalAlpha *= walker.alpha;
+    g.translate(W.toScreenX(walker.x), gy + 10 * k);
+    shadow(g, 0, 0, 17 * k * PEOPLE, 0.25);
+    g.scale(k * PEOPLE, k * PEOPLE);
+    Art.drawHero(g, walker, t);
+    // the haul carried home: split wood bundled on the shoulder, or a full sack
+    if (walker.carry) {
+      const sh = -Art.heroHeight() * 0.8, back = -walker.dir * 6;
+      if (walker.load === 'wood') {
+        for (let i = 0; i < 4; i++) {
+          g.save(); g.translate(back + (i % 2) * 3 * walker.dir, sh - i * 3.2); g.rotate(-0.12 * walker.dir);
+          g.fillStyle = i % 2 ? '#8a5c38' : '#a06c42'; g.fillRect(-13, -2, 26, 4.2);
+          g.fillStyle = '#d9b483'; g.beginPath(); g.ellipse(13 * walker.dir, 0.1, 1.6, 2.1, 0, 0, TAU2); g.fill();
+          g.restore();
+        }
+        g.strokeStyle = '#6e4f35'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(back - 4, sh - 11); g.lineTo(back - 4, sh + 2); g.stroke();
+      } else {
+        g.fillStyle = '#a58a62'; g.beginPath(); g.ellipse(back, sh - 6, 9, 11, -0.2 * walker.dir, 0, TAU2); g.fill();
+        g.strokeStyle = '#5f4a33'; g.lineWidth = 1; g.stroke();
+        g.fillStyle = '#7a8287'; g.fillRect(back - 2, sh - 18, 3, 8);   // an iron bar sticking out
+      }
+    }
+    // the ice rod: a short line from the hand down into the hole
+    if (walker.reach && job?.task?.fish) {
+      g.strokeStyle = '#3d3a33'; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(walker.dir * 20, walker.reach.y); g.lineTo(walker.dir * 42, walker.reach.y + 8); g.lineTo(walker.dir * 42, 2); g.stroke();
+    }
+    g.restore();
+  }
+  const TAU2 = Math.PI * 2;
+
+  /* ---- the palisade, stake by stake ----
+     Each side is a line of stakes cut one by one out of the painted panel, running diagonally from the foot of the
+     cliff (small, far) out to the bottom edge (big, near), leaning outward. Where the path crosses it there is a
+     gap; once the gate is built, the gate stands there seen at an angle. The brute's breach is a missing stretch. */
+  const STAKES = [[0.1, 0.258], [0.258, 0.418], [0.418, 0.578], [0.578, 0.738], [0.738, 0.9]];
+  function fence(g, x0, lean, gate, o, part) {
+    const id = cur.spring && ok(SPR.palisade_sp.img) ? 'palisade_sp' : 'palisade', s = SPR[id];
+    if (!ok(s.img)) return;
+    const { gy, k, h, broken } = o;
+    const [pw, ph] = size(s), sw = pw * 0.16, iw = s.img.naturalWidth, ih = s.img.naturalHeight;
+    const path = gy + 4 * k, far = gy - 46 * k, near = h + 90 * k, slope = 0.85;
+    const scaleAt = (y) => clamp(1 + (y - path) / (320 * k), 0.75, 1.7);
+    const xAt = (y) => x0 - lean * (y - path) * slope;
+    const gapHalf = 24 * k;
+    const stake = (y, i) => {
+      const sc = scaleAt(y), [a, b] = STAKES[(i * 3) % 5];
+      const ws = sw * sc, hs = ph * sc * (0.94 + seed(i + 11) * 0.1), x = xAt(y);
+      g.drawImage(s.img, a * iw, 0, (b - a) * iw, ih, x - ws / 2, y + hs * s.foot - hs, ws, hs);
+    };
+    let i = 0;
+    for (let y = far; y < near; i++) {
+      const sc = scaleAt(y), front = y > path;
+      const gap = Math.abs(y - path) < gapHalf;
+      const breach = broken && gate && y > path + 40 * k && y < path + 120 * k;
+      if ((part === 'front') === front && !gap && !breach) stake(y, i);
+      y += sw * sc * 0.8 / slope;
+    }
+    if (part === 'back' && gate) {   // the gate across the path, turned at the same angle as the fence
+      const gs = SPR[cur.spring && ok(SPR.gate_sp.img) ? 'gate_sp' : 'gate'];
+      if (ok(gs.img)) {
+        const [gw, gh] = size(gs);
+        g.save(); g.translate(x0, path + gh * gs.foot);
+        g.transform(0.42, -lean * 0.32, 0, 1, 0, 0);   // squeezed and sheared: a gate seen edge-on along the fence
+        g.drawImage(gs.img, -gw / 2, -gh, gw, gh);
+        g.restore();
+      }
+    }
+  }
+
   /* ---- the valley by day ---- */
   function drawValley(scene, v) {
     const { ctx: g, vw: w, vh: h } = scene;
@@ -291,7 +363,7 @@
     // ruins, scree and the yard stores (behind everything that moves)
     if (!home.cabins) drawSprite(g, 'kiln', sx('kiln'), gy - 4 * k);
     drawSprite(g, 'scree', sx('scree'), gy + 2 * k, { pop: popOf('scree') });
-    if (home.cave && home.stock.fuel >= 3) drawSprite(g, 'logs', sx('logs'), gy, { scale: home.stock.fuel >= 8 ? 1.15 : 1 });
+    if (home.cave) drawSprite(g, 'logs', sx('logs'), gy, { scale: home.stock.fuel >= 8 ? 1.15 : home.stock.fuel >= 3 ? 1 : 0.9 });   // the woodpile and the chopping block (柴堆)
     if ((home.hole || v.spring) && home.stock.food >= 4) drawSprite(g, 'rack', sx('rack'), gy);
     if (!v.spring && home.hole) drawSprite(g, 'icehole', sx('river'), gy + 6 * k, { pop: popOf('river') });
     // spring: the fields and the cabin inside the moved-out wall
@@ -301,17 +373,17 @@
       // the low bed sits in front of the cabin's corner, clear of the watchtower legs
       if (home.garden) drawSprite(g, home.crop === 2 && ok(SPR.garden2.img) ? 'garden2' : 'garden1', sx('garden'), gy + 3 * k, { pop: popOf('garden') });
     }
-    // the palisade: a wall end on each side of the camp (Kingdom-style), a gate on the river side, the watchtower by it
-    if (home.wall) {
-      const pop = popOf('wall');
-      const broken = home.broken;
-      drawSprite(g, 'palisade', sx('wallL'), gy + 4 * k, { pop });
-      const right = home.wall >= 4 ? 'wallR2' : 'wallR';
-      drawSprite(g, home.wall >= 2 ? 'gate' : 'palisade', sx(right), gy + 4 * k, { pop, alpha: broken ? 0.55 : 1, scale: broken ? 0.8 : 1 });
-      if (home.wall >= 3) drawSprite(g, 'tower', sx('tower'), gy + 2 * k, { pop: home.wall === 3 ? pop : 0 });
-    }
+    // the palisade: a fence of sharpened stakes on each side of the camp, from the cliff at the back out past the
+    // front edge of the picture; the path goes through it (a gap, then a gate). The part in front of the path is
+    // drawn after the people, so whoever walks out to the forest or the river passes behind it.
+    const fenceOpts = home.wall ? { gy, k, h, broken: home.broken } : null;
+    const fences = home.wall ? [[sx('wallL'), 1, false], [sx(home.wall >= 4 ? 'wallR2' : 'wallR'), -1, home.wall >= 2]] : [];
+    for (const [x0, lean, gate] of fences) fence(g, x0, lean, gate, fenceOpts, 'back');
+    if (home.wall >= 3) drawSprite(g, 'tower', sx('tower'), gy + 2 * k, { pop: home.wall === 3 ? popOf('wall') : 0 });
     // the bus: parked out in the clearing on arrival, then across the cave mouth
     drawBus(g, scene, W.toScreenX(busX), gy, t, v.driving ? walker : null);
+    // inside the cave, behind the bus: shown as a faint figure through the bus (a little higher: further back)
+    if (!walker.hidden && walker.inside) { g.save(); g.globalAlpha *= 0.42; drawWalker(g, walker, gy - 16 * k, k * 0.9, t, job); g.restore(); }
     if (home.blocked) {
       // warm light spilling over the roof from the fire behind it
       if (home.fire) glow(g, sx('cave'), gy - 200 * k * BUS_K, 150 * k, 'rgba(255,170,90,A)', 0.18 + v.night * 0.3);
@@ -342,20 +414,8 @@
       Art.drawDog(g, dog, t);
       g.restore();
     }
-    if (!walker.hidden) {
-      g.save();
-      if (walker.alpha != null && walker.alpha < 1) g.globalAlpha *= walker.alpha;
-      g.translate(W.toScreenX(walker.x), gy + 10 * k);
-      shadow(g, 0, 0, 17 * k * PEOPLE, 0.25);
-      g.scale(k * PEOPLE, k * PEOPLE);
-      Art.drawHero(g, walker, t);
-      // the ice rod: a short line from the hand down into the hole
-      if (walker.reach && job?.task?.fish) {
-        g.strokeStyle = '#3d3a33'; g.lineWidth = 1.4;
-        g.beginPath(); g.moveTo(walker.dir * 20, walker.reach.y); g.lineTo(walker.dir * 42, walker.reach.y + 8); g.lineTo(walker.dir * 42, 2); g.stroke();
-      }
-      g.restore();
-    }
+    if (!walker.hidden && !walker.inside) drawWalker(g, walker, gy, k, t, job);
+    for (const [x0, lean, gate] of fences) fence(g, x0, lean, gate, fenceOpts, 'front');
 
     // reward text floating up from the spot
     if (effect && effect.label && !scene.reduceMotion) {
@@ -379,21 +439,11 @@
     mouth: [[1, 0.13], [0.9625, 0.194], [0.9406, 0.239], [0.928, 0.311], [0.922, 0.378], [0.922, 0.467], [0.928, 0.533],
       [0.941, 0.6], [0.956, 0.667], [0.969, 0.711], [1, 0.72]],
     // bedding along the back wall, in order of the room upgrades: [x, sprite, width in rig units]
-    beds: [[0.25, 'straw', 80], [0.11, 'bunk', 86], [0.75, 'straw', 80], [0.84, 'straw', 80]],
+    // [x, sprite, width in rig units, depth: 0 by the back wall … 1 far inside the dark back chamber on the left]
+    beds: [[0.19, 'straw', 112, 0], [0.8, 'bunk', 86, 0], [0.085, 'straw', 64, 1], [0.15, 'straw', 64, 0.7]],
   };
   // around the fire, in rig units from its centre: [dx, facing]; the hero takes the first seat
   const SEATS = [[-48, 1], [58, -1], [100, -1], [-108, 1]];
-  // a straw quilt: plaited golden straw with a red cord at each end
-  function strawQuilt(g, x, y, R) {
-    g.save(); g.translate(x, y);
-    g.beginPath(); Art.rr(g, -26 * R, -8 * R, 52 * R, 11 * R, 4 * R);
-    g.fillStyle = Art.vgrad(g, -8 * R, 3 * R, '#e6c87a', '#b8913f'); g.fill();
-    g.strokeStyle = '#6e5527'; g.lineWidth = 0.9 * R; g.stroke();
-    g.strokeStyle = 'rgba(120,88,36,0.6)'; g.lineWidth = 0.6 * R;
-    for (let i = -24; i < 26; i += 3) { g.beginPath(); g.moveTo(i * R, -7.5 * R); g.lineTo((i + 1.5) * R, 2.5 * R); g.stroke(); }
-    g.fillStyle = '#b5532f'; g.fillRect(-20 * R, -8.5 * R, 1.6 * R, 12 * R); g.fillRect(18 * R, -8.5 * R, 1.6 * R, 12 * R);
-    g.restore();
-  }
   let bedBox = null;
   W.onBed = (x, y) => !!bedBox && x > bedBox[0] && x < bedBox[2] && y > bedBox[1] && y < bedBox[3];
 
@@ -437,12 +487,17 @@
     // bedding along the back wall
     // the hero's own bed is the straw bed (none yet: a blanket on the bare rock); more beds come with the room upgrades
     const nBeds = Math.min(4, [1, 2, 4][home.room]);
-    { const [bx] = ROOM.beds[0]; bedBox = [ox + bx * cw - 45 * R, back - 30 * R, ox + bx * cw + 45 * R, back + 8 * R]; }
-    for (let i = 0; i < nBeds; i++) {
-      const [bx, id, size] = ROOM.beds[i];
+    { const [bx, , size] = ROOM.beds[0]; bedBox = [ox + bx * cw - size / 2 * R, back - 34 * R, ox + bx * cw + size / 2 * R, back + 8 * R]; }
+    for (const i of [2, 3, 0, 1].filter(i => i < nBeds)) {   // the far beds first, behind the hero's
+      const [bx, id, size, depth] = ROOM.beds[i];
       if (i === 0 && !home.strawBed) {
-        g.fillStyle = '#6d7577'; g.beginPath(); Art.rr(g, ox + bx * cw - 26 * R, back - 3 * R, 52 * R, 4 * R, 2 * R); g.fill();
+        g.fillStyle = '#6d7577'; g.beginPath(); Art.rr(g, ox + bx * cw - 52 * R, back - 3 * R, 92 * R, 4 * R, 2 * R); g.fill();
         continue;
+      }
+      if (depth) {   // the back chamber (里间): smaller and darker, further in
+        g.save(); g.filter = `brightness(${1 - depth * 0.4})`;
+        drawSpriteAt(g, id, ox + bx * cw, back - depth * 16 * R, R, false, { w: size });
+        g.restore(); continue;
       }
       drawSpriteAt(g, id, ox + bx * cw, back, R, false, { w: size });
     }
@@ -479,19 +534,22 @@
       g.save(); g.globalAlpha *= 1 - sleepQ;
       drawSpriteAt(g, 'stump', hx + 4 * R, floor, R, false, { hu: seatTop });
       g.save(); g.translate(hx, floor - feet * R); g.scale(R, R);
-      Art.drawHero(g, { ...walker, state: 'sit', dir: 1, hold: null, reach: null, x: undefined, y: undefined }, t);
+      Art.drawHero(g, { ...walker, _rig: undefined, state: 'sit', dir: 1, hold: null, reach: null, x: undefined, y: undefined }, t);   // own pose, not blended with the walker's
       g.restore(); g.restore();
     } else drawSpriteAt(g, 'stump', hx + 4 * R, floor, R, false, { hu: seatTop });
-    // lying on the straw bed under the straw quilt
+    // lying on the straw bed: the same lying-down pose as the bus bed (head on the pillow, legs straight),
+    // mapped onto the straw bed — its pillow is on the right, so the bus bed is mirrored onto it
     if (sleepQ > 0) {
-      const [bx] = ROOM.beds[0], bedX = ox + bx * cw, bedY = back;
+      const [bx] = ROOM.beds[0], bedX = ox + bx * cw;
+      const B = Art.BUS.bed, mid = (B.pillowX + B.footX) / 2, hx0 = Art.BUS.slots.bed + 6;
+      const bedTop = home.strawBed ? 18 : 8;   // rig units above the floor: on the straw mattress, or on the rock
       g.save(); g.globalAlpha *= sleepQ;
-      g.translate(bedX - 36 * R, bedY - 8 * R); g.scale(-R, R); g.rotate(-Math.PI / 2);   // feet to the left, head on the pillow (right), face up
-      Art.drawHero(g, { ...walker, state: 'idle', dir: 1, hold: null, reach: null, pack: false, x: undefined, y: undefined }, t * 0.2);
-      g.restore();
-      g.save(); g.globalAlpha *= sleepQ;
-      if (home.strawQuilt) strawQuilt(g, bedX - 8 * R, bedY - 7 * R, R);
-      else { g.fillStyle = '#7f8a8c'; g.beginPath(); Art.rr(g, bedX - 34 * R, bedY - 14 * R, 46 * R, 9 * R, 3 * R); g.fill(); }
+      g.translate(bedX, back); g.scale(-R, R); g.translate(hx0 - mid + 14, -B.mattressY - bedTop + 7);   // bus mattress → straw bed top, head on the pillow
+      // the blanket follows the body: the same cover as the bus bed, in straw-quilt or grey-wool colours
+      const coverStyle = home.strawQuilt
+        ? { quilt: '#e6c87a', quiltShade: '#b8913f', rose: 'rgba(181,83,47,0.85)', blue: 'rgba(120,88,36,0.35)', top: -15, hem: 1 }
+        : { quilt: '#8b9496', quiltShade: '#6c7577', rose: 'rgba(230,226,214,0.55)', blue: 'rgba(40,46,48,0.25)', top: -15, hem: 1 };
+      Art.drawHero(g, { ...walker, _rig: undefined, x: hx0, y: 0, state: 'sleep', sleepProgress: 1, dir: 1, hold: null, reach: null, pack: false, coverStyle, closedEyes: true }, t * 0.2);
       g.restore();
     }
     g.restore();

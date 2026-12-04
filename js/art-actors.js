@@ -800,7 +800,7 @@
     const start = bed.pillowX + headLength * 0.40;
     const tuck = ramp(lay, 0.87, 1);
     g.save();
-    if (tuck > 0) {
+    if (tuck > 0 && !h.coverStyle) {   // the bus bed tucks the body under its quilt; another bed (coverStyle) shows the whole body under its own blanket
       const edge = lerp(bed.footX + 12, start + 5, tuck);
       g.beginPath();
       g.rect(bed.pillowX - 32 - x, bed.mattressY - 52 - y, edge - bed.pillowX + 32, 76);
@@ -815,10 +815,11 @@
 
     const cover = ramp(lay, 0.62, 1);
     if (cover <= 0) return;
-    const style = Art.BED_STYLE;
-    const length = Math.min(bed.footX, feetX + 7) - start;
-    const top = bed.mattressY - 16;
-    const hem = bed.mattressY + 13;
+    const style = h.coverStyle || Art.BED_STYLE;   // the cave passes its straw quilt / grey wool blanket colours
+    // another bed (h.coverStyle) may be longer than the bus bunk and thinner-blanketed: cover to the feet, its own top/hem
+    const length = (h.coverStyle ? feetX + 9 : Math.min(bed.footX, feetX + 7)) - start;
+    const top = bed.mattressY + (style.top ?? -16);
+    const hem = bed.mattressY + (style.hem ?? 13);
     const rise = (YW.Scene?.reduceMotion ? 0 : (1 + Math.sin(t * 2.05)) * 0.45) * cover;
     g.save();
     g.globalAlpha *= cover;

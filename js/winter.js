@@ -51,11 +51,11 @@
     kiln: { label: '旧砖窑', title: '旧砖窑', verb: '进砖窑搜找', out: { iron: 3, stone: 2, straw: 3 }, scene: 'wKiln', dur: 8, danger: 0.45,
       note: '窑里留着铁条、窑门的铁件，还有当年垫砖坯的稻草。里面黑，可能躲着僵尸。' },
   };
-  const labels = { cave: '岩洞', fire: '火塘', scree: '碎石坡', wall: '栅栏', river: '冰河', garden: '菜园', pond: '鱼塘', cabin: '木屋', guest: '来访者' };
+  const labels = { cave: '岩洞', fire: '火塘', logs: '柴堆', scree: '碎石坡', wall: '栅栏', river: '冰河', garden: '菜园', pond: '鱼塘', cabin: '木屋', guest: '来访者' };
   let root, el, home, hooks, focus, job, effect, walker, dog, time, nightLight, modal, showDecor, saved, busy, busX, driving = false;
   const SHOW = { wood: 'wood', stone: 'stone', iron: 'iron', seed: 'seed', food: 'food', fuel: 'firewood', straw: 'straw' };
   const shown = (loot) => Object.fromEntries(Object.entries(loot).map(([k, n]) => [SHOW[k], n]));
-  const BUILD = new Set(['cave', 'wall', 'garden', 'pond', 'cabin', 'river', 'scree']);
+  const BUILD = new Set(['cave', 'wall', 'garden', 'pond', 'cabin', 'river', 'scree', 'logs']);
   const H = (YW.Winter = {});
   H.debug = (patch) => {   // test hook
     if (patch) { Object.assign(home, patch); if ('blocked' in patch) busX = YW.WinterArt.spotX(home.blocked ? 'cave' : 'arrive'); render(); }
@@ -110,6 +110,8 @@
     if (id === 'fire') return !spring() || warmth() - home.fire * 5 < COMFORT;
     if (id === 'guest') return !!knocking();
     if (id === 'kiln') return !home.cabins;
+    // the woodpile and the palisade stand where the bus is parked on arrival: they come once it is across the cave mouth
+    if (id === 'logs' || id === 'wall') return home.blocked;
     if (['garden', 'pond', 'cabin'].includes(id)) return spring() && home.wall >= 4;
     return true;
   }
@@ -134,6 +136,8 @@
         () => { home.picked.push('scree'); add({ stone: 3 }); }, { reward: '+山石 3', sound: 'thunk' });
     }
     if (id === 'river') return riverTask();
+    if (id === 'logs') return offer('柴堆', `原木 ${home.stock.wood}、柴火 ${home.stock.fuel}。一根原木劈开是 2 捆柴。原木也要留着立栅栏、搭铺位。`,
+      home.stock.wood ? '劈一根原木' : '', () => { add({ fuel: 2 }); }, { cost: { wood: 1 }, reward: '+柴火 2', sound: 'thunk' });
     if (id === 'wall') return wallTask();
     if (id === 'garden') {
       if (!home.garden) return offer('菜园', '栅栏里翻一块地，垒上石边。', '开出菜园', () => { home.garden = 1; },
@@ -176,8 +180,8 @@
       '倒车堵住洞口', () => { home.blocked = true; }, { cost: { diesel: BLOCK_DIESEL }, reward: '洞口堵上了', drive: true });
     if (!home.sealed) return offer('车身两头还漏风', '车头、车尾和石壁之间各有一道缝，夜里风往洞里灌。钉上木板墙，留一扇小门进出。', '钉木板墙',
       () => { home.sealed = true; }, { cost: { wood: 5 }, reward: '风挡住了 +4°C' });
-    if (!home.strawBed) return offer('铺稻草床', '石头地又冷又硬，睡在上面洞里体感 −3°C。用稻草铺一张厚厚的地铺，再扎一个稻草枕头。',
-      '铺稻草床', () => { home.strawBed = true; }, { cost: { straw: 4 }, reward: '稻草床铺好了' });
+    if (!home.strawBed) return offer('铺稻草床', '石头地又冷又硬，睡在上面洞里体感 −3°C。用进洞时捡的稻草铺一张厚厚的地铺，再扎一个稻草枕头。',
+      '铺稻草床', () => { home.strawBed = true; }, { cost: { straw: 2 }, reward: '稻草床铺好了' });
     if (!home.strawQuilt) return offer('编稻草被', '把稻草编成一床厚被子，夜里盖着，洞里体感 +3°C。', '编稻草被',
       () => { home.strawQuilt = true; }, { cost: { straw: 3 }, reward: '稻草被编好了 +3°C' });
     const next = rooms[home.room + 1];
@@ -275,6 +279,30 @@
     if (task.verb && !task.disabled && !(task.cost && !have(task.cost))) act();
   }
 
+  /* once the bus stands across the cave mouth the only way in or out is the small door in the left plank wall:
+     every walk between inside and outside goes through it */
+  const doorX = () => busX - 292 * YW.WinterArt.busScale() + 18 * YW.WinterArt.scale();
+  const INSIDE = new Set(['cave', 'fire']);
+  function route(to, inside) {
+    const pts = [walker.x];
+    const through = home.blocked && inside !== !!walker.inside;
+    if (through) pts.push(doorX());
+    pts.push(to);
+    return { pts, inside, through, len: pts.slice(1).reduce((s, x, i) => s + Math.abs(x - pts[i]), 0) };
+  }
+  function along(r, q) {
+    let left = r.len * q;
+    for (let i = 1; i < r.pts.length; i++) {
+      const seg = Math.abs(r.pts[i] - r.pts[i - 1]);
+      if (left <= seg || i === r.pts.length - 1) {
+        if (r.through && i > 1) walker.inside = r.inside;   // past the door
+        return U.lerp(r.pts[i - 1], r.pts[i], seg ? U.clamp(left / seg, 0, 1) : 1);
+      }
+      left -= seg;
+    }
+    return r.pts[r.pts.length - 1];
+  }
+
   function act() {
     if (locked() || !available(focus)) return;
     const task = activity(focus);
@@ -282,9 +310,10 @@
     const A = YW.WinterArt, k = A.scale();
     const to = (task.drive ? busX : A.spotX(focus)) + standOff(focus, task) * k;
     const from = walker.x;
-    const travel = U.clamp(Math.abs(to - from) / (190 * k), 0.25, 3.2);
+    const path = route(to, !task.drive && INSIDE.has(focus) && home.blocked);
+    const travel = U.clamp(path.len / (190 * k), 0.25, 4);
     const work = task.gather || task.survey ? 0 : task.drive ? 0.3 : task.fish ? 2.4 : BUILD.has(focus) ? 1.25 : 0.5;
-    job = { id: focus, task, from, to, started: time, travel, duration: travel + work };
+    job = { id: focus, task, from, to, path, started: time, travel, duration: travel + work };
     YW.Audio.sfx('tap');
     render();
   }
@@ -292,17 +321,18 @@
   // where the hero stands to work on a spot (world units from its centre)
   function standOff(id, task) {
     if (task?.drive) return YW.Art.BUS.door * YW.WinterArt.busScale() / YW.WinterArt.scale() + 26;   // by the bus door
-    return { cave: home.blocked ? 300 : 40, fire: home.blocked ? 300 : -48,   // beside the hearth, not in it wall: -45, scree: 60, river: -45, forest: 70, kiln: -130,
+    // cave and fire: inside the cave (behind the bus once it blocks the mouth), beside the hearth, not in it
+    return { cave: 40, fire: -48, wall: -45, scree: 60, river: -45, forest: 70, kiln: -130, logs: -55,
       guest: -50, garden: -80, pond: -95, cabin: -120 }[id] ?? -60;
   }
 
   /* a close-up search room: walk in, rummage, maybe fight, carry the haul back to camp */
-  async function searchRoom({ scene, dur, out, danger = 0, ambushAt = null, tough = 0.35 }) {
+  async function searchRoom({ scene, dur, out, danger = 0, ambushAt = null, tough = 0.35, place = null, flip = false }) {
     const Scav = YW.Scav;
     busy = true;
     render();
     let started = false, left = false;
-    Scav.openRoad({ id: scene, duration: dur, bag: {}, onSearch: () => { started = true; }, onAbort: () => { left = true; }, onLeave: () => { left = true; },
+    Scav.openRoad({ id: scene, duration: dur, bag: {}, place, flip, onSearch: () => { started = true; }, onAbort: () => { left = true; }, onLeave: () => { left = true; },
       backLabel: '回到营地' });
     const scav = document.querySelector('.scav');
     if (scav) {
@@ -354,15 +384,21 @@
 
   async function gather(id) {
     const G = gathering[id];
-    const haul = await searchRoom({ scene: G.scene, dur: G.dur, out: G.out, danger: G.danger || 0 });
+    // the forest edge: a different dead tree each day (further along the treeline, lying the other way)
+    const tree = id === 'forest' ? { place: [[64, 79, 30], [42, 80, 27], [70, 78, 33], [52, 79, 29]][home.day % 4], flip: home.day % 2 === 0 } : {};
+    const haul = await searchRoom({ scene: G.scene, dur: G.dur, out: G.out, danger: G.danger || 0, ...tree });
     if (!H.active()) return;
     if (haul) {
       home.picked.push(id);
       add(haul);
-      effect = { id, time, label: '+' + describe(haul) };
       save();
+      // carry it home: a bundle of wood on the shoulder (or a sack from the kiln), set down by the woodpile
+      const A = YW.WinterArt;
+      walker.carry = '+' + describe(haul);
+      walker.load = id === 'forest' ? 'wood' : 'sack';
+      walker.route = walker.inside && home.blocked ? [[doorX(), false]] : [];
+      walker.route.push([A.spotX('logs') + 40 * A.scale(), null]);
     }
-    walker.dir = -walker.dir;
     render();
   }
 
@@ -699,8 +735,11 @@
         .map((id) => ({ id, d: Math.abs(A.toScreenX(A.spotX(id)) - x) })).filter((s) => s.d < 60 * k).sort((a, b) => a.d - b.d)[0];
       if (near) { select(near.id); return; }
     }
-    walker.dest = U.clamp(A.toValleyX(x), 40, A.walkLimit(spring()) - 40);
+    const dest = U.clamp(A.toValleyX(x), 40, A.walkLimit(spring()) - 40);
+    walker.route = walker.inside && home.blocked ? [[doorX(), false], [dest, null]] : null;
+    walker.dest = walker.route ? walker.route[0][0] : dest;
   };
+  H.debugWalker = () => walker;
   H.frame = function (dt) {
     time += dt;
     nightLight = U.damp(nightLight, home.phase === 'night' ? 1 : 0, 4, dt);
@@ -710,8 +749,9 @@
     walker.reach = null;
     if (job) {
       const elapsed = time - job.started;
-      walker.dir = job.to >= job.from ? 1 : -1;
-      walker.x = U.lerp(job.from, job.to, U.Ease.inOutSine(U.clamp(elapsed / job.travel, 0, 1)));
+      const px = walker.x;
+      walker.x = along(job.path, U.Ease.inOutSine(U.clamp(elapsed / job.travel, 0, 1)));
+      if (Math.abs(walker.x - px) > 0.01) walker.dir = walker.x > px ? 1 : -1;
       walker.dest = walker.x;
       const atWork = elapsed >= job.travel;
       const builds = BUILD.has(job.id) && !job.task.fish;
@@ -730,6 +770,16 @@
       }
       if (elapsed >= job.duration) { walker.state = 'idle'; walker.hold = null; commit(job); }
     } else if (!busy) {
+      if (walker.route?.length) {
+        const [x, flip] = walker.route[0];
+        walker.dest = x;
+        if (Math.abs(x - walker.x) < 2) { walker.route.shift(); if (flip != null) walker.inside = flip; }
+      }
+      if (walker.carry && !walker.route?.length && Math.abs(walker.dest - walker.x) < 3) {
+        effect = { id: 'logs', time, label: walker.carry };
+        walker.carry = null;
+        YW.Audio.sfx('thunk');
+      }
       const d = walker.dest - walker.x;
       walker.state = Math.abs(d) > 2 ? 'walk' : 'idle';
       if (walker.state === 'walk') walker.dir = Math.sign(d);
