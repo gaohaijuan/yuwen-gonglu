@@ -39,6 +39,39 @@
   const DAILY = () => ({ ration: '', drank: false, relieved: false, settled: false });
   const GARMENT_STATES = ['clean', 'dirty', 'wet', 'hanging', 'dry'];
 
+  /* 生命账: every point taken off health is written down with its cause, and comes back once that cause is dealt with.
+     condition marks return in full when fixed; injuries come back by bandaging (cloth 1) or a few nights' sleep;
+     fatigue from driving all night comes back with the next proper night's sleep. */
+  const MARKS = {
+    thirst: { label: '缺水', fix: '喝一瓶净水就恢复', kind: 'condition' },
+    hunger: { label: '饥饿', fix: '吃一顿饭就恢复', kind: 'condition' },
+    cold: { label: '受冻', fix: '穿上棉衣、开暖风，或睡一个不冷的夜就恢复', kind: 'condition' },
+    toilet: { label: '一直没如厕', fix: '去如厕就恢复', kind: 'condition' },
+    waste: { label: '污水箱太脏', fix: '清理车底污水箱就恢复', kind: 'condition' },
+    injury: { label: '受伤', fix: '用 1 份布料包扎马上恢复，不包扎每晚睡觉好 8 点', kind: 'injury' },
+    fatigue: { label: '连夜赶路没睡', fix: '在营地好好睡一晚就恢复', kind: 'fatigue' },
+  };
+  const BANDAGE = { cloth: 1 };
+  function mark(st, id, amount) {
+    const h = st.survival, take = Math.min(Math.round(amount), h.hp);
+    if (take <= 0) return 0;
+    h.hp -= take;
+    const m = h.marks.find((x) => x.id === id);
+    if (m) m.amount += take; else h.marks.push({ id, amount: take });
+    return take;
+  }
+  // give back what a mark took (all of it, or up to `limit` points); tells the game so it can say so
+  function heal(st, id, limit = Infinity) {
+    const h = st.survival, m = h.marks.find((x) => x.id === id);
+    if (!m) return 0;
+    const back = Math.min(m.amount, limit, 100 - h.hp);
+    m.amount -= Math.min(m.amount, limit);
+    if (m.amount <= 0) h.marks.splice(h.marks.indexOf(m), 1);
+    h.hp += back;
+    if (back > 0) YW.Survival.onHeal?.(MARKS[id].label, back);
+    return back;
+  }
+
   function createClothing(saved) {
     const worn = saved?.worn === null || Object.hasOwn(CLOTHES.items, saved?.worn) ? saved.worn : CLOTHES.first;
     const pieces = Object.fromEntries(Object.keys(CLOTHES.items).map((id) => {
@@ -68,6 +101,7 @@
         mode: Object.hasOwn(POWER.labels, power?.mode) ? power.mode : 'off',
       },
       clothing: createClothing(saved?.clothing),
+      marks: Array.isArray(saved?.marks) ? saved.marks.filter((m) => MARKS[m?.id] && m.amount > 0).map((m) => ({ id: m.id, amount: Math.round(m.amount) })) : [],
       daily: { ...DAILY(), ...saved?.daily },
       fresh: Object.fromEntries(FRESH.map((key) => [key, (saved?.fresh?.[key] || []).map((batch) => ({ ...batch }))])),
       radio: { station: 'rain', on: true, answered: {}, ...saved?.radio },
@@ -103,6 +137,7 @@
     st.inv[ration] -= NIGHT.food;
     d.ration = ration;
     trackStock(st);
+    heal(st, 'hunger');
     return true;
   }
 
@@ -111,6 +146,7 @@
     if (d.drank || d.settled || st.inv.water < NIGHT.water) return false;
     st.inv.water -= NIGHT.water;
     d.drank = true;
+    heal(st, 'thirst');
     return true;
   }
 
@@ -119,6 +155,7 @@
     if (h.daily.relieved || h.daily.settled) return false;
     h.daily.relieved = true;
     if (st.built.toilet) addWaste(st, true);
+    heal(st, 'toilet');
     return true;
   }
 
@@ -148,7 +185,7 @@
     return lost;
   }
 
-  function settle(st, freezing) {
+  function settle(st, freezing, { sleep = true } = {}) {
     const h = st.survival, d = h.daily;
     if (d.settled) return null;
     trackStock(st);
@@ -171,9 +208,18 @@
     const fatal = missing.find(([type, days]) => days >= RULES[type]);
     const lost = spoil(st);
     const before = h.hp;
+    if (!cold) heal(st, 'cold');                     // a night that was not cold gives the frost back
     const damage = missing.reduce((sum, [, days, base]) => sum + base + (days - 1) * 2, 0);
-    const rest = 8 + (climate === 'cool' && hot(st.day) ? POWER.coolRest : 0);
-    h.hp = fatal ? 0 : Math.max(0, Math.min(100, h.hp + (damage ? -damage : rest)));
+    for (const [type, days, base] of missing) mark(st, type, base + (days - 1) * 2);
+    if (!damage && sleep) {
+      // a quiet night: the sleep itself mends fatigue, then wounds a little, then anything left unexplained
+      let rest = 8 + (climate === 'cool' && hot(st.day) ? POWER.coolRest : 0);
+      heal(st, 'fatigue');
+      rest -= heal(st, 'injury', rest);
+      const loose = 100 - h.hp - h.marks.reduce((sum, m) => sum + m.amount, 0);
+      if (rest > 0 && loose > 0) h.hp += Math.min(rest, loose);
+    }
+    if (fatal) h.hp = 0;
     return {
       ration: d.ration, drink: d.drank, autoFood, autoWater, lost, climate, hp: h.hp, hpChange: h.hp - before,
       harms: missing.map(([, , , label]) => label), death: h.hp ? '' : FATAL[fatal?.[0] || 'condition'],
@@ -187,6 +233,7 @@
 
   const newDay = (st) => { st.survival.daily = DAILY(); };
   const fatalCold = (st) => coldTonight(st) && st.survival.cold + 1 >= RULES.cold;
-  YW.Survival = { RULES, TRACKS, SIGNALS, create, takeOff, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay,
+  const hurt = (st, points, fatigue = false) => mark(st, fatigue ? 'fatigue' : 'injury', points);
+  YW.Survival = { RULES, MARKS, BANDAGE, mark, heal, hurt, TRACKS, SIGNALS, create, takeOff, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay,
     hasWasteTank, addWaste, hasClimatePower, climateMode, hot, freezing, coldTonight, fatalCold };
 })();

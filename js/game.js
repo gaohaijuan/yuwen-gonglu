@@ -25,6 +25,8 @@
   const BOLT_RELOAD = 1.5;
   const BOLT_RANGE = 1650;
   const COAT_CLOTH = Survival.RULES.coatCloth;
+  // whenever a cause is dealt with, its lost health comes back — say so, with the number
+  Survival.onHeal = (label, points) => YW.UI?.toast(`生命 +${points}<small>${label}扣掉的分补回来了。</small>`, 'heart', 2.6);
   const BOLT_COST = { wood: 1, scrap: 1 };
   const bowMounts = Object.values(D.BOW_MOUNTS);
   const mountedBows = () => bowMounts.filter(({ id }) => st.built[id]);
@@ -2049,12 +2051,11 @@
     if (today().nightEvent === 'rescue') st.life.bridge.rescue = 'bypassed';
     // nobody drives all night without one stop on the shoulder: the day's toilet happens there
     const pulledOver = Survival.relieve(st);
-    const report = Survival.settle(st, Survival.freezing(st.day));
+    const report = Survival.settle(st, Survival.freezing(st.day), { sleep: false });
     if (!report) { st.busy = false; return; }
-    // no sleep: none of the night's rest, and a tired body on top
-    const h = st.survival, rested = Math.max(0, report.hpChange);
-    h.hp = Math.max(0, h.hp - rested - NIGHT_DRIVE_HP);
-    report.hpChange -= rested + NIGHT_DRIVE_HP;
+    // no sleep: none of the night's rest, and a tired body on top (it comes back after the next night in camp)
+    const h = st.survival;
+    report.hpChange -= Survival.hurt(st, NIGHT_DRIVE_HP, true);
     report.harms.push('一夜没睡');
     const before = st.warmth;
     const dog = st.companion ? 4 + (YW.Monet.owned('dogbed') ? 6 : 0) : 0;
@@ -2606,6 +2607,7 @@
     hero().dir = atWardrobe ? -1 : 1;
     await G.playCabinPose('showCoat', 1.4);
     st.survival.coat = wear;
+    if (wear) Survival.heal(st, 'cold');
     G.setCabinPose(null);
   }
 
@@ -2634,6 +2636,7 @@
       ${warning}${owned ? '<p>随车行李里有一件做好的保暖棉衣。</p>' : `<p><b>便携缝纫机 · 布料 ${st.inv.cloth} / ${COAT_CLOTH} 份</b></p><p>${sourcing}</p>`}`, buttons, 'coat-dialog');
     if (choice === 'heat') {
       st.survival.power.mode = 'heat';
+      Survival.heal(st, 'cold');
       return 'sleep';
     }
     if (choice === 'wear') {
@@ -2701,6 +2704,7 @@
       `<p><b>${current} · ${forecast}</b></p><p>电量 ${charge}/${POWER.capacity} 格</p><p>${detail}</p>`, buttons, 'climate-dialog');
     if (st !== run || !mode) return;
     power.mode = mode;
+    if (mode === 'heat') Survival.heal(st, 'cold');
     sfx('tick');
     refreshLife();
   };
@@ -2870,6 +2874,7 @@
       drained = true;
       st.survival.waste = st.survival.wasteDays = 0;
       st.survival.wasteHasSewage = false;
+      Survival.heal(st, 'waste');
       S.bus.wasteLevel = 0;
       S.burst('drop', x - 30, W.WALK - 9, 9, { speed: 36, size: 3, life: 0.39, color: '#a8b8a3' });
       sfx('water');
@@ -2913,6 +2918,17 @@
       collectRain();
       UI.toast(`雨水桶 <b>${st.inv.rain}</b> 份<small>可浇菜，用净水器处理后可以饮用。</small>`, 'rain', 2.6);
       return;
+    } else if (id === 'bandage') {
+      if (!h.marks.some((m) => m.id === 'injury') || !hasMats(Survival.BANDAGE)) return;
+      YW.SurvivalUI.close();
+      st.busy = true;
+      for (const [key, count] of Object.entries(Survival.BANDAGE)) st.inv[key] -= count;
+      UI.setInv(st.inv);
+      await G.playCabinPose('sew', 1.6);   // head down, tying a strip of cloth round the arm
+      G.restoreCabinHero();
+      Survival.heal(st, 'injury');
+      st.busy = false;
+      sfx('warmth');
     } else if (id === 'clean' && Survival.hasWasteTank(st.built)) {
       if (!p.parked) { UI.toast('停车后再清理车底污水箱', 'toilet', 2.2); return; }
       if (!h.waste) { UI.toast('污水箱已经清空了', 'check', 1.8); return; }
@@ -3374,9 +3390,9 @@
   }
 
   G.loseHealth = function (points, message) {
-    st.survival.hp = Math.max(0, st.survival.hp - points);
+    Survival.hurt(st, points);
     if (st.survival.hp) {
-      UI.toast(message, 'heart', 3.5, 'warn');
+      UI.toast(`${message}<small>伤口用 1 份布料包扎就能恢复，点「生命」查看。</small>`, 'heart', 3.8, 'warn');
       persist();
     } else runLost(message);
   };

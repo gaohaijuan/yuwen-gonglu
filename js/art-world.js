@@ -767,7 +767,8 @@
     }
   }
 
-  function drawCampShed(g, searched, maintenance) {
+  // one shed drawing serves several camps: the board over the door carries each camp's own name
+  function drawCampShed(g, searched, maintenance, sign) {
     const structure = maintenance ? '#819594' : '#9e8a70';
     const roof = maintenance ? '#42636a' : '#62594c';
     g.beginPath(); g.rect(-88, -5, 176, 9);
@@ -784,7 +785,7 @@
       g.strokeStyle = 'rgba(224, 215, 186, .22)'; g.lineWidth = 1; g.stroke();
     }
     Art.fillRR(g, -40, -100, 80, 16, 3, '#dfd0a7');
-    Art.text(g, maintenance ? '公路养护棚' : '营地检修棚', 0, -91, 11, '#4f483a');
+    Art.text(g, sign, 0, -91, sign.length > 5 ? 9.5 : 11, '#4f483a');
     for (const y of [-55, -36, -9]) {
       g.fillStyle = '#776651'; g.fillRect(-61, y, 122, 3);
       g.fillStyle = '#a39376'; g.fillRect(-61, y, 119, 1);
@@ -816,9 +817,9 @@
     roadMarket: { w: 300, h: 155, draw: drawRoadMarket,
       lights: [{ x: -60, y: -78, r: 64, c: '#cbe1cb', i: 0.3 }, { x: 46, y: -100, r: 54, c: '#ebc98c', i: 0.42, flicker: true }],
       spots: { shelves: -60, supply: 44, loading: 128 } },
-    campRepair: { draw: (g, searched) => drawCampShed(g, searched, false),
+    campRepair: { draw: (g, searched) => drawCampShed(g, searched, false, '营地检修棚'),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
-    campMaintenance: { draw: (g, searched) => drawCampShed(g, searched, true),
+    campMaintenance: { draw: (g, searched) => drawCampShed(g, searched, true, '公路养护棚'),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
     // 第二章: exteriors drawn by Codex (art/prompts/site_*), standing on the ground line
     // the plaza is wider than the bus: park well short of it (spot x measured on the picture)
@@ -826,18 +827,18 @@
       spots: { booth: -271, patrol: -130, tanker: 255 } },
     roadLumber: { w: 580, h: 250, img: 'lumber', park: -620, lights: [{ x: 70, y: -100, r: 60, c: '#ffd59a', i: 0.5 }],
       spots: { sawmill: -164, cabin: 3, generator: 188 } },
-    campRanger: { draw: (g, searched) => drawCampShed(g, searched, false),
+    campRanger: { draw: (g, searched) => drawCampShed(g, searched, false, '山脚护林站'),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
-    campPass: { draw: (g, searched) => drawCampShed(g, searched, true),
+    campPass: { draw: (g, searched) => drawCampShed(g, searched, true, '山口观景台'),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
     // 第三章 (sizes and spot x are set once the Codex exteriors are in)
     roadDock: { w: 760, h: 229, img: 'dock', park: -760, lights: [{ x: -230, y: -120, r: 60, c: '#ffe0a8', i: 0.4 }, { x: 225, y: -140, r: 46, c: '#fff0c4', i: 0.4, flicker: true }],
       spots: { fishstall: -228, boathouse: -15, fuel: 160 } },
     roadClinic: { w: 496, h: 250, img: 'clinic', park: -560, lights: [{ x: -50, y: -167, r: 50, c: '#ffe7b8', i: 0.45 }, { x: -35, y: -75, r: 56, c: '#fff0c4', i: 0.4, flicker: true }],
       spots: { pharmacy: -159, ward: -35, boiler: 139 } },
-    campLake: { draw: (g, searched) => drawCampShed(g, searched, false),
+    campLake: { draw: (g, searched) => drawCampShed(g, searched, false, '湖畔钓鱼小屋'),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
-    campTown: { draw: (g, searched) => drawCampShed(g, searched, true),
+    campTown: { draw: (g, searched) => drawCampShed(g, searched, true, '小镇消防站'),
       lights: [{ x: 0, y: -81, r: 58, c: '#ffdaa3', i: 0.29 }] },
   };
   // a Codex-painted exterior (assets/sites/<img>.webp), fitted into the site box with its feet on the

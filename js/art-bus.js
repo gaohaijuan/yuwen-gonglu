@@ -1355,11 +1355,6 @@
         g.fillStyle = '#c2793a'; g.beginPath(); g.arc(x + sw * 1.5, -138 + len, 1.6, 0, TAU); g.fill();
       }
     }
-    // pothos (garden bonus)
-    if (b.garden > 0.6) {
-      const k = Ease.outBack(clamp((b.garden - 0.6) / 0.4, 0, 1));
-      Art.blit(g, s.pothos, 52, -136, k, k, Math.sin(t * 1.3) * 0.04 * (0.4 + bus.speed * 0.004));
-    }
     // lantern (lamp bonus)
     if (b.lamp > 0.85) {
       const k = Ease.outBack(clamp((b.lamp - 0.85) / 0.15, 0, 1));
@@ -1442,14 +1437,20 @@
     if (k4 > 0) Art.blit(g, s.pillow, BUS.bed.pillowX - 10 * watching, BUS.bed.pillowY - 8 * watching, Ease.outBack(k4), Ease.outBack(k4), 1.04 * watching);
   }
 
+  // the power box: small, on the strip of wall right of the third window (x 111..125), clear of the glass
   function drawEBox(g, fixed, t) {
-    g.beginPath(); Art.rr(g, 92, -114, 22, 28, 2); g.fillStyle = '#b9bfbc'; g.fill(); stroke(g, 1.4);
-    g.fillStyle = '#e7b23a'; g.beginPath(); g.moveTo(104, -108); g.lineTo(99, -99); g.lineTo(103, -99); g.lineTo(101, -92); g.lineTo(107, -101); g.lineTo(103, -101); g.closePath(); g.fill();
+    const cx = 118, cy = -103;
+    g.beginPath(); Art.rr(g, cx - 7, cy - 9, 14, 18, 2); g.fillStyle = '#b9bfbc'; g.fill(); stroke(g, 1.2);
+    g.fillStyle = '#e7b23a'; g.beginPath();
+    for (const [i, [dx, dy]] of [[0.6, -4.8], [-2.4, 0.6], [0, 0.6], [-1.2, 4.8], [2.4, -0.6], [0, -0.6]].entries()) i ? g.lineTo(cx + dx, cy + dy) : g.moveTo(cx + dx, cy + dy);
+    g.closePath(); g.fill();
     if (!fixed) {
-      g.beginPath(); g.moveTo(114, -114); g.lineTo(124, -110); g.lineTo(124, -84); g.lineTo(114, -86); g.closePath(); g.fillStyle = '#a3aaa7'; g.fill(); stroke(g, 1.2);
+      // the cover hangs open to the left until the lamp wiring is done
+      g.beginPath(); g.moveTo(cx - 7, cy - 9); g.lineTo(cx - 12, cy - 7); g.lineTo(cx - 12, cy + 8); g.lineTo(cx - 7, cy + 9); g.closePath();
+      g.fillStyle = '#a3aaa7'; g.fill(); stroke(g, 1);
     } else {
-      g.fillStyle = `rgba(110,230,120,${0.6 + 0.4 * Math.sin(t * 3)})`; g.beginPath(); g.arc(110, -89, 1.8, 0, TAU); g.fill();
-      g.strokeStyle = '#3a3a36'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(103, -114); g.lineTo(103, -128); g.lineTo(110, -134); g.stroke();
+      g.fillStyle = `rgba(110,230,120,${0.6 + 0.4 * Math.sin(t * 3)})`; g.beginPath(); g.arc(cx + 4.5, cy + 6, 1.3, 0, TAU); g.fill();
+      g.strokeStyle = '#3a3a36'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx, cy - 19); g.lineTo(cx + 5, cy - 24); g.stroke();
     }
   }
 

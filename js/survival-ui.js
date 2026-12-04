@@ -94,8 +94,17 @@
     const mayPark = enabled && p.parked;
     const toiletActions = btn('toilet', d.relieved ? '已完成' : built.toilet ? '用马桶' : '去车外', !mayPark || d.relieved) +
       (built.toilet ? '' : btn('build-toilet', '装马桶', !mayPark));
+    // 生命账: each lost point with its cause and what gives it back
+    const marked = h.marks.reduce((sum, m) => sum + m.amount, 0), loose = Math.max(0, 100 - h.hp - marked);
+    const lossRows = h.marks.map((m) => {
+      const M = Survival.MARKS[m.id];
+      const fix = m.id === 'injury' ? btn('bandage', `包扎 · 布料 ${Survival.BANDAGE.cloth}`, !enabled || st.inv.cloth < Survival.BANDAGE.cloth) : '';
+      return `<div class="life-mark"><div><b>${M.label} <em>−${m.amount}</em></b><small>${M.fix}</small></div>${fix}</div>`;
+    }).join('') + (loose ? `<div class="life-mark"><div><b>体力未复原 <em>−${loose}</em></b><small>每晚好好睡一觉 +8</small></div></div>` : '');
+    const ledger = lossRows ? `<div class="life-marks"><p>扣掉的生命 · 处理好就加回来</p>${lossRows}</div>` : '';
     return `
       <div class="life-meter"><b>第${UI.dayName(st.day)}天 · 生命 ${h.hp}/100</b><progress aria-label="生命值" max="100" value="${h.hp}"></progress></div>
+      ${ledger}
       ${row('cloth', '防寒', tempText, (h.coat ? '' : btn('coat', h.quiltOwned ? '穿上棉衣' : '制作棉衣', !mayPark)) +
         (built.ac ? btn('climate', '空调', !mayPark) : ''), (p.freezing || p.nextCold) && !h.coat && !heating)}
       ${row('food', '吃饭', eatText, btn('eat', d.ration ? '已完成' : p.hasFood ? '吃一顿' : '缺口粮', !enabled || !!d.ration || !p.hasFood), !!h.hunger && !d.ration)}
