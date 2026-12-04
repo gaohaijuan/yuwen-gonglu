@@ -283,7 +283,7 @@
   // where the hero stands to work on a spot (world units from its centre)
   function standOff(id, task) {
     if (task?.drive) return -250;                  // the driver's door end
-    return { cave: home.blocked ? 300 : 40, fire: home.blocked ? 300 : 20, wall: -45, scree: 60, river: -45, forest: 70, kiln: -130,
+    return { cave: home.blocked ? 300 : 40, fire: home.blocked ? 300 : -48,   // beside the hearth, not in it wall: -45, scree: 60, river: -45, forest: 70, kiln: -130,
       guest: -50, garden: -80, pond: -95, cabin: -120 }[id] ?? -60;
   }
 

@@ -19,7 +19,9 @@ if [ -z "${CODEX_HOME:-}" ]; then
   [ -n "$acct" ] && export CODEX_HOME="$acct"
 fi
 # GPT-6.2-Astra, high reasoning, standard speed (no service_tier override = no Fast tier)
-args=(exec --skip-git-repo-check --sandbox workspace-write -m "${ART_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=\"${ART_EFFORT:-high}\"" -o "$last")
+args=(exec --skip-git-repo-check --sandbox workspace-write -c "model_reasoning_effort=\"${ART_EFFORT:-high}\"" -o "$last")
+# ART_MODEL=default: let the account pick its own model (when the usual one is not available to that account)
+[ "${ART_MODEL:-}" = default ] || args+=(-m "${ART_MODEL:-gpt-6.2-astra}")
 for r in "$@"; do
   f="$r"; [ "${f:0:1}" = / ] || f="$root/$r"
   [ -f "$f" ] || { echo "ART_GEN FAIL no reference image: $f"; exit 2; }

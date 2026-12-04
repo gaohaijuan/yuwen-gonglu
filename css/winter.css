@@ -119,9 +119,9 @@ body.in-winter #toasts { top: 137px; }
 .winter-bottom {
   position: absolute;
   left: 50%;
-  bottom: 17px;
+  bottom: 6px;
   transform: translateX(-50%);
-  width: min(775px, calc(100% - 32px));
+  width: min(720px, calc(100% - 32px));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: end;
@@ -132,12 +132,17 @@ body.in-winter #toasts { top: 137px; }
   padding: 10px 14px;
   border-radius: 14px;
 }
-.winter-task { display: flex; justify-content: space-between; align-items: center; gap: 13px; min-height: 68px; }
-.winter-task h2, .winter-night-report h2 { margin: 0 0 3px; font-size: 16px; font-weight: 900; }
-.winter-task p, .winter-night-report li { margin: 0; color: #38514c; font-size: 13px; font-weight: 650; line-height: 1.4; }
-.winter-task small { display: inline-block; margin-top: 3px; color: #3d5650; font-size: 12px; font-weight: 850; }
+.winter-task, .winter-night-report { background: linear-gradient(#f7f4e9e8, #eae5d5e0); }
+/* a low strip at the very bottom: the ground line (where everyone stands) stays in view above it */
+.winter-task { display: flex; justify-content: space-between; align-items: center; gap: 11px; min-height: 0; padding: 6px 11px; }
+.winter-task > div { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; min-width: 0; }
+.winter-task h2, .winter-night-report h2 { margin: 0 0 2px; font-size: 14px; font-weight: 900; }
+.winter-task p { order: 3; flex-basis: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.winter-task p, .winter-night-report li { margin: 0; color: #38514c; font-size: 12px; font-weight: 650; line-height: 1.35; }
+.winter-task small { display: inline-block; margin: 0; color: #3d5650; font-size: 11.5px; font-weight: 850; }
+.winter-night-report { max-height: 30vh; overflow: auto; }
 .winter-task small[data-missing="true"] { color: #9d4930; }
-.winter-go, .winter-rest { padding: 0 13px; min-height: 45px; font-size: 15px; font-weight: 850; white-space: nowrap; }
+.winter-go, .winter-rest { padding: 0 12px; min-height: 38px; font-size: 14px; font-weight: 850; white-space: nowrap; }
 .winter-go {
   border-color: #8d5c37;
   background: linear-gradient(#f5ce8b,#d59855);
@@ -159,7 +164,7 @@ body.in-winter #toasts { top: 137px; }
   .winter-stock svg { width: 15px; height: 15px; }
   .winter-spot { padding-inline: 6px; font-size: 13px; }
   .winter-bottom { bottom: 12px; gap: 7px; }
-  .winter-task { min-height: 63px; padding: 7px 9px; }
+  .winter-task { padding: 5px 9px; }
   .winter-go, .winter-rest { padding-inline: 9px; }
 }
 @media (max-width: 440px) and (orientation: portrait) {

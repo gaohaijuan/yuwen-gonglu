@@ -24,12 +24,19 @@
   const SPRING = ['palisade', 'gate', 'tower', 'rack', 'scree', 'logs', 'kiln', 'planks', 'garden1', 'cabin', 'pond1', 'pond2'];
   for (const id of SPRING) SPR[id + '_sp'] = { ...SPR[id], img: load(`assets/winter/${id}_sp.webp`) };
   SPR.garden2 = { ...SPR.garden1, img: load('assets/winter/garden2_sp.webp') };   // the bed full of grown vegetables (spring only)
+  // the fire pit at the cave mouth, one painted frame per bundle of firewood (0 cold … 3 roaring)
+  // (prompt: art/prompts/winter_firepit_sheet.prompt.txt; set PIT_ART once the cut frames are in assets/winter)
+  const PIT_ART = false;
+  const PIT = PIT_ART ? [0, 1, 2, 3].map((n) => load(`assets/winter/firepit${n}.webp`)) : [];
   for (const id of ['he', 'xu', 'lan']) SPR[id] = { img: load(`assets/winter/${id}.webp`), h: 1.02, foot: 0.01 };
 
   // where things stand, as a fraction of the valley width (measured on the painted plate)
   const X = { forest: 0.035, wallL: 0.075, scree: 0.135, cave: 0.269, fire: 0.269, arrive: 0.52, logs: 0.405, rack: 0.437,
     wallR: 0.475, wall: 0.475, tower: 0.5, guest: 0.53, kiln: 0.665, river: 0.86, garden: 0.548, cabin: 0.6, pond: 0.705, wallR2: 0.765 };
-  const CRACK = [0.2625, 0.345];          // the smoke crack above the cave, plate fractions
+  const CRACK = [0.2625, 0.345];
+  // out on open ground, next to the bus wheel, people read too small at the road scale (the bus there is a
+  // dollhouse cut-away): in the valley people are drawn larger and the bus a little smaller
+  const PEOPLE = 1.3, BUS_K = 0.85;          // the smoke crack above the cave, plate fractions
   const SPRING_EDGE = 0.75;               // the thawed river bank: nobody walks on the water
   const LABEL_DX = { cave: 0.04, fire: -0.035 };
 
@@ -96,6 +103,7 @@
   W.toScreenX = (vx) => vx - cam.x;
   W.toValleyX = (sx) => sx + cam.x;
   W.scale = () => view.k;
+  W.busScale = () => view.k * BUS_K;
   W.groundY = () => view.ground;
   W.labelAt = (id, home) => {
     const x = W.toScreenX(((X[id] ?? X.cave) + (LABEL_DX[id] || 0)) * view.bw);
@@ -164,6 +172,56 @@
       g.fill();
     }
   }
+  // the fire pit: Codex's painted frame when loaded, a drawn stone ring with layered flames until then
+  function firePit(g, x, y, n, t, k0) {
+    const k = k0 * 1.7;   // a proper hearth: about a person's width across
+    if (n) glow(g, x, y - 30 * k, (110 + 40 * n) * k, 'rgba(255,165,85,A)', 0.22 + 0.08 * n);
+    const img = PIT[n];
+    if (ok(img)) {
+      const w = 60 * k, h = w * img.naturalHeight / img.naturalWidth;
+      const flick = n ? 1 + Math.sin(t * 11) * 0.012 * n : 1;
+      g.save(); g.translate(x, y + 3 * k); g.scale(1, flick);
+      g.drawImage(img, -w / 2, -h, w, h);
+      g.restore();
+      if (n) embers(g, x, y - 20 * k, n, t, k);
+      return;
+    }
+    // stand-in: ash bed, crossed logs, layered flames, a ring of stones in front
+    oval(g, x, y - 2 * k, 30 * k, 5 * k, '#5c5650');
+    if (n) {
+      for (const a of [-0.45, 0.45]) {
+        g.save(); g.translate(x, y - 6 * k); g.rotate(a);
+        g.fillStyle = '#6b4a33'; g.fillRect(-15 * k, -3 * k, 30 * k, 6 * k);
+        g.fillStyle = '#c9a27a'; g.beginPath(); g.ellipse(15 * k, 0, 2 * k, 3 * k, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,120,50,0.8)'; g.fillRect(-6 * k, 1 * k, 12 * k, 2 * k);   // glowing coals under the logs
+        g.restore();
+      }
+      for (let layer = 0; layer < 3; layer++) {
+        const hgt = (14 + n * 11) * k * [1, 0.72, 0.42][layer], wid = (9 + n * 3) * k * [1, 0.7, 0.4][layer];
+        g.fillStyle = ['#e2622d', '#f6a43a', '#fff0a8'][layer];
+        for (let i = -1; i <= 1; i++) {
+          const ph = t * (8 + layer * 2) + i * 1.9, fx = x + i * wid * 0.55 + Math.sin(ph) * 1.5 * k;
+          const fh = hgt * (i ? 0.72 : 1) * (0.85 + 0.15 * Math.sin(ph * 1.3));
+          g.beginPath(); g.moveTo(fx - wid * 0.5, y - 6 * k);
+          g.quadraticCurveTo(fx - wid * 0.6, y - 6 * k - fh * 0.55, fx + Math.sin(ph) * 2 * k, y - 6 * k - fh);
+          g.quadraticCurveTo(fx + wid * 0.6, y - 6 * k - fh * 0.55, fx + wid * 0.5, y - 6 * k); g.fill();
+        }
+      }
+      embers(g, x, y - 20 * k, n, t, k);
+    }
+    for (let i = 0; i < 7; i++) {
+      const sxp = x + (i - 3) * 9 * k;
+      oval(g, sxp, y - 1 * k - Math.abs(i - 3) * 0.6 * k, 6 * k, 4.5 * k, i % 2 ? '#8d918e' : '#a2a6a2');
+      oval(g, sxp - 1.5 * k, y - 3 * k - Math.abs(i - 3) * 0.6 * k, 3 * k, 1.5 * k, '#c4c8c3');
+    }
+  }
+  function embers(g, x, y, n, t, k) {
+    for (let i = 0; i < 3 + n * 2; i++) {
+      const q = (t * 0.7 + i * 0.137) % 1;
+      g.fillStyle = `rgba(255,200,110,${(1 - q) * 0.85})`;
+      g.beginPath(); g.arc(x + (seed(i + 7) - 0.5) * 24 * k + Math.sin(q * 6 + i) * 4 * k, y - q * (40 + 12 * n) * k, (1.4 - q) * k, 0, Math.PI * 2); g.fill();
+    }
+  }
   function smoke(g, x, y, t, amount, k = view.k) {
     for (let i = 0; i < 6; i++) {
       const q = ((t * 0.2 + i / 6) % 1);
@@ -198,8 +256,8 @@
   }
   function drawBus(g, scene, x, gy, t) {
     const k = view.k;
-    shadow(g, x, gy, 280 * k, 0.24);
-    g.save(); g.translate(x, gy); g.scale(k, k); g.translate(0, -Art.BUS.ground);
+    shadow(g, x, gy, 280 * k * BUS_K, 0.24);
+    g.save(); g.translate(x, gy); g.scale(k * BUS_K, k * BUS_K); g.translate(0, -Art.BUS.ground);
     Art.drawBusInterior(g, scene.bus, t, { rain: 0 });
     Art.drawBusBody(g, scene.bus, t, { rain: 0 });
     Art.drawBusRoof(g, scene.bus, t, { rain: 0 });
@@ -225,10 +283,7 @@
     if (home.cave && home.fire) smoke(g, W.toScreenX(CRACK[0] * view.bw), CRACK[1] * h, t, 0.5 + home.fire * 0.2);
     // inside the open mouth: the cleared floor, the fire if lit, and the bedding
     if (home.cave && !home.blocked) {
-      if (home.fire) {
-        glow(g, sx('cave'), gy - 40 * k, 160 * k, 'rgba(255,170,90,A)', 0.35);
-        flames(g, sx('cave'), gy - 6 * k, home.fire, t);
-      }
+      firePit(g, sx('cave'), gy, home.fire, t, k);
     }
     // ruins, scree and the yard stores (behind everything that moves)
     if (!home.cabins) drawSprite(g, 'kiln', sx('kiln'), gy - 4 * k);
@@ -256,9 +311,9 @@
     drawBus(g, scene, W.toScreenX(busX), gy, t);
     if (home.blocked) {
       // warm light spilling over the roof from the fire behind it
-      if (home.fire) glow(g, sx('cave'), gy - 200 * k, 150 * k, 'rgba(255,170,90,A)', 0.18 + v.night * 0.3);
-      if (home.sealed) for (const dx of [-292, 292]) drawSprite(g, 'planks', W.toScreenX(busX) + dx * k, gy + 3 * k, { pop: popOf('cave'), flip: dx > 0 });
-      if (decor) lights(g, W.toScreenX(busX), gy - 205 * k, 470 * k, t);
+      if (home.fire) glow(g, sx('cave'), gy - 200 * k * BUS_K, 150 * k, 'rgba(255,170,90,A)', 0.18 + v.night * 0.3);
+      if (home.sealed) for (const dx of [-292, 292]) drawSprite(g, 'planks', W.toScreenX(busX) + dx * k * BUS_K, gy + 3 * k, { pop: popOf('cave'), flip: dx > 0 });
+      if (decor) lights(g, W.toScreenX(busX), gy - 205 * k * BUS_K, 470 * k * BUS_K, t);
     }
     // a building job in progress: dust over the spot
     if (building) {
@@ -277,18 +332,18 @@
       const base = at * view.bw;
       figures.push({ id: p.id, x: W.toScreenX(base + Math.sin(t * 0.35 + i * 2) * 30 * k), bob: Math.abs(Math.sin(t * 3 + i)) * 1.5, flip: Math.cos(t * 0.35 + i * 2) > 0 });
     });
-    for (const f of figures) { shadow(g, f.x, gy + 8 * k, 16 * k); drawSprite(g, f.id, f.x, gy + 8 * k - f.bob, { flip: f.flip }); }
+    for (const f of figures) { shadow(g, f.x, gy + 8 * k, 16 * k * PEOPLE); drawSprite(g, f.id, f.x, gy + 8 * k - f.bob, { flip: f.flip, scale: PEOPLE }); }
 
     if (dog && Art.drawDog && !walker.hidden) {
-      g.save(); g.translate(W.toScreenX(dog.x), gy + 10 * k); g.scale(k, k);
+      g.save(); g.translate(W.toScreenX(dog.x), gy + 10 * k); g.scale(k * PEOPLE, k * PEOPLE);
       Art.drawDog(g, dog, t);
       g.restore();
     }
     if (!walker.hidden) {
       g.save();
       g.translate(W.toScreenX(walker.x), gy + 10 * k);
-      shadow(g, 0, 0, 17 * k, 0.25);
-      g.scale(k, k);
+      shadow(g, 0, 0, 17 * k * PEOPLE, 0.25);
+      g.scale(k * PEOPLE, k * PEOPLE);
       Art.drawHero(g, walker, t);
       // the ice rod: a short line from the hand down into the hole
       if (walker.reach && job?.task?.fish) {
