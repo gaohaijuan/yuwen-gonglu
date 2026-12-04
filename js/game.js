@@ -2628,7 +2628,8 @@
       // short of parts: say what is missing, and offer to have it made right now
       const miss = Object.entries(W.cost).filter(([k, n]) => (st.inv[k] || 0) < n).map(([k, n]) => `${D.MAT[k].name} ${st.inv[k] || 0}/${n}`).join('、');
       const pick = await YW.Monet.offer(`${id}Now`, { title: `现在就造好${W.name}`, icon: 'video',
-        desc: `还差 ${miss}。${W.desc}<br>${W.where || ''}`, decline: '自己去找零件' });
+        desc: `还差 ${miss}。${W.desc}${Object.keys(W.cost).some((k) => k.endsWith('part') && (st.inv[k] || 0) < W.cost[k]) ? `<br>${W.where || ''}` : ''}`,
+        decline: Object.keys(W.cost).some((k) => k.endsWith('part') && (st.inv[k] || 0) < W.cost[k]) ? '自己去找零件' : '自己去找材料' });
       if (!pick) return;
     } else {
       for (const k in W.cost) st.inv[k] -= W.cost[k];
@@ -2880,6 +2881,8 @@
     }
   };
 
+  /* laundry has no menu: there is only ever one sensible thing to do with the clothes that were taken off.
+     洗衣盆 washes every dirty piece; 晾衣架 hangs what is washed, or takes down what is dry (or wet, in the rain). */
   G.openLaundry = async function (rack = false) {
     if (!canHandleClothes() || YW.Cabin.acting()) return;
     const fixture = rack ? 'dryrack' : 'shower';
@@ -2890,48 +2893,46 @@
     }
     YW.SurvivalUI.close();
     const clothing = st.survival.clothing;
-    const source = waterSource();
-    const weather = dryWeather();
-    const buttons = [{ label: '返回', value: null }];
-    const rows = Object.entries(clothing.pieces).map(([id, piece]) => {
-      const item = CLOTHES.items[id];
-      const worn = id === clothing.worn;
-      const state = piece.state;
-      const verb = rack ? state === 'wet' && weather ? '晾上' : state === 'hanging' || state === 'dry' ? '取下' : ''
-        : state === 'dirty' && source ? '洗' : '';
-      if (verb && !worn) buttons.push({ label: verb + item.name, value: id, cls: 'primary' });
-      const status = worn ? '正在穿' : state === 'hanging' ? `晾晒 ${Math.floor(piece.dry * 100)}%` : CLOTHES.labels[state];
-      return `<li><i style="--garment:${item.color}"></i><b>${item.name}</b><small>${status}</small></li>`;
-    }).join('');
-    const hint = rack ? weather ? '挂上洗好的衣服，晾干后就能收回。' : '外面在下雨，晾晒暂停。雨停后可以挂湿衣。'
-      : source ? `每洗一件用 1 份${D.MAT[source].name}，废水流入车底污水箱。` : '洗衣需要 1 份雨水或净水。';
-    st.busy = true;
-    refreshLife();
-    try {
-      const id = await UI.ask(rack ? '车顶晾衣架' : '洗衣盆', `<ul class="clothes-list">${rows}</ul><p>${hint}</p>`, buttons, 'laundry-dialog');
-      if (!id) return;
-      const piece = clothing.pieces[id], name = CLOTHES.items[id].name;
-      if (rack) {
-        const hanging = piece.state === 'wet';
-        if (hanging && !dryWeather()) { UI.toast('等雨停再晾衣服', 'rain', 2.4); return; }
-        YW.Cabin.close();
-        await toRoof(BUS.slots.dryrack - 30);
-        hero().dir = 1;
-        sfx('open');
-        await clothingPose('hang', id, 0.9);
-        const dry = piece.state === 'dry';
-        Object.assign(piece, { state: hanging ? 'hanging' : dry ? 'clean' : 'wet', dry: 0 });
-        if (hanging) UI.toast(`${name}挂好了<small>晴天晾干后可以取回。</small>`, 'dryrack', 2.8);
-        else UI.toast(dry ? `${name}收好了` : `${name}取下了，还是湿的`, 'cloth', 2.6);
-        G.setCabinPose(null);
-        await toBus(BUS.slots.idle);
-      } else await washPiece(id, source);
-      sfx('finish');
-    } finally {
-      G.setCabinPose(null);
-      st.busy = false;
-      refreshLife();
+    const pieces = Object.entries(clothing.pieces).filter(([id]) => id !== clothing.worn);
+    const of = (...states) => pieces.filter(([, p]) => states.includes(p.state)).map(([id]) => id);
+    const names = (ids) => ids.map((id) => CLOTHES.items[id].name).join('、');
+    if (!rack) {
+      const dirty = of('dirty');
+      if (!dirty.length) { UI.toast('没有要洗的衣服', 'cloth', 2); return; }
+      const source = waterSource();
+      if (!source) { UI.toast('洗衣服要 1 份雨水或净水', 'water', 2.4, 'warn'); return; }
+      st.busy = true; refreshLife();
+      try {
+        for (const id of dirty) { if (!waterSource()) break; await washPiece(id, waterSource()); }
+        sfx('finish');
+      } finally { G.setCabinPose(null); st.busy = false; refreshLife(); }
+      return;
     }
+    const dry = of('dry'), wet = of('wet'), hanging = of('hanging');
+    let job;
+    if (dry.length) job = { ids: dry, to: 'clean', say: `${names(dry)}晾干了，收进衣柜` };
+    else if (wet.length && dryWeather()) job = { ids: wet, to: 'hanging', say: `${names(wet)}挂上晾衣架了<small>晴天晾干后会提醒你收。</small>` };
+    else if (wet.length) { UI.toast('外面在下雨<small>洗好的衣服先放着，雨停再晾。</small>', 'rain', 2.4); return; }
+    else if (hanging.length) {
+      const p = clothing.pieces[hanging[0]];
+      UI.toast(`${names(hanging)}正在晾 · ${Math.floor(p.dry * 100)}%<small>${dryWeather() ? '干了会提醒你收。' : '下雨了，晾晒暂停。'}</small>`, 'dryrack', 2.4);
+      return;
+    } else { UI.toast('没有要晾的衣服<small>脏衣服先在洗衣盆洗好。</small>', 'dryrack', 2.4); return; }
+    st.busy = true; refreshLife();
+    try {
+      YW.Cabin.close();
+      await toRoof(BUS.slots.dryrack - 30);
+      hero().dir = 1;
+      sfx('open');
+      for (const id of job.ids) {
+        await clothingPose('hang', id, 0.9);
+        Object.assign(clothing.pieces[id], { state: job.to, dry: 0 });
+      }
+      UI.toast(job.say, job.to === 'clean' ? 'wardrobe' : 'dryrack', 2.8);
+      G.setCabinPose(null);
+      await toBus(BUS.slots.idle);
+      sfx('finish');
+    } finally { G.setCabinPose(null); st.busy = false; refreshLife(); }
   };
 
   async function washPiece(id, source = waterSource()) {
@@ -2946,24 +2947,26 @@
     UI.toast(`${name}洗好了<small>${st.built.dryrack ? '雨停时可到车顶晾晒。' : '装好车顶晾衣架就能晾干。'}</small>`, 'cloth', 2.8);
   }
   // right after a shower: the clothes just taken off are in the basin — wash them now?
+  // a hot meal is ready: eat it now (that is today's meal), or keep it for tonight / tomorrow
+  G.offerMeal = async function () {
+    if (!st || st.survival.daily.ration || st.survival.daily.settled || !(st.inv.meal > 0)) return;
+    const pick = await UI.ask('热餐做好了', `<p>一碗热乎乎的饭。现在吃了就是今天的一顿饭，生命面板里的「吃饭」会记上；也可以留着，夜里自动当口粮。</p>
+      <p class="stopline">吃热餐当晚家的温度 +${D.NIGHT.warmMeal}。</p>`,
+      [{ label: '留着', value: false }, { label: '现在趁热吃', value: true, cls: 'primary' }], 'offer');
+    if (!pick) return;
+    for (let i = 0; i < 40 && document.querySelector('#modals .veil'); i++) await wait(0.05);   // let the dialog fade out
+    await G.lifeAction('eat');
+  };
+
+  // right after a shower the clothes just taken off go straight into the basin and get washed (if there is water)
   G.offerWash = async function (id) {
     const piece = st.survival.clothing.pieces[id];
     if (!piece || piece.state !== 'dirty' || !canHandleClothes()) return;
-    const source = waterSource(), name = CLOTHES.items[id].name;
-    const buttons = [{ label: '稍后再洗', value: null }];
-    if (source) buttons.push({ label: `现在洗 · ${D.MAT[source].name} 1`, value: 'wash', cls: 'primary' });
-    st.busy = true;
-    refreshLife();
-    try {
-      const pick = await UI.ask('换下的衣服', `<p>换下的<b>${name}</b>放进了洗衣盆。${source ? '' : '车上没有雨水或净水，晚点再洗。'}</p>`, buttons, 'laundry-dialog');
-      if (pick !== 'wash') return;
-      await washPiece(id, source);
-      sfx('finish');
-    } finally {
-      G.setCabinPose(null);
-      st.busy = false;
-      refreshLife();
-    }
+    const source = waterSource();
+    if (!source) { UI.toast(`换下的${CLOTHES.items[id].name}放进了洗衣盆<small>车上没有雨水或净水，有水了再点洗衣盆。</small>`, 'cloth', 3); return; }
+    st.busy = true; refreshLife();
+    try { await washPiece(id, source); sfx('finish'); }
+    finally { G.setCabinPose(null); st.busy = false; refreshLife(); }
   };
 
   function updateDrying(dt) {

@@ -677,7 +677,10 @@
     const part = Object.keys(W.cost).find((k) => k.endsWith('part'));
     const have = st.inv[part] || 0, need = W.cost[part];
     const ready = Object.entries(W.cost).every(([k, n]) => (st.inv[k] || 0) >= n);
-    const label = ready ? `造${W.name}` : `${W.name} 零件 ${have}/${need}`;
+    // say what is actually missing: the parts first, otherwise the first short material (parts may be done already)
+    const short = Object.entries(W.cost).find(([k, n]) => k !== part && (st.inv[k] || 0) < n);
+    const label = ready ? `造${W.name}` : have < need ? `${W.name} 零件 ${have}/${need}`
+      : `${W.name} · 缺${D.MAT[short[0]].name} ${short[1] - (st.inv[short[0]] || 0)}`;
     if (b.dataset.w !== id) { b.dataset.w = id; b.firstElementChild.outerHTML = I[part]; }
     if (b.lastElementChild.textContent !== label) b.lastElementChild.textContent = label;
     b.classList.toggle('ready', ready);

@@ -422,6 +422,8 @@
       const result = G.completeCabinActivity(done.id, done.showerStarted, done.fresh);
       note(result.text, result.tone);
       if (done.id === 'shower' && done.garment) { C.cancelActivity(); G.offerWash(done.garment); return; }
+      // cooking only makes the meal: say so, and offer to sit down and eat it now
+      if ((done.id === 'cook' || done.id === 'cookVeg') && result.tone === 'success') { C.cancelActivity(); G.offerMeal(); return; }
     }
     if (action.progress >= 1) C.cancelActivity();
   }

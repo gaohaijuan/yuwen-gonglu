@@ -139,7 +139,7 @@
   };
   const CLOTHES = {
     first: 'jacket',
-    quilt: { name: '保暖棉衣', color: '#548b88', shade: '#375e60' },
+    quilt: { name: '保暖棉衣', color: '#c4553f', shade: '#8a3528' },   // warm red, so it never reads as the blue work clothes underneath
     base: { name: '打底衣', color: '#cbb79b', shade: '#9d8b72' },
     items: {
       jacket: { name: '旅行夹克', color: '#b38255', shade: '#81573d' },
@@ -424,7 +424,7 @@
     barrel: svg(`<g ${O}><path d="M3 8h26l-6 5H9z" fill="#e8dcc2"/><path d="M9 13h14l-1 14H10z" fill="#5c93b6"/></g><path d="M9.5 17h13M9.8 23h12.4" stroke="#33495a" stroke-width="1.8"/><path d="M16 15.5c1.5 2 2.3 3.3 2.3 4.4a2.3 2.3 0 0 1-4.6 0c0-1.1.8-2.4 2.3-4.4z" fill="#bfe3f4"/>`),
     table: svg(`<g ${O}><path d="M7 15 24 28m1-13L8 28" fill="none" stroke-width="2.6"/><rect x="3" y="12" width="26" height="5" rx="1.6" fill="#c28650"/><path d="M7 12V8l9-1v5z" fill="#6e9a91"/><path d="M21 7h5v5h-5zm5 .5h1a1.2 1.2 0 0 1 0 2.4h-1" fill="#ead6ad"/></g><path d="M6 13.5h20" stroke="#f0c68d" stroke-width="1.1" stroke-linecap="round"/>`),
     cabinet: svg(`<g ${O}><rect x="6" y="4" width="20" height="24" rx="2.2" fill="#bf8858"/><rect x="8.5" y="7" width="15" height="7" rx="1" fill="#88a99a"/><rect x="8.5" y="16" width="15" height="9" rx="1" fill="#74958a"/></g><path d="M14 11h4m-4 10h4" stroke="#f8deb0" stroke-width="1.7" stroke-linecap="round"/>`),
-    quilt: svg(`<g ${O}><path d="m12 5-5 2-5 10 5 3 3-6-1 14h14l-1-14 3 6 5-3-5-10-5-2-4 3z" fill="#649891"/><path d="m12 5 4 3 4-3M16 8v19m-6-14h12m-12 5h12m-12 5h12" fill="none" stroke="#385c5a" stroke-width="1.25"/></g>`),
+    quilt: svg(`<g ${O}><path d="m12 5-5 2-5 10 5 3 3-6-1 14h14l-1-14 3 6 5-3-5-10-5-2-4 3z" fill="#c4553f"/><path d="m12 5 4 3 4-3M16 8v19m-6-14h12m-12 5h12m-12 5h12" fill="none" stroke="#7c2f24" stroke-width="1.25"/></g>`),
     wardrobe: svg(`<g ${O}><rect x="5" y="4" width="22" height="24" rx="2" fill="#b68154"/><rect x="8" y="7" width="16" height="16.5" rx="0.8" fill="#e0b783"/><path d="M16 7v16.5M11 11h2m6 0h2m-10 3h2m6 0h2"/></g><path d="M13 18v2m6-2v2" stroke="#fff1cb" stroke-width="1.6" stroke-linecap="round"/>`),
     fridge: svg(`<g ${O}><rect x="7" y="3" width="18" height="25" rx="3" fill="#c9dfd4"/><rect x="10" y="6" width="12" height="17" rx="1.5" fill="#779a9e"/><path d="M12 19v-6l1.5-2v-2h3v2l1.5 2v6z" fill="#bce6ec"/></g><path d="M12 16h6m3-6v4" stroke="#edf7ec" stroke-width="1.2" stroke-linecap="round"/><path d="M14 25h4" stroke="#729082" stroke-width="1.5" stroke-linecap="round"/>`),
     stove: svg(`<g ${O}><rect x="5" y="18" width="22" height="9" rx="2" fill="#6f8a96"/><path d="M8 17c0-3 2-5 6-5s7 2 7 5zm4-5V9h4v3m5 4 5-3v3l-5 2" fill="#b95b4a"/><path d="M10 8c0-4 8-4 8 0" fill="none"/><circle cx="22.7" cy="22.5" r="1.8" fill="#efbb63"/></g>`),
