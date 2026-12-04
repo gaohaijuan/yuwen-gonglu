@@ -73,6 +73,7 @@
       if (b) G.goLocation(b.dataset.loc);
     });
     el.buildBtn.addEventListener('click', () => G.openBuild());
+    el.vCarBtn.addEventListener('click', () => G.repairBus());
     el.cabinToggle.addEventListener('click', () => G.enterCabin());
     el.cabinSheetLink.addEventListener('click', () => G.enterCabin());
     el.goBtn.addEventListener('click', () => G.depart());

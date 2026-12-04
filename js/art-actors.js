@@ -351,8 +351,11 @@
     if (id === 'eat') {
       const phase = (p * 3.25 + 0.2) % 1;
       const bite = ramp(phase, 0.16, 0.43) * (1 - ramp(phase, 0.62, 0.89));
-      return { id, amount, seat: activity.seat === undefined ? -17 : activity.seat, portable: activity.portable,
-        lean: 0.12 + 0.08 * bite, bite, hand: [12, -45], other: [15, -38] };
+      const seat = activity.seat === undefined ? -17 : activity.seat;
+      // between bites the spoon rests in the bowl: at table height when seated, chest height standing
+      const seated = seat !== null && !activity.portable;
+      return { id, amount, seat, portable: activity.portable,
+        lean: 0.12 + 0.08 * bite, bite, hand: seated ? [12, -39] : [12, -45], other: seated ? [11, -31] : [15, -38], rest: seated ? -0.25 : 0.46 };
     }
     if (id === 'cook' || id === 'cookVeg') {
       const stir = p * TAU * 3.25;
@@ -428,7 +431,7 @@
 
   function drawUtensil(g, x, y, life) {
     const eating = life.id === 'eat';
-    const angle = eating ? lerp(0.46, -2.84, life.bite) : -0.62;
+    const angle = eating ? lerp(life.rest ?? 0.46, -2.84, life.bite) : -0.62;   // rest: dipped in the bowl
     g.save(); g.translate(x, y); g.rotate(angle);
     g.strokeStyle = eating ? '#efe6ce' : '#825e3b'; g.lineWidth = 1.45;
     g.beginPath(); g.moveTo(-2, 0); g.lineTo(7.2, 0); g.stroke();
@@ -608,8 +611,9 @@
         const faceX = eye[0] + 2.3 * K, faceY = eye[1] + 4.2 * K;
         const lipX = 1 + Math.cos(nod) * faceX - Math.sin(nod) * faceY;
         const lipY = headY + Math.sin(nod) * faceX + Math.cos(nod) * faceY;
-        target[0] = lerp(target[0], lipX + (sipping ? 8.8 : 8), lift);
-        target[1] = lerp(target[1], lipY + (sipping ? 1.4 : 2.5), lift);
+        // the spoon's bowl ends at the hand + 8 units along it: aim it at the mouth, below the nose, not the eye
+        target[0] = lerp(target[0], lipX + (sipping ? 8.8 : 7.4), lift);
+        target[1] = lerp(target[1], lipY + (sipping ? 1.4 : 2.5 + 3.4 * K), lift);
       }
       const at = bendLimb(g, 'armF', RIG.armX.f, shY, target, life.amount);
       if (life.id === 'drink' && life.amount > 0.08) drawBottle(g, ...at, life.sip);

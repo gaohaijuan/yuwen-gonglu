@@ -988,7 +988,7 @@
     window: [BUS.slots.crossbow + 20, -1],
     bed: [BUS.slots.bed + 6, 1],
     shower: [BUS.slots.shower + 10, 1],   // the right half of the wet room; the toilet takes the left
-    table: [BUS.slots.table - 19, 1],
+    table: [BUS.slots.table + 19, -1],   // the stool is on the table's right; sit facing the bowl
     cabinet: [BUS.slots.cabinet - 20, 1],
     fridge: [BUS.slots.fridge + 20, -1],
     wardrobe: [BUS.slots.wardrobe + 17, -1],
@@ -2652,7 +2652,7 @@
   async function wearQuilt(wear, atMachine = false) {
     const atWardrobe = !atMachine && st.built.wardrobe;
     await toBus(atWardrobe ? CABIN_PLACES.wardrobe[0] : CABIN_PLACES.table[0]);
-    hero().dir = atWardrobe ? -1 : 1;
+    hero().dir = atWardrobe ? -1 : CABIN_PLACES.table[1];
     await G.playCabinPose('showCoat', 1.4);
     st.survival.coat = wear;
     if (wear) Survival.heal(st, 'cold');
@@ -2697,8 +2697,8 @@
       UI.caption(`去${reserve.short}拿防寒布料。`, `防寒布包里还有缺的 ${missing} 份。`, 3, 'above-bus');
       await visitCampSupply(S.site);
     }
-    await toBus(BUS.slots.table - 19);
-    hero().dir = 1;
+    await toBus(CABIN_PLACES.table[0]);
+    hero().dir = CABIN_PLACES.table[1];
     await G.playCabinPose('sew', 3.4, { table: st.built.table });
     st.inv.cloth -= used;
     st.survival.quiltOwned = true;
@@ -2950,7 +2950,7 @@
       const table = !driving && st.built.table;
       if (!driving) {
         await toBus(table ? CABIN_PLACES.table[0] : BUS.slots.idle);
-        hero().dir = 1;
+        hero().dir = table ? CABIN_PLACES.table[1] : 1;
       }
       const seat = driving ? BUS.driverSeat.y - Art.driverBooster() : table ? -17 : null;
       await G.playCabinPose(id, eating ? 3.2 : 2.5, { seat, portable: !table });
@@ -2966,15 +2966,17 @@
       collectRain();
       UI.toast(`雨水桶 <b>${st.inv.rain}</b> 份<small>可浇菜，用净水器处理后可以饮用。</small>`, 'rain', 2.6);
       return;
-    } else if (id === 'bandage') {
-      if (!h.marks.some((m) => m.id === 'injury') || !hasMats(Survival.BANDAGE)) return;
+    } else if (id === 'bandage' || id === 'medkit') {
+      // wounds: medicine heals them all, a strip of cloth only patches up 8 points
+      const medicine = id === 'medkit', cost = medicine ? { medkit: 1 } : Survival.BANDAGE;
+      if (!h.marks.some((m) => m.id === 'injury') || !hasMats(cost)) return;
       YW.SurvivalUI.close();
       st.busy = true;
-      for (const [key, count] of Object.entries(Survival.BANDAGE)) st.inv[key] -= count;
+      for (const [key, count] of Object.entries(cost)) st.inv[key] -= count;
       UI.setInv(st.inv);
-      await G.playCabinPose('sew', 1.6);   // head down, tying a strip of cloth round the arm
+      await G.playCabinPose('sew', 1.6);   // head down, dressing the wound
       G.restoreCabinHero();
-      Survival.heal(st, 'injury');
+      Survival.heal(st, 'injury', medicine ? Infinity : Survival.BANDAGE_HEAL);
       st.busy = false;
       sfx('warmth');
     } else if (id === 'clean' && Survival.hasWasteTank(st.built)) {
@@ -3432,10 +3434,64 @@
     const food = night.ration ? night.autoFood === false ? '已用餐' : `${D.MAT[night.ration].name} −${D.NIGHT.food}` : `${when}缺口粮`;
     const water = night.drink ? night.autoWater === false ? '已喝水' : `净水 −${D.NIGHT.water}` : `${when}缺净水`;
     const warmth = night.change ? ` · 家的温度 ${night.change > 0 ? '+' : '−'}${Math.abs(night.change)}` : '';
-    const health = night.hpChange < 0 ? ` · ${night.harms.join('、')}，生命 ${night.hpChange}` : '';
+    const health = night.hpChange < 0 ? ` · ${night.harms.join('、')}，生命 ${night.hpChange}`
+      : night.hpChange > 0 ? ` · 睡了一觉，生命 +${night.hpChange}` : '';
     const climate = night.climate && night.climate !== 'off' ? ` · ${POWER.labels[night.climate]}耗电 ${POWER.nightCost} 格` : '';
     return food + ' · ' + water + (night.dog ? ' · 豆包守夜' : '') + climate + warmth + health;
   }
+
+  /* 车况: what a zombie does when it reaches the bus where no crossbow covers it. The front one cracks the
+     windscreen, the sides and rear dent the body. Each level lets the cold in (家的温度 −5 / −4); patching it up
+     gives the warmth back. Fully broken (level 3), the next one gets at the people inside. */
+  const WRECK = {
+    glass: { name: '挡风玻璃', warmth: 5, cost: { cloth: 1, wood: 1 }, hit: '撞裂了挡风玻璃', fix: '用木板和布料封补裂缝', states: ['完好', '有裂痕', '裂得厉害', '碎了'] },
+    body: { name: '车身', warmth: 4, cost: { scrap: 2 }, hit: '撞瘪了车身', fix: '敲平补焊', states: ['完好', '有凹痕', '撞瘪了', '破了洞'] },
+  };
+  G.WRECK = WRECK;
+  G.damageBus = function (part) {
+    const w = st.survival.wreck, W = WRECK[part];
+    if (w[part] >= 3) return false;
+    w[part]++;
+    st.warmth = Math.max(0, st.warmth - W.warmth);
+    S.bus.shake = 1; S.addTrauma(0.3);
+    sfx(part === 'glass' ? 'thunk' : 'batHit');
+    UI.toast(`僵尸${W.hit}<small>${W.name}${W.states[w[part]]} · 家的温度 −${W.warmth}。停车后点左上「车况」修补就能恢复。</small>`, 'wrench', 4, 'warn');
+    UI.setVstat(st.inv.fuel, st.warmth);
+    persist();
+    return true;
+  };
+  const repairCost = (part) => Object.fromEntries(Object.entries(WRECK[part].cost).map(([k, n]) => [k, n * st.survival.wreck[part]]));
+  G.repairBus = async function () {
+    const w = st?.survival?.wreck;
+    if (!w || st.busy || YW.Clock.paused || document.querySelector('#modals .veil')) return;
+    const parts = Object.keys(WRECK).filter((part) => w[part] > 0);
+    const parked = canBuildHere();
+    const rows = Object.entries(WRECK).map(([part, W]) => `<div>${W.name}<b>${W.states[w[part]]}${w[part] ? ` · 家的温度 −${W.warmth * w[part]}` : ''}</b></div>`).join('');
+    const buttons = [{ label: '关闭', value: null }];
+    for (const part of parts) {
+      const cost = repairCost(part), ok = parked && hasMats(cost);
+      buttons.push({ label: `修${WRECK[part].name} · ${Object.entries(cost).map(([k, n]) => `${D.MAT[k].name} ${n}`).join('、')}`, value: part, cls: ok ? 'primary' : 'ghost', disabled: !ok });
+    }
+    YW.Clock.hold();
+    let pick;
+    try {
+      pick = await UI.ask('车况', `<div class="risk">${rows}</div>
+        <p>${parts.length ? '没装自动弩的方向，僵尸扑上车就会撞坏那一侧：车头撞挡风玻璃，两侧和车尾撞车身。修好后家的温度加回来。' : '车子完好。车头、两侧都装上自动弩，僵尸就扑不上来。'}</p>
+        ${parts.length && !parked ? '<p class="stopline">停车后才能修。</p>' : ''}`, buttons, 'offer');
+    } finally { YW.Clock.release(); }
+    if (!pick || !WRECK[pick] || !canBuildHere()) return;
+    const cost = repairCost(pick);
+    if (!hasMats(cost)) return;
+    for (const [k, n] of Object.entries(cost)) st.inv[k] -= n;
+    const back = WRECK[pick].warmth * w[pick];
+    w[pick] = 0;
+    st.warmth = Math.min(100, st.warmth + back);
+    sfx('hammer'); setTimeout(() => sfx('finish'), 300);
+    UI.toast(`${WRECK[pick].name}修好了<small>${WRECK[pick].fix}。家的温度 +${back}</small>`, 'wrench', 3);
+    UI.setInv(st.inv);
+    UI.setVstat(st.inv.fuel, st.warmth);
+    persist();
+  };
 
   G.loseHealth = function (points, message) {
     Survival.hurt(st, points);

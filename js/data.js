@@ -13,6 +13,7 @@
     food:  { name: '罐头', use: '耐储存的口粮，也可以拿来做饭' },
     veg:   { name: '生菜', use: '车顶种植的作物，可用来做热餐' },
     meal:  { name: '热餐', use: '在餐桌享用，或留作过夜口粮' },
+    medkit: { chip: '药品', name: '急救药品', use: '处理伤口：被僵尸弄伤扣的生命一次全部恢复' },
     fuel:  { name: '燃油', unit: '升', use: '出发至少要 12 升' },
     rain:  { name: '雨水', use: '可浇灌或交给净水器处理' },
     radio: { name: '旧收音机', use: '放进车里，路上有歌听' },
@@ -31,7 +32,7 @@
     bowpart: { chip: '弩件', name: '弩的部件', use: '弩臂和绞盘，凑齐两个，在营地工作台造一把猎弩' },
   };
   const FURNISHING_PARTS = ['hardware', 'cooler', 'plumbing', 'batteryCell', 'acCore'];
-  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', ...FURNISHING_PARTS, 'gunpart', 'bowpart', 'smgpart'];
+  const MAT_ORDER = ['wood', 'scrap', 'wire', 'cloth', 'seed', 'water', 'food', 'fuel', 'veg', 'meal', 'medkit', ...FURNISHING_PARTS, 'gunpart', 'bowpart', 'smgpart'];
   const CABIN_STOCK = {
     cabinet: ['wood', 'scrap', 'wire', 'cloth', 'seed', 'food'],
     fridge: ['water', 'veg', 'meal'],
@@ -163,7 +164,7 @@
     { id: 'campLake', name: '湖畔钓鱼小屋', short: '钓鱼屋', when: '第五晚', coatReserve: true,
       loot: { wood: 2, cloth: 2, water: 3, food: 2, bowpart: 1 } },
     { id: 'campTown', name: '小镇消防站', short: '消防站', when: '第六晚',
-      loot: { scrap: 3, wire: 2, cloth: 1, hardware: 1, plumbing: 1 } },
+      loot: { scrap: 3, wire: 2, cloth: 1, hardware: 1, plumbing: 1, medkit: 1 } },
     { id: 'campBridgeHead', name: '桥头工棚', short: '桥头工棚', when: '第七晚',
       loot: { water: 2, wood: 2, scrap: 2, wire: 1, food: 1, smgpart: 1 } },
     { id: 'campFloodgate', name: '水闸值班房', short: '值班房', when: '第八晚',
@@ -264,10 +265,10 @@
       desc: '小镇路口的两层诊所，药房窗口开着，后面锅炉房里还有一罐柴油。',
       safeSeconds: 30, hordeSpeed: 74, catchGap: 300, warnSeconds: 16, dangerSeconds: 8,
       spots: [
-        { id: 'pharmacy', name: '药房', kind: '快速', dur: 5, loot: { water: 3, cloth: 1, food: 1 },
-          desc: '柜台后面有纯净水和纱布。' },
-        { id: 'ward', name: '病房', kind: '深入', dur: 10, loot: { cloth: 2, plumbing: 1, bowpart: 1, food: 2 },
-          desc: '床头柜和储物箱里还有毯子、淋浴软管，箱底压着一个弩的部件。' },
+        { id: 'pharmacy', name: '药房', kind: '快速', dur: 5, loot: { medkit: 2, water: 2, cloth: 1 },
+          desc: '柜台后面还剩两盒急救药品，有纯净水和纱布。' },
+        { id: 'ward', name: '病房', kind: '深入', dur: 10, loot: { medkit: 1, cloth: 2, plumbing: 1, bowpart: 1, food: 1 },
+          desc: '护士站抽屉里有一盒急救药品，储物箱里有毯子、淋浴软管，箱底压着一个弩的部件。' },
         { id: 'boiler', name: '锅炉房', kind: '绕行', noisy: true, dur: 8, loot: { fuel: 10, wire: 2, scrap: 1 },
           desc: '锅炉旁的柴油罐还没空，架子上有电线和废铁。' },
       ],
@@ -400,6 +401,7 @@
   const svg = (inner, vb = '0 0 32 32') => `<svg viewBox="${vb}" aria-hidden="true" focusable="false">${inner}</svg>`;
 
   const ICON = {
+    medkit: svg(`<g ${O}><rect x="4" y="9" width="24" height="17" rx="3" fill="#f1ece0"/><path d="M12 9V6.5a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 20 6.5V9" fill="none"/></g><path d="M14 12.5h4v3.5h3.5v4H18v3.5h-4V20h-3.5v-4H14z" fill="#d2483a"/>`),
     wood: svg(`<g ${O}><rect x="3.5" y="8" width="25" height="7.5" rx="1.6" fill="#dcaa6c" transform="rotate(-9 16 11.75)"/><rect x="3.5" y="16.5" width="25" height="7.5" rx="1.6" fill="#c38a4c" transform="rotate(6 16 20.25)"/></g><g stroke="#8a5a2e" stroke-width="1" stroke-linecap="round" fill="none" opacity=".7"><path d="M8 11.6c3-.6 6-1.1 9-1.4"/><path d="M9 20.4c4 .3 7 .6 11 1.1"/><circle cx="22.5" cy="9.6" r="1"/></g>`),
     scrap: svg(`<g ${O}><path d="M5 21.5 9.5 9l14-2.5 3.5 11.5-12 7z" fill="#a7b2b8"/><path d="M9.5 9l3 9.5 14.5-.5" fill="none"/><path d="M12.5 18.5 15 25" fill="none"/></g><g fill="#3d2c1f"><circle cx="12" cy="12" r="1.1"/><circle cx="21.5" cy="10.5" r="1.1"/><circle cx="20" cy="21" r="1.1"/></g><path d="M18 13.5l3 1.5" stroke="#c46a3a" stroke-width="2" stroke-linecap="round" opacity=".8"/>`),
     wire: svg(`<g fill="none" stroke-linecap="round"><ellipse cx="14" cy="16" rx="9" ry="10" stroke="#3d2c1f" stroke-width="5.5"/><ellipse cx="14" cy="16" rx="9" ry="10" stroke="#e0603c" stroke-width="3"/><ellipse cx="14" cy="16" rx="5" ry="6" stroke="#3d2c1f" stroke-width="4.5"/><ellipse cx="14" cy="16" rx="5" ry="6" stroke="#f08150" stroke-width="2.2"/><path d="M22.5 19.5c2.5 1 4 3 4.5 6" stroke="#3d2c1f" stroke-width="4"/><path d="M22.5 19.5c2.5 1 4 3 4.5 6" stroke="#e0603c" stroke-width="2"/></g><circle cx="27" cy="26" r="1.6" fill="#e7b04a" stroke="#3d2c1f" stroke-width="1.2"/>`),

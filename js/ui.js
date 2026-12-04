@@ -53,7 +53,7 @@
       </div>
       <div class="vstat paper fx gone" id="vstat">
         <div class="line">${I.fuel}<span>燃油</span><b class="num"><span id="vFuel">12</span> 升</b></div>
-        <div class="line">${I.wrench}<span>发动机</span><b class="ok">良好</b></div>
+        <button type="button" class="line car-line" id="vCarBtn">${I.wrench}<span>车况</span><b class="ok" id="vCar">良好</b></button>
         <div class="line" style="display:block">
           <div class="row" style="display:flex;align-items:center;gap:8px">${I.house}<span style="flex:1;font-weight:700">家的温度</span><b class="num"><span id="vWarm">0</span><small style="font-size:12px;color:var(--ink-2)">/100</small></b></div>
           <div class="bar warmth"><i id="vWarmBar"></i></div>
@@ -126,7 +126,7 @@
       <div class="rotate" id="rotate"><div>${I.rotate}<p>横过手机，体验会更好。</p><button class="btn ghost" id="rotateGo">继续竖屏</button></div></div>
     `;
     for (const id of ['timer', 'timeVal', 'timeDelta', 'radio', 'radioTag', 'radioText', 'goals', 'gEngine', 'gEngineS', 'gFuel', 'gFuelN', 'gFuelS', 'warm', 'warmN', 'warmBar', 'homes',
-      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'workbenchBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
+      'vstat', 'vFuel', 'vWarm', 'vWarmBar', 'vCar', 'vCarBtn', 'chase', 'chaseState', 'chaseMark', 'chaseLbl', 'stopx', 'nightBtn', 'nightStock', 'morningDeparture', 'dayGoBtn', 'dayGoStock', 'campProduction', 'campProductionTitle', 'campSupplyBtn', 'workbenchBtn', 'cabinToggle', 'pauseBtn', 'walletBtn', 'walletN', 'holdBtn', 'toasts', 'anchors', 'caption', 'bottom', 'dock', 'inv', 'actions', 'buildBtn', 'goBtn', 'goSub',
       'sheet', 'sheetSub', 'cabinSheetLink', 'bigpackBtn', 'sheetClose', 'cards', 'flyLayer', 'modals', 'rotate', 'rotateGo']) {
       el[id] = document.getElementById(id);
     }
@@ -588,6 +588,14 @@
   };
   UI.setVstat = function (fuel, warmth) {
     el.vFuel.textContent = fuel;
+    // 车况: the worst wound shows, and the row turns into a repair button
+    const w = YW.Game.state()?.survival?.wreck, G = YW.Game;
+    if (w && G.WRECK) {
+      const part = w.glass >= w.body ? 'glass' : 'body', lvl = w[part];
+      const text = lvl ? `${G.WRECK[part].name}${G.WRECK[part].states[lvl]}` : '良好';
+      if (el.vCar.textContent !== text) el.vCar.textContent = text;
+      el.vCar.className = lvl ? 'bad' : 'ok';
+    }
     el.vWarm.textContent = warmth;
     el.vWarmBar.style.transform = `scaleX(${warmth / 100})`;
   };
@@ -758,7 +766,7 @@
   };
   UI.ask = function (title, body, buttons, cls) {
     return new Promise((resolve) => {
-      const v = UI.modal(`<div class="mh"><h2>${title}</h2></div><div class="mb">${body}<div class="row">${buttons.map((b, i) => `<button class="btn ${b.cls || 'ghost'}" data-i="${i}">${b.label}</button>`).join('')}</div></div>`, cls);
+      const v = UI.modal(`<div class="mh"><h2>${title}</h2></div><div class="mb">${body}<div class="row">${buttons.map((b, i) => `<button class="btn ${b.cls || 'ghost'}" data-i="${i}"${b.disabled ? ' disabled' : ''}>${b.label}</button>`).join('')}</div></div>`, cls);
       v.querySelectorAll('button[data-i]').forEach((b) => b.addEventListener('click', () => { UI.closeModal(v); resolve(buttons[+b.dataset.i].value); }));
       const primary = v.querySelector('.btn.primary') || v.querySelector('button');
       setTimeout(() => primary && primary.focus({ preventScroll: true }), 80);

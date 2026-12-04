@@ -158,6 +158,9 @@ svg { display: block; }
 .vstat .line span { font-weight: 700; font-size: 15px; flex: 1; }
 .vstat .line b { font-family: var(--font-num); font-weight: 900; font-size: 18px; }
 .vstat .ok { font-family: var(--font-ui) !important; font-size: 13px !important; color: #fff; background: var(--green); padding: 1px 8px; border-radius: 7px; }
+.vstat .bad { font-family: var(--font-ui) !important; font-size: 13px !important; color: #fff; background: #b4573a; padding: 1px 8px; border-radius: 7px; }
+.vstat .car-line { width: 100%; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.vstat .car-line:hover b { filter: brightness(1.08); }
 
 /* ---------- bottom bar: dock | inventory | actions ---------- */
 .bottom { position: absolute; left: 16px; right: 16px; bottom: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }

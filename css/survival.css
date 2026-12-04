@@ -2,7 +2,8 @@
 .life-hotspot { position: absolute; inset: 0; pointer-events: none; }
 .life-layer { z-index: 3; }
 /* scene labels (晾衣架, 雨水桶 …) would sit on top of the open panel: fade them while it is open */
-body:has(.life-panel:not([hidden])) #anchors { opacity: 0; pointer-events: none; }
+body:has(.life-panel:not([hidden])) #anchors,
+body:has(.life-panel:not([hidden])) .life-hotspot { opacity: 0; pointer-events: none; }
 .life-layer [hidden] { display: none !important; }
 .life-toolbar {
   position: absolute;
@@ -78,6 +79,8 @@ body.in-cabin .life-panel { max-height: min(320px, max(125px, calc(100dvh - 176p
 .life-meter progress { flex: 1; min-width: 0; height: 9px; accent-color: #669968; }
 .life-marks { margin: 4px 0 6px; padding: 6px 8px; border-radius: 9px; background: #f6e9dc; border: 1px solid #e0c6ac; }
 .life-marks > p { margin: 0 0 3px; font-size: 11px; font-weight: 800; color: #8a4b2e; }
+.life-sleep { margin: 4px 0 2px; font-size: 11px; color: #5c4f3e; line-height: 1.35; }
+.life-sleep b { color: #3f7a45; }
 .life-mark { display: flex; align-items: center; gap: 7px; padding: 3px 0; }
 .life-mark + .life-mark { border-top: 1px dashed #dcc3a8; }
 .life-mark > div { flex: 1; min-width: 0; }

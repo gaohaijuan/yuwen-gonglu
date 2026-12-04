@@ -660,12 +660,13 @@
 
   function drawTable(g) {
     fixtureShadow(g, -29, 25);
-    // Folding stool beside the dining table, placed behind whoever sits down.
+    // Folding stool on the table's right-hand side (the laundry basin keeps the floor on the left);
+    // whoever eats or sews sits here facing the bowl
     g.beginPath();
-    g.moveTo(-52, -14); g.lineTo(-54, -1);
-    g.moveTo(-45, -14); g.lineTo(-42, -1);
+    g.moveTo(-6, -14); g.lineTo(-4, -1);
+    g.moveTo(-13, -14); g.lineTo(-16, -1);
     stroke(g, 2.6, '#4d4942');
-    fixturePanel(g, -55, -18, 15, 5, 2, '#b78368', '#775043');
+    fixturePanel(g, -18, -18, 15, 5, 2, '#b78368', '#775043');
     g.beginPath();
     g.moveTo(-39, -33); g.lineTo(-10, -3); g.lineTo(-6, -3);
     g.moveTo(-8, -33); g.lineTo(-38, -3); g.lineTo(-42, -3);
@@ -1143,8 +1144,8 @@
   }
 
   function drawSewingMachine(g, bus, t) {
-    const x = BUS.slots.table + 11, y = -37;
-    g.save(); g.translate(x, y);
+    const x = BUS.slots.table - 11, y = -37;
+    g.save(); g.translate(x, y); g.scale(-1, 1);   // faces the stool on the right
     if (!bus.built.table) {
       fixturePanel(g, -18, 1, 38, 4, 1.6, '#c99f73', '#987250');
       g.beginPath(); g.moveTo(-15, 5); g.lineTo(13, 36); g.moveTo(16, 5); g.lineTo(-12, 36); stroke(g, 2.4, '#7d6d55');
@@ -1345,7 +1346,7 @@
       }
     }
     // electric box
-    drawEBox(g, b.lamp > 0, t);
+    drawEBox(g, b.lamp > 0, t, b.battery > 0.5 ? bus : null);
     // dangling wires (before lamp)
     if (b.lamp <= 0) {
       g.strokeStyle = '#2d2d2d'; g.lineWidth = 1.6;
@@ -1437,21 +1438,30 @@
     if (k4 > 0) Art.blit(g, s.pillow, BUS.bed.pillowX - 10 * watching, BUS.bed.pillowY - 8 * watching, Ease.outBack(k4), Ease.outBack(k4), 1.04 * watching);
   }
 
-  // the power box: small, on the strip of wall right of the third window (x 111..125), clear of the glass
-  function drawEBox(g, fixed, t) {
+  // the wall power box (x 111..125, right of the third window). The ⚡ panel belongs to the 生活蓄电池: it only
+  // appears once the battery is installed and shows its charge. Before that there is just the lamp's junction box,
+  // hanging open until the lamp is wired.
+  function drawEBox(g, fixed, t, battery) {
     const cx = 118, cy = -103;
-    g.beginPath(); Art.rr(g, cx - 7, cy - 9, 14, 18, 2); g.fillStyle = '#b9bfbc'; g.fill(); stroke(g, 1.2);
-    g.fillStyle = '#e7b23a'; g.beginPath();
-    for (const [i, [dx, dy]] of [[0.6, -4.8], [-2.4, 0.6], [0, 0.6], [-1.2, 4.8], [2.4, -0.6], [0, -0.6]].entries()) i ? g.lineTo(cx + dx, cy + dy) : g.moveTo(cx + dx, cy + dy);
-    g.closePath(); g.fill();
-    if (!fixed) {
-      // the cover hangs open to the left until the lamp wiring is done
-      g.beginPath(); g.moveTo(cx - 7, cy - 9); g.lineTo(cx - 12, cy - 7); g.lineTo(cx - 12, cy + 8); g.lineTo(cx - 7, cy + 9); g.closePath();
-      g.fillStyle = '#a3aaa7'; g.fill(); stroke(g, 1);
-    } else {
-      g.fillStyle = `rgba(110,230,120,${0.6 + 0.4 * Math.sin(t * 3)})`; g.beginPath(); g.arc(cx + 4.5, cy + 6, 1.3, 0, TAU); g.fill();
+    if (battery) {
+      g.beginPath(); Art.rr(g, cx - 7, cy - 9, 14, 18, 2); g.fillStyle = '#b9bfbc'; g.fill(); stroke(g, 1.2);
+      g.fillStyle = '#e7b23a'; g.beginPath();
+      for (const [i, [dx, dy]] of [[0.6, -6.8], [-2.4, -1.4], [0, -1.4], [-1.2, 2.8], [2.4, -2.6], [0, -2.6]].entries()) i ? g.lineTo(cx + dx, cy + dy) : g.moveTo(cx + dx, cy + dy);
+      g.closePath(); g.fill();
+      const charge = Math.floor(battery.power?.charge || 0);
+      for (let i = 0; i < POWER.capacity; i++) {
+        g.fillStyle = i < charge ? '#8fd06a' : '#6f7b76';
+        g.fillRect(cx - 5.5 + i * 1.9, cy + 4.5, 1.4, 2.4);
+      }
       g.strokeStyle = '#3a3a36'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx, cy - 9); g.lineTo(cx, cy - 19); g.lineTo(cx + 5, cy - 24); g.stroke();
+      return;
     }
+    if (fixed) return;
+    // unwired lamp: a small grey junction box with its cover hanging open and wires showing
+    g.beginPath(); Art.rr(g, cx - 5, cy - 6, 10, 12, 1.5); g.fillStyle = '#b9bfbc'; g.fill(); stroke(g, 1.1);
+    g.beginPath(); g.moveTo(cx - 5, cy - 6); g.lineTo(cx - 9, cy - 4); g.lineTo(cx - 9, cy + 6); g.lineTo(cx - 5, cy + 6); g.closePath();
+    g.fillStyle = '#a3aaa7'; g.fill(); stroke(g, 1);
+    g.strokeStyle = '#a5553f'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 1, cy + 6); g.quadraticCurveTo(cx - 2, cy + 12, cx + 1, cy + 14); g.stroke();
   }
 
   function drawDash(g, bus, t) {
@@ -1543,9 +1553,49 @@
     g.restore();
   }
 
+  /* 车况 on the outside: windscreen cracks (seen edge-on at the front, spreading into the cab side window) and
+     dents with scraped paint on the body, one more for each level (Game.damageBus) */
+  function drawWreck(g) {
+    const w = YW.Game?.state?.()?.survival?.wreck;
+    if (!w || (!w.glass && !w.body)) return;
+    g.save();
+    g.lineCap = 'round';
+    if (w.glass) {
+      const star = (x, y, n, len) => {
+        for (let i = 0; i < n; i++) {
+          const a = i / n * TAU + 0.4, r = len * (0.6 + 0.4 * ((i * 37) % 5) / 4);
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5 + 1);
+          g.lineTo(x + Math.cos(a + 0.12) * r, y + Math.sin(a + 0.12) * r); g.stroke();
+        }
+      };
+      g.strokeStyle = 'rgba(246,252,255,0.9)'; g.lineWidth = 0.8;
+      star(262, -96, 4 + w.glass * 2, 6 + w.glass * 4);                  // the hit on the windscreen
+      if (w.glass >= 2) star(258, -118, 5, 8);
+      // the cracks run back into the cab's side window
+      g.lineWidth = 0.7;
+      const [cx, cy, cw] = BUS.cabWindow;
+      for (let i = 0; i < w.glass; i++) {
+        g.beginPath(); g.moveTo(cx + cw, cy + 18 + i * 9); g.lineTo(cx + cw - 9 - i * 4, cy + 21 + i * 10); g.lineTo(cx + cw - 15 - i * 5, cy + 17 + i * 12); g.stroke();
+      }
+      if (w.glass >= 3) {   // shattered: a hole with the night showing through
+        g.fillStyle = 'rgba(20,26,30,0.75)'; g.beginPath(); g.ellipse(262, -96, 3.2, 5.5, 0.2, 0, TAU); g.fill();
+      }
+    }
+    for (let i = 0; i < w.body; i++) {
+      const [x, y] = [[-196, 12], [-12, 16], [132, 10]][i];
+      g.fillStyle = 'rgba(30,40,40,0.5)'; g.beginPath(); g.ellipse(x, y, 14, 7.5, -0.15, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.3; g.beginPath(); g.ellipse(x - 1, y - 1, 11, 5.5, -0.15, Math.PI * 1.05, Math.PI * 1.75); g.stroke();
+      g.strokeStyle = 'rgba(214,190,160,0.95)'; g.lineWidth = 1.3;   // claw scrapes through the paint, bare metal underneath
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(x - 20 + k * 5, y - 11 + k * 2.5); g.lineTo(x + 8 + k * 6, y - 5 + k * 3.5); g.stroke(); }
+      if (w.body >= 3 && i === 2) { g.fillStyle = 'rgba(20,24,26,0.8)'; g.beginPath(); g.ellipse(x, y, 4, 2.6, 0, 0, TAU); g.fill(); }
+    }
+    g.restore();
+  }
+
   Art.drawBusBody = function (g, bus, t, env) {
     const s = Art.busSprites();
     Art.blit(g, s.body, 0, 0);
+    if (bus === YW.Scene?.bus) drawWreck(g);
     // engine hatch (rear)
     const h = bus.hatch;
     if (h > 0.01) Art.blit(g, s.engine, -268, -112);

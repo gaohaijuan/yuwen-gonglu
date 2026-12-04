@@ -15,7 +15,7 @@
     basket: { name: '购物篮', height: 24, seconds: 1.3, chance: 0.65, finds: [{ food: 1 }, { cloth: 1, food: 1 }, { water: 1, food: 1 }] },
     reel: { name: '电缆卷', height: 28, seconds: 1.35, exposed: true, finds: [{ wire: 1 }, { wire: 1 }, { wire: 2 }] },
     boards: { name: '捆扎板料', height: 16, seconds: 1.35, exposed: true, finds: [{ wood: 1 }, { wood: 1 }, { wood: 2 }] },
-    medical: { name: '急救包', height: 24, seconds: 1.4, chance: 0.72, finds: [{ cloth: 1 }, { cloth: 2 }, { cloth: 1, water: 1 }] },
+    medical: { name: '急救包', height: 24, seconds: 1.4, chance: 0.72, finds: [{ medkit: 1 }, { medkit: 1, cloth: 1 }, { cloth: 2 }] },
     roll: { name: '折叠帆布', height: 14, seconds: 1.05, exposed: true, finds: [{ cloth: 1 }, { cloth: 1 }, { cloth: 2 }] },
     seedbox: { name: '防潮种子盒', height: 20, seconds: 1.25, chance: 0.68, finds: [{ seed: 1 }, { seed: 2 }, { seed: 1 }] },
     creel: { name: '渔具篓', height: 26, seconds: 1.5, chance: 0.65, finds: [{ wire: 1 }, { cloth: 1, scrap: 1 }, { water: 1 }, { plumbing: 1 }] },

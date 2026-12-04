@@ -79,6 +79,18 @@
     target.age += dt;
     const autoAt = target.direction === 'right' ? 2.3 : JUMP + 0.38;
     if (!target.outdoor && target.age >= autoAt && G.boltReady(target.direction)) { hit(!target.targeted); return; }
+    // nothing shot it before it reached the bus (no crossbow on that side, or no bolts): it always does damage —
+    // the front one cracks the windscreen, the sides and rear dent the body. Already wrecked: it gets at the people.
+    if (!target.outdoor && !target.struck && target.age >= LAND) {
+      target.struck = true;
+      if (!G.damageBus(target.direction === 'front' ? 'glass' : 'body')) {
+        const side = D.BOW_MOUNTS[target.direction].side;
+        target = null;
+        S.bus.shake = 0.85; S.addTrauma(0.24);
+        G.loseHealth(10, `${side}已经被撞破，僵尸从缺口扑进来，生命 −10。`);
+        return;
+      }
+    }
     if (!target.outdoor && target.targeted && target.age >= LAND) { hit(); return; }
     if (target.age >= (target.outdoor ? 7.5 : 8)) {
       const { outdoor, direction } = target;

@@ -98,10 +98,15 @@
     const marked = h.marks.reduce((sum, m) => sum + m.amount, 0), loose = Math.max(0, 100 - h.hp - marked);
     const lossRows = h.marks.map((m) => {
       const M = Survival.MARKS[m.id];
-      const fix = m.id === 'injury' ? btn('bandage', `包扎 · 布料 ${Survival.BANDAGE.cloth}`, !enabled || st.inv.cloth < Survival.BANDAGE.cloth) : '';
+      const fix = m.id === 'injury'
+        ? btn('medkit', `用药 · 急救药品 1`, !enabled || !(st.inv.medkit > 0)) +
+          btn('bandage', `包扎 +${Math.min(Survival.BANDAGE_HEAL, m.amount)} · 布料 ${Survival.BANDAGE.cloth}`, !enabled || st.inv.cloth < Survival.BANDAGE.cloth)
+        : '';
       return `<div class="life-mark"><div><b>${M.label} <em>−${m.amount}</em></b><small>${M.fix}</small></div>${fix}</div>`;
-    }).join('') + (loose ? `<div class="life-mark"><div><b>体力未复原 <em>−${loose}</em></b><small>每晚好好睡一觉 +8</small></div></div>` : '');
-    const ledger = lossRows ? `<div class="life-marks"><p>扣掉的生命 · 处理好就加回来</p>${lossRows}</div>` : '';
+    }).join('') + (loose ? `<div class="life-mark"><div><b>体力未复原 <em>−${loose}</em></b><small>每晚睡觉慢慢恢复</small></div></div>` : '');
+    const [, restGain, restWord] = Survival.restTier(st);
+    const sleep = `<p class="life-sleep">家的温度 ${st.warmth}：${restWord}，睡一晚恢复 <b>+${restGain}</b>（70 以上 +10，40 以上 +6，更低只有 +2）</p>`;
+    const ledger = lossRows ? `<div class="life-marks"><p>扣掉的生命 · 处理好就加回来</p>${lossRows}${sleep}</div>` : sleep;
     return `
       <div class="life-meter"><b>第${UI.dayName(st.day)}天 · 生命 ${h.hp}/100</b><progress aria-label="生命值" max="100" value="${h.hp}"></progress></div>
       ${ledger}

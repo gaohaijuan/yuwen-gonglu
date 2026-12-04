@@ -22,9 +22,10 @@
   const ready = () => ['head', 'body', 'legF', 'legB', 'tail'].every((id) => parts[id].complete && parts[id].naturalWidth);
   Art.dogHeight = () => Art.heroHeight() * 0.42;
 
-  function piece(g, id, x, y, ang, dark) {
+  function piece(g, id, x, y, ang, dark, fold = 1) {
     const img = parts[id], R = RIG[id];
     g.save(); g.translate(x, y); if (ang) g.rotate(ang);
+    if (fold !== 1) g.scale(1, fold);   // a folded leg: shorter along its length
     if (dark) g.filter = 'brightness(0.72)';
     g.drawImage(img, -R.pivot[0], -R.pivot[1]);
     g.restore();
@@ -33,7 +34,7 @@
   /* pose: leg swings, body pitch/drop, head and tail angles, by state and time */
   function pose(d, t) {
     const p = d.phase || 0;
-    const P = { fn: 0, ff: 0, bn: 0, bf: 0, pitch: 0, drop: 0, head: 0, tail: 0, bob: 0 };
+    const P = { fn: 0, ff: 0, bn: 0, bf: 0, pitch: 0, drop: 0, head: 0, tail: 0, bob: 0, fold: 1 };
     const wag = Math.sin(t * 13);
     switch (d.state) {
       case 'walk': case 'run': {
@@ -61,7 +62,8 @@
         P.head = 0.5; P.tail = 1.4; P.bob = Math.sin(t * 40) * 1.2;
         break;
       default:   // sit: rear down, front legs straight, tail sweeping the floor
-        P.pitch = -0.42; P.drop = 0.18; P.bn = -1.15; P.bf = -1.05; P.fn = 0.42; P.ff = 0.36;
+        // the hind legs fold under the haunch: tucked forward and shortened, paws flat just ahead of the rump
+        P.pitch = -0.62; P.drop = 0.32; P.bn = -1.2; P.bf = -1.1; P.fold = 0.5; P.fn = 0.62; P.ff = 0.56;
         P.head = -0.1 + Math.sin(t * 2.1) * 0.03; P.tail = 0.6 + wag * 0.3;
     }
     return P;
@@ -82,10 +84,10 @@
     g.rotate(P.pitch);
     const L = RIG.legF, B = RIG.legB, H = RIG.head, T = RIG.tail;
     piece(g, 'legF', L.far[0], L.far[1], P.ff, true);
-    piece(g, 'legB', B.far[0], B.far[1], P.bf, true);
+    piece(g, 'legB', B.far[0], B.far[1], P.bf, true, P.fold);
     piece(g, 'tail', T.at[0], T.at[1], P.tail);
     piece(g, 'body', 0, 0, 0);
-    piece(g, 'legB', B.at[0], B.at[1], P.bn);
+    piece(g, 'legB', B.at[0], B.at[1], P.bn, false, P.fold);
     piece(g, 'legF', L.at[0], L.at[1], P.fn);
     // the head stays level-ish while the body pitches
     piece(g, 'head', H.at[0], H.at[1], P.head - P.pitch * 0.6);

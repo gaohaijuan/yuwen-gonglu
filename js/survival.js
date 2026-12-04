@@ -48,10 +48,10 @@
     cold: { label: '受冻', fix: '穿上棉衣、开暖风，或睡一个不冷的夜就恢复', kind: 'condition' },
     toilet: { label: '一直没如厕', fix: '去如厕就恢复', kind: 'condition' },
     waste: { label: '污水箱太脏', fix: '清理车底污水箱就恢复', kind: 'condition' },
-    injury: { label: '受伤', fix: '用 1 份布料包扎马上恢复，不包扎每晚睡觉好 8 点', kind: 'injury' },
+    injury: { label: '受伤', fix: '用急救药品全部恢复；用布料包扎恢复 8 点；不处理就靠每晚睡觉慢慢好', kind: 'injury' },
     fatigue: { label: '连夜赶路没睡', fix: '在营地好好睡一晚就恢复', kind: 'fatigue' },
   };
-  const BANDAGE = { cloth: 1 };
+  const BANDAGE = { cloth: 1 }, BANDAGE_HEAL = 8;
   function mark(st, id, amount) {
     const h = st.survival, take = Math.min(Math.round(amount), h.hp);
     if (take <= 0) return 0;
@@ -101,6 +101,8 @@
         mode: Object.hasOwn(POWER.labels, power?.mode) ? power.mode : 'off',
       },
       clothing: createClothing(saved?.clothing),
+      // the bus's own wounds: a cracked windscreen and a dented body (0..3 each), see Game.damageBus
+      wreck: { glass: YW.U.clamp(Math.round(saved?.wreck?.glass) || 0, 0, 3), body: YW.U.clamp(Math.round(saved?.wreck?.body) || 0, 0, 3) },
       marks: Array.isArray(saved?.marks) ? saved.marks.filter((m) => MARKS[m?.id] && m.amount > 0).map((m) => ({ id: m.id, amount: Math.round(m.amount) })) : [],
       daily: { ...DAILY(), ...saved?.daily },
       fresh: Object.fromEntries(FRESH.map((key) => [key, (saved?.fresh?.[key] || []).map((batch) => ({ ...batch }))])),
@@ -213,7 +215,7 @@
     for (const [type, days, base] of missing) mark(st, type, base + (days - 1) * 2);
     if (!damage && sleep) {
       // a quiet night: the sleep itself mends fatigue, then wounds a little, then anything left unexplained
-      let rest = 8 + (climate === 'cool' && hot(st.day) ? POWER.coolRest : 0);
+      let rest = restPoints(st) + (climate === 'cool' && hot(st.day) ? POWER.coolRest : 0);
       heal(st, 'fatigue');
       rest -= heal(st, 'injury', rest);
       const loose = 100 - h.hp - h.marks.reduce((sum, m) => sum + m.amount, 0);
@@ -234,6 +236,11 @@
   const newDay = (st) => { st.survival.daily = DAILY(); };
   const fatalCold = (st) => coldTonight(st) && st.survival.cold + 1 >= RULES.cold;
   const hurt = (st, points, fatigue = false) => mark(st, fatigue ? 'fatigue' : 'injury', points);
-  YW.Survival = { RULES, MARKS, BANDAGE, mark, heal, hurt, TRACKS, SIGNALS, create, takeOff, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay,
+  // how well a night's sleep mends you depends on how homely the bus is (家的温度): that is what the furniture,
+  // the warm light and a whole windscreen are for
+  const REST = [[70, 10, '睡得好'], [40, 6, '睡得一般'], [0, 2, '睡不好']];
+  const restTier = (st) => REST.find(([min]) => (st.warmth ?? 0) >= min);
+  const restPoints = (st) => restTier(st)[1];
+  YW.Survival = { RULES, MARKS, BANDAGE, BANDAGE_HEAL, REST, restTier, restPoints, mark, heal, hurt, TRACKS, SIGNALS, create, takeOff, trackStock, food, eat, drink, relieve, settle, freshRemaining, newDay,
     hasWasteTank, addWaste, hasClimatePower, climateMode, hot, freezing, coldTonight, fatalCold };
 })();
