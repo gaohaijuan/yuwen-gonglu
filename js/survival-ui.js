@@ -231,7 +231,7 @@
       useWorld('barrel');
     } else if (Survival.hasWasteTank(built) && G.lifeInfo().parked && Math.abs(x - BUS.slots.waste) < 38 && y > 30 && y < 59) {
       useWorld('waste');
-    } else if (G.lifeInfo().hasRadio && x > rx - 22 && x < rx + 16 && y > ry - 23 && y < ry) {
+    } else if (G.lifeInfo().hasRadio && x > rx - 16 && x < rx + 20 && y > ry - 16 && y < ry + 3) {
       open('radio');
     } else return false;
     return true;

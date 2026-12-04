@@ -17,7 +17,7 @@
     hatch: { x: -270, y: -104, w: 40, h: 72 },
     slots: {
       bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
-      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22, toilet: -92, waste: -24,
+      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: 12, toilet: -92, waste: -24,
       ac: 92, battery: 79, screen: -28, frontBow: 224, leftBow: -74, rightBow: 183,
       idle: -36, driver: 177, hatchRoof: -30, dryrack: 151,
     },
@@ -67,7 +67,7 @@
     fridge: { bounds: STORAGE_BOUNDS.fridge, anchorY: 0, draw: drawFridge },
     wardrobe: { bounds: STORAGE_BOUNDS.wardrobe, anchorY: -94, draw: drawWardrobe },
     stove: { bounds: [53, -75, 52, 75], anchorY: 0, draw: drawStove },
-    purifier: { bounds: [-49, -141, 55, 94], anchorY: -106, draw: drawPurifier },
+    purifier: { bounds: [0, -125, 24, 46], anchorY: -104, draw: drawPurifier },
     ac: { bounds: POWER_BOUNDS.ac, anchorY: -132, draw: drawAirConditioner },
     toilet: { bounds: [-104, -49, 34, 49], anchorY: 0, draw: drawToilet },
   };
@@ -437,18 +437,17 @@
     g.fillStyle = '#3a3a36'; g.fillRect(-8, 5, 16, 3); g.fillRect(-8, 25, 16, 3);
   }
 
-  /* old radio from the roadside station: a small shelf under the third window, notes drift up while it plays */
-  Art.radioPosition = (bus) => [
-    bus.built.cabinet > 0 || bus.built.stove > 0 ? 25 : 62,
-    bus.built.cabinet > 0 ? -72 : -58,
-  ];
+  /* old radio from the roadside station: a little shelf in the cab header, right above the driver's seat
+     (the destination board moved over to make room); drawn at a little over half its old size */
+  const RADIO_SCALE = 0.55;
+  Art.radioPosition = () => [166, -130];
 
   function drawRadio(g, bus, t) {
     const k = Ease.outBack(clamp(bus.decor.radio, 0, 1));
     if (k <= 0) return;
     g.save();
     g.translate(...Art.radioPosition(bus));
-    g.scale(k, k);
+    g.scale(k * RADIO_SCALE, k * RADIO_SCALE);
     // shelf + brackets
     g.beginPath(); g.rect(-34, 0, 68, 5); g.fillStyle = P.woodHi; g.fill(); stroke(g, 1.2);
     g.fillStyle = P.woodDk; g.fillRect(-28, 5, 3, 8); g.fillRect(25, 5, 3, 8);
@@ -463,8 +462,8 @@
     const on = bus.decor.radio > 0.95 && radio?.on;
     g.fillStyle = on ? 'rgba(255,214,120,0.95)' : '#8a7a62'; g.fillRect(-2, -18, 14, 2);
     // antenna
-    g.strokeStyle = '#3a3a36'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(10, -20); g.lineTo(22, -40); g.stroke();
-    g.fillStyle = '#3a3a36'; g.beginPath(); g.arc(22, -40, 1.6, 0, TAU); g.fill();
+    g.strokeStyle = '#3a3a36'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(10, -20); g.lineTo(30, -27); g.stroke();   // folded down under the roof
+    g.fillStyle = '#3a3a36'; g.beginPath(); g.arc(30, -27, 2, 0, TAU); g.fill();
     // a little framed photo leaning beside it
     g.save(); g.translate(24, 0); g.rotate(0.12);
     g.beginPath(); g.rect(-6, -16, 12, 16); g.fillStyle = '#f6efe0'; g.fill(); stroke(g, 1);
@@ -476,7 +475,7 @@
         const p = (t * 0.35 + i / 3) % 1;
         const a = Math.sin(p * Math.PI);
         g.fillStyle = `rgba(255,226,160,${(0.85 * a).toFixed(3)})`;
-        const nx = -6 + Math.sin(p * 6 + i) * 6 - p * 10, ny = -26 - p * 46;
+        const nx = -14 - p * 46 + Math.sin(p * 6 + i) * 5, ny = -14 + Math.sin(p * Math.PI) * -10;   // drift back into the cabin
         g.beginPath(); g.ellipse(nx, ny, 2.6, 2, -0.4, 0, TAU); g.fill();
         g.fillRect(nx + 1.6, ny - 9, 1.2, 9);
       }
@@ -798,35 +797,27 @@
     Art.fillRR(g, 70, -65, 11, 3, 1.5, '#573b36');
   }
 
+  /* a compact wall-mounted filter on the narrow wall between the second and third windows (x 0..24):
+     sand-and-charcoal canister on the left, clear-water tank on the right, a tap at the bottom */
+  const PURIFIER = { x: 0, w: 24, top: -125, tap: [12, -79] };
   function drawPurifier(g) {
-    Art.fillRR(g, -47, -134, 51, 57, 5, 'rgba(35,43,37,0.25)');
-    fixturePanel(g, -48, -139, 51, 6, 2, '#c7ad84', '#8a654a');
-    fixturePanel(g, -48, -88, 52, 7, 2, '#bcaa8b', '#776754');
-    fixturePanel(g, -45, -132, 42, 43, 4, '#a5aea0', '#637973');
-    fixturePanel(g, -40, -127, 12, 26, 3, '#b6a083', '#77634c');
-    fixturePanel(g, -21, -120, 13, 23, 2.5, '#a9c8bb', '#68948d');
-    Art.fillRR(g, -19.5, -107, 10, 8.5, 1.3, '#76b7be');
-    Art.fillRR(g, -19, -107, 9, 1.25, 0.6, '#c4dfd9');
-    g.beginPath(); g.moveTo(-34, -128); g.lineTo(-34, -133); g.quadraticCurveTo(-32, -136, -25, -134);
-    g.lineTo(-13, -134); g.lineTo(-13, -121);
-    stroke(g, 2.3, '#49554d');
-    g.beginPath(); g.moveTo(-34, -131); g.quadraticCurveTo(-33, -134, -29, -134); g.lineTo(-15, -134);
-    stroke(g, 0.8, '#c6ba90');
-    for (const x of [-41, -9]) {
-      g.beginPath(); g.arc(x, -95, 1.6, 0, TAU); g.fillStyle = '#d6c49d'; g.fill();
-    }
-    g.beginPath(); g.arc(-8, -129, 2.1, 0, TAU); g.fillStyle = '#c3db9c'; g.fill();
-    g.fillStyle = '#d8cbb1';
-    g.fillRect(-44, -88, 3, 8);
-    g.fillRect(-2, -88, 3, 8);
-    // A low outlet keeps the filter usable from the cabin floor.
-    g.beginPath(); g.moveTo(-16, -88); g.lineTo(-16, -65);
-    g.quadraticCurveTo(-16, -59, -23, -58); g.lineTo(-25, -53);
-    stroke(g, 2.7, '#4e675f');
-    g.beginPath(); g.moveTo(-16.5, -86); g.lineTo(-16.5, -67);
-    g.quadraticCurveTo(-17, -61, -22, -60);
-    stroke(g, 0.8, '#b4c6ae');
-    fixturePanel(g, -28, -56, 7, 5, 1.4, '#afbb9d', '#6b8074');
+    Art.fillRR(g, 1.5, -122, 21, 38, 3, 'rgba(35,43,37,0.22)');
+    fixturePanel(g, 0, -125, 24, 4, 1.5, '#c7ad84', '#8a654a');
+    fixturePanel(g, 2, -120, 20, 29, 3, '#a5aea0', '#637973');
+    fixturePanel(g, 4, -117, 7, 21, 2, '#b6a083', '#77634c');
+    g.strokeStyle = 'rgba(70,52,36,0.55)'; g.lineWidth = 0.7;
+    for (const y of [-111, -105, -100]) { g.beginPath(); g.moveTo(5, y); g.lineTo(10, y); g.stroke(); }
+    fixturePanel(g, 13, -116, 7, 19, 2, '#a9c8bb', '#68948d');
+    Art.fillRR(g, 13.8, -106, 5.4, 8, 1, '#76b7be');
+    Art.fillRR(g, 14, -106, 5, 1, 0.5, '#c4dfd9');
+    g.beginPath(); g.moveTo(7.5, -117); g.lineTo(7.5, -121); g.quadraticCurveTo(8, -123, 11, -123);
+    g.lineTo(16.5, -123); g.lineTo(16.5, -116);
+    stroke(g, 1.7, '#49554d');
+    g.beginPath(); g.arc(20, -118.5, 1.2, 0, TAU); g.fillStyle = '#c3db9c'; g.fill();
+    fixturePanel(g, 1, -91, 22, 4, 1.5, '#bcaa8b', '#776754');
+    g.beginPath(); g.moveTo(16.5, -87); g.lineTo(16.5, -84); g.quadraticCurveTo(16.5, -81, 13, -81);
+    stroke(g, 1.9, '#4e675f');
+    fixturePanel(g, 10, -82.5, 4.5, 3, 1, '#afbb9d', '#6b8074');
   }
 
   function drawShower(g) {
@@ -1367,7 +1358,7 @@
     // pothos (garden bonus)
     if (b.garden > 0.6) {
       const k = Ease.outBack(clamp((b.garden - 0.6) / 0.4, 0, 1));
-      Art.blit(g, s.pothos, 30, -136, k, k, Math.sin(t * 1.3) * 0.04 * (0.4 + bus.speed * 0.004));
+      Art.blit(g, s.pothos, 52, -136, k, k, Math.sin(t * 1.3) * 0.04 * (0.4 + bus.speed * 0.004));
     }
     // lantern (lamp bonus)
     if (b.lamp > 0.85) {
@@ -1399,7 +1390,7 @@
     if (b.purifier > 0.95 && activity?.id === 'purify') {
       const a = (t * 4.8) % 1;
       g.fillStyle = `rgba(146,211,202,${(1 - a) * 0.9})`;
-      g.fillRect(-25, -50 + a * 13, 1.4, 2.2);
+      g.fillRect(PURIFIER.tap[0] - 0.7, PURIFIER.tap[1] + a * 9, 1.4, 2.2);
     }
     const cans = supplyCanX(bus);
     if (!b.barrel && bus.cargo.rain > 0) drawFuelCan(g, cans, true);
@@ -1478,13 +1469,13 @@
     const a = Math.PI + fuel * Math.PI;
     g.strokeStyle = '#c9463a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(243, -43); g.lineTo(243 + Math.cos(a) * 4.6, -43 + Math.sin(a) * 4.6); g.stroke();
     // destination board
-    g.beginPath(); Art.rr(g, 160, -146, 74, 14, 3); g.fillStyle = '#1d2022'; g.fill();
+    g.beginPath(); Art.rr(g, 189, -146, 45, 14, 3); g.fillStyle = '#1d2022'; g.fill();
     if (bus.board > 0.01) {
       g.globalAlpha = bus.board;
-      Art.text(g, '余温号 · 西行', 197, -139, 9, '#ffb14d', { weight: 900 });
+      Art.text(g, '余温号·西行', 211.5, -139, 6.6, '#ffb14d', { weight: 900 });
       g.globalAlpha = 1;
     } else {
-      g.fillStyle = '#3a3e40'; for (let x = 166; x < 228; x += 5) g.fillRect(x, -140, 3, 2);
+      g.fillStyle = '#3a3e40'; for (let x = 193; x < 229; x += 5) g.fillRect(x, -140, 3, 2);
     }
   }
 

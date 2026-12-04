@@ -34,6 +34,7 @@
       if (!YW.Clock.paused) S.update(dt);
       YW.Cabin.frame(YW.Clock.paused ? 0 : dt);
       YW.SurvivalUI.frame();
+      G.uiFrame?.();
       YW.Roadside.frame();
       YW.Bridge.frame();
       S.render();

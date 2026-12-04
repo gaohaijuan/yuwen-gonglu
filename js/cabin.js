@@ -14,7 +14,7 @@
     { id: 'cabinet', item: 'cabinet', name: '储物柜', bounds: Art.storageBounds.cabinet, actions: ['storage'] },
     { id: 'fridge', item: 'fridge', name: '车载冰箱', bounds: Art.storageBounds.fridge, actions: ['fridge', 'drink'] },
     { id: 'stove', item: 'stove', name: '小灶台', bounds: [53, -75, 52, 75], actions: ['cook', 'cookVeg'] },
-    { id: 'purifier', item: 'purifier', name: '净水器', bounds: [-49, -141, 55, 66], actions: ['purify'] },
+    { id: 'purifier', item: 'purifier', name: '净水器', bounds: [-2, -127, 28, 50], actions: ['purify'] },
     { id: 'screen', item: 'screen', name: '幕布', bounds: Art.screenBounds, actions: ['project'] },
     { id: 'ac', item: 'ac', name: '空调', bounds: Art.powerBounds.ac, actions: ['climate'] },
     { id: 'battery', item: 'battery', name: '蓄电池', bounds: Art.powerBounds.battery, actions: ['batteryCheck'] },

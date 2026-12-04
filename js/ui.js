@@ -517,8 +517,9 @@
     const scroll = sheetGroup === buildGroup ? el.cards.scrollLeft : 0;
     const focused = document.activeElement.closest('#cards button')?.dataset.id;
     sheetGroup = buildGroup;
-    const atCamp = st.phase === 'camp' || st.phase === 'dawn';
-    el.sheetSub.textContent = st.freeBuild ? '新手大礼包：本局建造不花准备时间' : atCamp ? '使用车上库存安装' : '消耗材料和准备时间';
+    const atCamp = st.phase === 'camp' || st.phase === 'dawn' || !!st.roadside;
+    const moving = st.parkedNow === false;
+    el.sheetSub.textContent = moving ? '车还在开：先看看要造什么，停车后才能建造' : st.freeBuild ? '新手大礼包：本局建造不花准备时间' : atCamp ? '使用车上库存安装' : '消耗材料和准备时间';
     // 新手大礼包 entry: buy it (¥0.1), or once owned, build everything that is left in one go
     const left = D.RECIPES.filter((R) => !st.built[R.id] && !(atCamp && R.required)).length;
     const bp = el.bigpackBtn, M = YW.Monet;
@@ -535,13 +536,13 @@
       }).join('');
       const lack = Object.entries(R.cost).filter(([k, v]) => (st.inv[k] || 0) < v).map(([k]) => D.MAT[k].name);
       const timeShort = !atCamp && !st.freeBuild && st.remaining < R.t;
-      const why = done ? '' : lack.length ? `缺少${lack.join('、')}` : timeShort ? '准备时间不够了' : '';
-      const can = !done && !lack.length && !timeShort && !st.busy && !(atCamp && R.required);
+      const why = done ? '' : moving ? '停车后才能建造' : lack.length ? `缺少${lack.join('、')}` : timeShort ? '准备时间不够了' : '';
+      const can = !done && !moving && !lack.length && !timeShort && !st.busy && !(atCamp && R.required);
       return `
         <div class="rc ${done ? 'done' : ''}" data-id="${R.id}">
           <div class="top"><div class="art">${I[R.id]}</div><div class="name">${R.name}</div></div>
           ${done ? `<div class="eff">${R.eff}</div>` : `<div class="mats">${mats}</div>`}
-          <div class="meta"><span>${atCamp ? '营地安装' : st.freeBuild ? `${I.timer}不花时间` : `${I.timer}${R.t} 分钟`}</span>${R.required ? '<span class="req">出发必需</span>' : R.warmth ? `<span class="w">${I.house}+${R.warmth}</span>` : ''}</div>
+          <div class="meta"><span>${atCamp || moving ? '停车安装' : st.freeBuild ? `${I.timer}不花时间` : `${I.timer}${R.t} 分钟`}</span>${R.required ? '<span class="req">出发必需</span>' : R.warmth ? `<span class="w">${I.house}+${R.warmth}</span>` : ''}</div>
           <div class="why" title="${why}">${why}</div>
           <div class="recipe-buttons">
             ${done ? '' : `<button class="btn ghost" data-source="${R.id}" ${st.busy ? 'disabled' : ''}>找材料</button>`}

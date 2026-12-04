@@ -40,6 +40,21 @@
     stop: null, burn: 0, fuelUsed: 0, bolts, bowReload: {},
   });
   const sheltering = () => st?.phase === 'camp' || st?.phase === 'dawn';
+  // building needs the bus standing still: the prep yard, camp / dawn, or a roadside stop with the engine off
+  const roadParked = () => st?.phase === 'road' && st.road?.stop?.phase === 'parked' && !st.road.stop.leaving && !st.road.ending;
+  const canBuildHere = () => !!st && (st.phase === 'prep' || sheltering() || roadParked());
+  G.canBuildHere = canBuildHere;
+  // called every frame: the 建造 button stays on screen on the road, at camp and at dawn (the cabin has its own);
+  // 出发 only belongs to the prep yard
+  G.uiFrame = function () {
+    if (!st) return;
+    const phase = st.phase;
+    UI.el.goBtn.classList.toggle('gone', phase !== 'prep');
+    UI.el.buildBtn.classList.toggle('locked', !canBuildHere());
+    if (phase === 'prep') return;
+    const on = (phase === 'road' ? !st.road?.ending : sheltering()) && !YW.Cabin.active() && !YW.Scav.open && !st.fieldTrip;
+    UI.show('actions', on);
+  };
   // the camp the bus is parked at: tonight's, or last night's while it is still morning
   const campSupply = () => CAMP_BY_ID[(D.dayDef(st.phase === 'dawn' ? st.day - 1 : st.day) || today()).camp];
 
@@ -794,8 +809,9 @@
 
   /* ---------------- flow: building ---------------- */
   G.openBuild = async function (group) {
-    if (!st || (st.phase !== 'prep' && !sheltering()) || st.busy || st.fieldTrip || YW.Clock.paused ||
-        document.querySelector('#modals .veil')) return;
+    // the build list can always be opened; while the bus is moving it is for planning only
+    if (!st || !(st.phase === 'prep' || sheltering() || (st.phase === 'road' && !st.road?.ending)) || st.busy || st.fieldTrip ||
+        YW.Clock.paused || document.querySelector('#modals .veil')) return;
     if (st.sheet) { G.closeBuild(); return; }
     if (group) UI.selectBuildGroup(group);
     YW.Cabin.cancelActivity();
@@ -803,9 +819,10 @@
     st.busy = true; st.here = null;
     UI.clearMarker();
     sync();
-    if (hero().space !== 'bus') await toBus(BUS.slots.idle);
+    if (canBuildHere() && hero().space !== 'bus') await toBus(BUS.slots.idle);   // the driver stays at the wheel
     st.busy = false;
     st.sheet = true;
+    if (!canBuildHere()) UI.toast('车还在开<small>可以先看看要造什么，停车后才能建造。</small>', 'hammer', 2.6);
     renderSheet();
     UI.openSheet(true);
     sync();
@@ -818,7 +835,7 @@
     S.bus.ghost = null;
     UI.openSheet(false);
     if (YW.Cabin.active()) camCabin();
-    else if (sheltering()) roadCam();
+    else if (sheltering() || st.phase === 'road') roadCam();
     else camOverview(2.2);
     sync();
   };
@@ -830,7 +847,7 @@
     renderSheet();
   };
   function renderSheet() {
-    UI.renderSheet(Object.assign({}, st, { busy: st.busy }), {
+    UI.renderSheet(Object.assign({}, st, { busy: st.busy, parkedNow: canBuildHere(), roadside: roadParked() }), {
       focus: (id, sticky) => {
         const target = id || st.sticky;
         if (target) YW.Cabin.inspectBuild(target);
@@ -921,7 +938,8 @@
   G.build = async function (id) {
     const R = R_BY_ID[id];
     if (!R || !st || st.busy || st.fieldTrip || st.built[id]) return;
-    const atCamp = sheltering() && !R.required;
+    if (!canBuildHere()) { UI.toast('停车后才能建造<small>靠边停车、到营地或清晨出发前都可以。</small>', 'hammer', 2.6); return; }
+    const atCamp = (sheltering() || roadParked()) && !R.required;
     if (!atCamp && st.phase !== 'prep') return;
     if (!hasMats(R.cost) || (!atCamp && !st.freeBuild && st.remaining < R.t)) return;
     YW.Cabin.inspectBuild(id);
@@ -973,7 +991,7 @@
     fridge: [BUS.slots.fridge + 20, -1],
     wardrobe: [BUS.slots.wardrobe + 17, -1],
     stove: [BUS.slots.stove - 18, 1],
-    purifier: [BUS.slots.purifier - 19, 1],
+    purifier: [BUS.slots.purifier - 14, 1],
   };
 
   G.walkCabin = async function (station, action, isCurrent = () => true, keepHold = false) {
