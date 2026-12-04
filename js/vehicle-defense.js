@@ -14,6 +14,10 @@
       actor: { kind: kinds[(G.state().day - 1) % kinds.length], scale: 1.13, speed: 12, phase: 0.65, shade: 0, eye: 1 },
     };
     YW.Audio.sfx('alert');
+    if (!outdoor && G.dogHelps?.()) {
+      YW.Audio.sfx('bark');
+      UI.toast(`豆包冲着${D.BOW_MOUNTS[direction].side}狂叫<small>有僵尸要扑上来了。</small>`, 'dog', 2.2, 'warn');
+    }
   }
 
   function position(z) {

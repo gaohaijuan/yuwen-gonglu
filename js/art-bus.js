@@ -19,7 +19,7 @@
       bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
       crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: 12, toilet: -92, waste: -24,
       ac: 92, battery: 79, screen: -28, frontBow: 224, leftBow: -74, rightBow: 183,
-      idle: -36, driver: 177, hatchRoof: -30, dryrack: 151,
+      idle: -36, driver: 177, hatchRoof: 36, dryrack: 151,   // roof hatch: between the planters and the rain barrel
     },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
     cabWindow: [158, -126, 62, 49],
@@ -1407,6 +1407,7 @@
       g.fillRect(194, -39, 4, 39);
     }
     drawDash(g, bus, t);
+    drawLadder(g, bus);
     if (inside) inside(g);
     if (b.shower > 0.95) {
       drawLaundryBasin(g, bus, t);
@@ -1551,6 +1552,34 @@
       if (i % 4 === 0) { g.fillStyle = `rgba(220,235,245,${0.18 * rain})`; g.fillRect(x - 0.5, y - 9, 1, 9); }
     }
     g.restore();
+  }
+
+  /* the roll-up ladder under the roof hatch: rolled up against the ceiling when nobody uses it, unrolled to the
+     floor for climbing (bus.ladder 0..1, animated by Game.toRoof / toBus) */
+  function drawLadder(g, bus) {
+    const L = clamp(bus.ladder || 0, 0, 1), x = BUS.slots.hatchRoof, top = -137, len = 136 * L;
+    fixturePanel(g, x - 11, -151, 22, 7, 1.6, '#9aa29e', '#5f6863');   // the hatch frame in the ceiling
+    g.fillStyle = 'rgba(30,36,36,0.5)'; g.fillRect(x - 8, -146, 16, 2);
+    if (len > 1) {
+      g.strokeStyle = '#3f4744'; g.lineWidth = 2.6;
+      for (const dx of [-6, 6]) { g.beginPath(); g.moveTo(x + dx, top); g.lineTo(x + dx, top + len); g.stroke(); }
+      g.strokeStyle = '#c4cbc6'; g.lineWidth = 1.4;
+      for (const dx of [-6, 6]) { g.beginPath(); g.moveTo(x + dx - 0.4, top); g.lineTo(x + dx - 0.4, top + len); g.stroke(); }
+      for (let y = top + 10; y < top + len - 2; y += 13) {
+        g.strokeStyle = '#3f4744'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(x + 6, y); g.stroke();
+        g.strokeStyle = '#d9ded9'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - 5, y - 0.5); g.lineTo(x + 5, y - 0.5); g.stroke();
+      }
+    }
+    // whatever is still rolled up hangs at the lower end; fully rolled it sits under the hatch with a strap round it
+    const r = 3 + 4.5 * (1 - L);
+    if (L < 0.98) {
+      const y = top + len + r * 0.6;
+      g.beginPath(); g.ellipse(x, y, 8.5, r, 0, 0, TAU);
+      g.fillStyle = Art.vgrad(g, y - r, y + r, '#c9cfcb', '#7d8782'); g.fill(); stroke(g, 1.2);
+      g.strokeStyle = 'rgba(60,66,64,0.6)'; g.lineWidth = 0.8;
+      for (let i = 1; i < 3; i++) { g.beginPath(); g.ellipse(x, y, 8.5 * i / 3, r * i / 3, 0, 0, TAU); g.stroke(); }
+      if (L < 0.05) { g.fillStyle = '#a0583c'; g.fillRect(x - 1.5, y - r - 0.5, 3, r * 2 + 1); }
+    }
   }
 
   /* 车况 on the outside: windscreen cracks (seen edge-on at the front, spreading into the cab side window) and

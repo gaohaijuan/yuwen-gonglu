@@ -50,6 +50,8 @@
   // 出发 only belongs to the prep yard
   G.uiFrame = function () {
     if (!st) return;
+    // nobody left on the roof and no climb going on: the ladder is rolled back up (a departure can cut a climb short)
+    if (S.bus.ladder > 0 && !ladderBusy && hero().space !== 'roof' && hero().state !== 'climb') S.bus.ladder = 0;
     const phase = st.phase;
     UI.el.goBtn.classList.toggle('gone', phase !== 'prep');
     UI.el.buildBtn.classList.toggle('locked', !canBuildHere());
@@ -294,16 +296,31 @@
     }
     await walkTo(x, 'world');
   }
+  // the roll-up ladder: let it down before climbing, roll it back up once back on the floor
+  const LADDER_TOP = -128;
+  let ladderBusy = 0;
+  async function ladder(to) {
+    const b = S.bus;
+    if (!Number.isFinite(b.ladder)) b.ladder = 0;
+    if (Math.abs(b.ladder - to) < 0.01) return;
+    ladderBusy++;
+    sfx(to ? 'thunk' : 'tick');
+    try { await tween(b, { ladder: to }, to ? 0.55 : 0.45, to ? Ease.outCubic : Ease.inOutSine); } finally { ladderBusy--; }
+  }
   async function toBus(x) {
     const h = hero();
     if (h.space === 'world') {
       await walkTo(S.bus.x + BUS.door + 34, 'world');
       await hopTo('bus', BUS.door, 0, 0.45, 26);
     } else if (h.space === 'roof') {
+      // down through the hatch and the ladder, rung by rung
       await walkTo(BUS.slots.hatchRoof, 'roof');
-      await tween(h, { alpha: 0 }, 0.18);
-      h.space = 'bus'; h.x = BUS.slots.hatchRoof; h.y = -30;
-      await tween(h, { alpha: 1, y: 0 }, 0.3, Ease.outBounce);
+      await tween(h, { alpha: 0, y: 14 }, 0.2);
+      h.space = 'bus'; h.x = BUS.slots.hatchRoof; h.y = LADDER_TOP; h.state = 'climb';
+      await tween(h, { alpha: 1 }, 0.12);
+      await tween(h, { y: 0 }, 1.0, Ease.linear);
+      h.state = 'idle';
+      await ladder(0);
     }
     await walkTo(x, 'bus');
   }
@@ -311,10 +328,12 @@
     const h = hero();
     if (h.space !== 'roof') {
       await toBus(BUS.slots.hatchRoof);
+      await ladder(1);
       h.state = 'climb';
-      await tween(h, { alpha: 0, y: -24 }, 0.2);
-      h.space = 'roof'; h.x = BUS.slots.hatchRoof; h.y = 18;
-      await tween(h, { alpha: 1, y: 0 }, 0.35, Ease.outBack);
+      await tween(h, { y: LADDER_TOP }, 1.0, Ease.linear);
+      await tween(h, { alpha: 0 }, 0.12);
+      h.space = 'roof'; h.x = BUS.slots.hatchRoof; h.y = 14;
+      await tween(h, { alpha: 1, y: 0 }, 0.3, Ease.outCubic);
       h.state = 'idle';
     }
     await walkTo(x, 'roof');
@@ -542,6 +561,7 @@
     st.life.salvaged = { ...save.life?.salvaged };
     st.life.nearbySeed = Number.isInteger(save.life?.nearbySeed) ? save.life.nearbySeed : st.life.nearbySeed;
     st.life.nearby = { ...save.life?.nearby };
+    st.life.dogHungry = !!save.life?.dogHungry;
     Object.assign(st.life.bridge, save.life?.bridge);
     Object.assign(st.life.coast, save.life?.coast);
     if (save.life?.crop) {
@@ -1735,6 +1755,12 @@
     const forced = left <= site.dangerSeconds ? 'danger' : left <= site.warnSeconds ? 'warn' : 'safe';
     const label = left > 0 ? `还能停约 ${Math.ceil(left)} 秒` : '追上来了！';
     const stt = UI.setChase(chaseMargin(gap), label, forced);
+    // 豆包 hears them well before you see them
+    if (dogHelps() && !stop.dogWarned && left > 0 && left <= site.warnSeconds + 6) {
+      stop.dogWarned = true;
+      sfx('bark');
+      UI.toast('豆包冲着车后狂叫<small>尸群往这边来了，还有一会儿，但别走太远。</small>', 'dog', 2.8, 'warn');
+    }
     if (forced === 'warn' && !stop.warnedWarn) { stop.warnedWarn = true; UI.toast('尸群越来越近了<small>还在外面的话，想想要不要收手。</small>', 'zombie', 2.6); }
     if (forced === 'danger' && !stop.warned) {
       stop.warned = true;
@@ -1903,13 +1929,20 @@
         let ambushAt = Math.random() < (today().ambush || 0) * (D.WEAPONS[st.weapon]?.quiet || 1) ? 0.3 + Math.random() * 0.35 : 2;
         const rescue = spot.id === 'boathouse' && !st.companion;   // 第三章: the cornered dog
         if (rescue) { ambushAt = 0.3; YW.Scav.roadDog?.('cower'); }
+        let growled = false;
         while (!stop.abort && !cancel && ss.progress < 1) {
           await wait(0.06);
           if (stop.abort || cancel) break;
+          // 豆包 smells it first: a growl a moment before the walker comes in, and it holds it back a little
+          if (!growled && !rescue && dogHelps() && ambushAt < 2 && ss.progress >= ambushAt - 0.14) {
+            growled = true;
+            sfx('bark');
+            UI.toast('豆包冲着门口低吼<small>有东西要进来了，准备好。</small>', 'dog', 2.2, 'warn');
+          }
           if (ss.progress >= ambushAt) {
             ambushAt = 2;
             const fightStart = YW.Clock.t;
-            const outcome = await YW.Scav.roadIntrude(today().ambushDanger || 0.5, { tough: !rescue && Math.random() < (today().tough || 0), rescue,
+            const outcome = await YW.Scav.roadIntrude((today().ambushDanger || 0.5) * (dogHelps() && !rescue ? 0.55 : 1), { tough: !rescue && Math.random() < (today().tough || 0), rescue,
               onWon: rescue ? () => joinDog('rescued') : null, cancelled: () => stop.abort || cancel });
             startedAt += YW.Clock.t - fightStart;
             if (rescue) joinDog('fled');
@@ -1933,7 +1966,7 @@
         bank(spot.loot);
         sfx('loot');
         YW.Scav.roadLoot(spot.loot);
-        const fetched = st.companion ? dogFetch(spot) : null;   // 豆包 brings back one more thing
+        const fetched = dogHelps() ? dogFetch(spot) : null;   // 豆包 brings back one more thing (when fed)
         if (fetched) { bank(fetched); YW.Scav.roadDog?.('fetch', fetched); }
       }
       open(from);
@@ -1951,7 +1984,33 @@
     }
     return out;
   }
-  function joinDog(how) {
+  /* 豆包 asks to come along: the player decides. Company, an extra find each search and an early warning when
+     zombies come — for a can and a bottle of water every night out of the bus's own stock. */
+  const DOG_FOOD = { food: 1, water: 1 };
+  async function joinDog(how) {
+    if (st.companion || st.said.dogDeclined || st.dogAsking) return;
+    st.dogAsking = true;
+    const intro = {
+      rescued: '小狗缩在你脚边，蹭了蹭你的腿。红围巾上缝着「豆包」两个字。',
+      fled: '你冲出船屋，那只系红围巾的小狗也跟着跑了出来，一直跟到车门口。',
+      followed: '一只系着红围巾的小狗一路跟着车，跑到了营地，蹲在车门外看着你。',
+    }[how] || '一只系着红围巾的小狗蹲在车门外看着你。';
+    YW.Clock.hold();
+    let take;
+    try {
+      take = await UI.ask('收留豆包吗？', `<p>${intro}</p>
+        <div class="risk">
+          <div>陪着你<b>家的温度每晚 +4</b>夜里守在车边，有它在车里就不冷清</div>
+          <div>帮你找东西<b>每次搜刮多叼回一样</b>它会去闻一圈，叼回同一处的物资</div>
+          <div>提前报警<b>僵尸来前先叫</b>搜刮时僵尸要闯进来，它会先低吼、拖住僵尸；尸群靠近时也会更早冲着车后叫</div>
+          <div>要养它<b>每晚 罐头 1、净水 1</b>从车上的口粮里出；不够时它会饿着，第二天就没力气帮忙</div>
+        </div>`, [{ label: '不带它', value: false }, { label: '收留豆包', value: true, cls: 'primary' }], 'offer');
+    } finally { YW.Clock.release(); st.dogAsking = false; }
+    if (!take) {
+      st.said.dogDeclined = true;
+      UI.toast('豆包没有跟上来<small>它在路边坐了一会儿，转身跑回了码头。</small>', 'dog', 3.2);
+      return;
+    }
     if (st.companion) return;
     st.companion = 'dog';
     S.dog.space = hero().space; S.dog.x = hero().x - 30; S.dog.y = hero().y;
@@ -1962,9 +2021,20 @@
       followed: ['豆包加入了', '一只系着红围巾的小狗一路跟着车，跑到了营地。'],
     }[how] || ['豆包加入了', ''];
     if (how === 'rescued') YW.Scav.roadDog?.('join');
-    UI.toast(`<b>${lines[0]}</b><small>${lines[1]}<br>以后每次搜刮它都会多叼回一样东西，夜里还会守在车边。</small>`, 'dog', 5);
+    UI.toast(`<b>${lines[0]}</b><small>${lines[1]}<br>每晚要喂它罐头 1、净水 1。吃饱了它就帮你找东西、提前报警。</small>`, 'dog', 5);
   }
   G.joinDog = joinDog;
+  // the dog eats after the people: a can and a bottle if the bus has them, otherwise it goes hungry
+  // (no extra finds, no early warning tomorrow, and no warmth tonight)
+  function feedDog() {
+    if (!st.companion) return null;
+    const fed = hasMats(DOG_FOOD);
+    if (fed) for (const [k, n] of Object.entries(DOG_FOOD)) st.inv[k] -= n;
+    st.life.dogHungry = !fed;
+    return fed;
+  }
+  const dogHelps = () => st.companion === 'dog' && !st.life.dogHungry;
+  G.dogHelps = () => !!st && dogHelps();
 
   G.stopAbort = function () {
     const stop = st.road && st.road.stop;
@@ -2104,11 +2174,12 @@
     report.hpChange -= Survival.hurt(st, NIGHT_DRIVE_HP, true);
     report.harms.push('一夜没睡');
     const before = st.warmth;
-    const dog = st.companion ? 4 + (YW.Monet.owned('dogbed') ? 6 : 0) : 0;
+    const dogFed = feedDog();
+    const dog = dogFed ? 4 + (YW.Monet.owned('dogbed') ? 6 : 0) : 0;
     const change = (report.ration === 'meal' ? D.NIGHT.warmMeal : 0) + dog -
       D.NIGHT.shortfall * (Number(!report.ration) + Number(!report.drink));
     st.warmth = clamp(st.warmth + change, 0, 100);
-    st.life.night = { ...report, dog, change: st.warmth - before, drove: true, pulledOver };
+    st.life.night = { ...report, dog, dogFed, change: st.warmth - before, drove: true, pulledOver };
     if (report.death || !h.hp) { runLost(report.death || '连夜赶路，体力耗尽了。'); return; }
     if (Object.keys(report.lost).length) {
       UI.toast(`新鲜食物变质了<small>${UI.lootText(report.lost)}已丢弃。装上冰箱可保鲜。</small>`, 'fridge', 4.5, 'warn');
@@ -3408,11 +3479,12 @@
     const report = Survival.settle(st, Survival.freezing(st.day));
     if (!report) { st.busy = false; return; }
     const before = st.warmth;
-    const dog = st.companion ? 4 + (YW.Monet.owned('dogbed') ? 6 : 0) : 0;
+    const dogFed = feedDog();
+    const dog = dogFed ? 4 + (YW.Monet.owned('dogbed') ? 6 : 0) : 0;
     const change = (report.ration === 'meal' ? D.NIGHT.warmMeal : 0) + dog -
       D.NIGHT.shortfall * (Number(!report.ration) + Number(!report.drink));
     st.warmth = clamp(st.warmth + change, 0, 100);
-    st.life.night = { ...report, dog, change: st.warmth - before };
+    st.life.night = { ...report, dog, dogFed, change: st.warmth - before };
     refreshLife();
     if (report.death) { runLost(report.death); return; }
     if (Object.keys(report.lost).length) {
@@ -3437,7 +3509,8 @@
     const health = night.hpChange < 0 ? ` · ${night.harms.join('、')}，生命 ${night.hpChange}`
       : night.hpChange > 0 ? ` · 睡了一觉，生命 +${night.hpChange}` : '';
     const climate = night.climate && night.climate !== 'off' ? ` · ${POWER.labels[night.climate]}耗电 ${POWER.nightCost} 格` : '';
-    return food + ' · ' + water + (night.dog ? ' · 豆包守夜' : '') + climate + warmth + health;
+    const dog = night.dogFed === false ? ' · 没东西喂豆包，它饿着肚子' : night.dogFed || night.dog ? ' · 豆包吃了罐头和水，守在车边' : '';
+    return food + ' · ' + water + dog + climate + warmth + health;
   }
 
   /* 车况: what a zombie does when it reaches the bus where no crossbow covers it. The front one cracks the
