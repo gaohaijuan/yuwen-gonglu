@@ -304,6 +304,7 @@
       0.005, 0.015 * Math.sin(t * 0.7) + 0.01 * Math.sin(t * 1.9), 0, Math.sin(t * 2.1) * 0.4 * K, 0];
   }
   /* cross-fade between clips when the state changes */
+  const HEAD_SINK = { woman: 1, man: 0, kid: 0 };   // rig units
   function blendPose(h, key, target, t) {
     const r = h._rig || (h._rig = { key, from: target, t0: -1, last: target });
     if (r.key !== key) { r.from = r.last; r.t0 = t; r.key = key; }
@@ -561,7 +562,8 @@
       drawWeapon(g, h.weapon, RIG.pack[0] + 2 * K, RIG.pack[1] + by + chest * 0.5 + packDY + 6 * K, -2.0 - lean * 0.35 + packDY * 0.02);
     }
     // head: drawn before the torso so the scarf wraps over the neck; it trails the body a little
-    const headY = RIG.neckY + by + chest;
+    // the head picture is cut flat under the chin: sink it a little into the scarf so the cut hides behind it
+    const headY = RIG.neckY + by + chest + (HEAD_SINK[cur?.id] ?? 0);
     const nod = life ? (life.id === 'watch' ? 0.09 : life.id === 'drink' ? -0.16 * life.sip : life.id === 'defend' ? -0.21 : life.bed ? 0.18 : 0.12) * life.amount
       : reach ? clamp((reach.y - headY - 12) * 0.009, -0.1, 0.23) * reach.amount
       : cNod;
