@@ -44,7 +44,7 @@
     crossbowNow: { cap: 1, sparks: 50 },
     smgNow: { cap: 1, sparks: 60 },
   };
-  const RULES = { interstitialGap: 180, interstitialGrace: 240, dailySparks: 10, passSparks: 30, mockAdSeconds: 5 };
+  const RULES = { interstitialGap: 900, interstitialGrace: 600, dailySparks: 10, passSparks: 30, mockAdSeconds: 5 };
 
   /* ---------------- persistent wallet ---------------- */
   const today = () => new Date().toISOString().slice(0, 10);

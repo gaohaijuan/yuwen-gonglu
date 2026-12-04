@@ -17,14 +17,15 @@
     hatch: { x: -270, y: -104, w: 40, h: 72 },
     slots: {
       bed: -160, lamp: -50, garden: -80, barrel: 82, engine: -246,
-      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22, toilet: 114, waste: -24,
+      crossbow: -194, shower: -78, table: -29, cabinet: 13, fridge: 40, wardrobe: -121, stove: 78, purifier: -22, toilet: -92, waste: -24,
       ac: 92, battery: 79, screen: -28, frontBow: 224, leftBow: -74, rightBow: 183,
       idle: -36, driver: 177, hatchRoof: -30, dryrack: 151,
     },
     windows: [[-198, -124, 84, 58], [-88, -124, 88, 58], [24, -124, 84, 58]],
     cabWindow: [158, -126, 62, 49],
     driverSeat: { y: -60, booster: 7 },   // booster: cushion for the procedural fallback kid (rigged heroes compute theirs from eye height)
-    toiletSeat: { x: 118, y: -19, footY: -2 },
+    // the toilet sits inside the shower stall (a wet room): tank against the stall's left wall, the user faces the curtain
+    toiletSeat: { x: -96, y: -19, footY: -2 },
     bed: { pillowX: -192, pillowY: -46, mattressY: -42, footX: -106 },
     planters: [[-178, 92], [-76, 92]],
     barrel: { x: 58, w: 48 },
@@ -68,7 +69,7 @@
     stove: { bounds: [53, -75, 52, 75], anchorY: 0, draw: drawStove },
     purifier: { bounds: [-49, -141, 55, 94], anchorY: -106, draw: drawPurifier },
     ac: { bounds: POWER_BOUNDS.ac, anchorY: -132, draw: drawAirConditioner },
-    toilet: { bounds: [93, -49, 34, 49], anchorY: 0, draw: drawToilet },
+    toilet: { bounds: [-104, -49, 34, 49], anchorY: 0, draw: drawToilet },
   };
   const CABIN_FIXTURE_ENTRIES = Object.entries(CABIN_FIXTURES);
 
@@ -836,9 +837,9 @@
       g.beginPath(); g.moveTo(-98, y); g.lineTo(-59, y);
       stroke(g, 0.85, 'rgba(54,96,98,0.52)');
     }
-    g.beginPath(); g.moveTo(-92, -43); g.lineTo(-92, -79); g.quadraticCurveTo(-92, -86, -83, -82);
+    g.beginPath(); g.moveTo(-61, -43); g.lineTo(-61, -79); g.quadraticCurveTo(-61, -86, -66, -83);
     stroke(g, 2.6, '#d7d4c1');
-    g.beginPath(); g.moveTo(-86, -82); g.lineTo(-79, -79);
+    g.beginPath(); g.moveTo(-65, -83); g.lineTo(-72, -80);
     stroke(g, 3.2, '#d7d4c1');
     g.beginPath(); g.moveTo(-98, -93); g.lineTo(-57, -93); stroke(g, 2.3, '#cfc9aa');
     g.beginPath();
@@ -853,6 +854,8 @@
   }
 
   function drawToilet(g) {
+    // drawn as the old door-side toilet, mirrored into the wet room: tank on the left wall, bowl facing right
+    g.save(); g.translate(BUS.slots.toilet, 0); g.scale(-1, 1); g.translate(-114, 0);
     fixturePanel(g, 94, -6, 14, 5, 1.6, '#a98e66', '#705d46');
     g.save(); g.translate(103, -49);
     fixturePanel(g, 8, 5, 14, 22, 3, '#b6c9bd', '#708e86');
@@ -861,6 +864,7 @@
     g.lineTo(8, 46); g.lineTo(20, 46); g.lineTo(18, 37); g.lineTo(22, 30); g.closePath();
     g.fillStyle = '#a8bdb1'; g.fill(); stroke(g, 1.4); g.stroke();
     g.fillStyle = '#e9c88c'; g.fillRect(16, 9, 3, 4);
+    g.restore();
     g.restore();
   }
 
@@ -1059,7 +1063,7 @@
   const partRows = YW.DATA.FURNISHING_PARTS.map((key, index) => [key, 4 + index * 4.6, -64, 1, 0, 0.58]);
   const cratePartRows = partRows.map(([key, x, , cap, spacing, scale]) => [key, x, -23, cap, spacing, scale]);
 
-  const supplyCanX = (bus) => bus.built.toilet > 0.5 ? -38 : BUS.door;
+  const supplyCanX = () => BUS.door;   // the toilet now lives in the shower stall, the door side is free
   Art.cargoSpot = function (bus, key) {
     if (key === 'fuel') return [supplyCanX(bus) + 18, -11];
     if (key === 'rain') return bus.built.barrel
@@ -1186,70 +1190,125 @@
     }
   }
 
+  /* The wet room in use. Shower: the hero steps in behind the curtain still dressed, undresses there (the clothes go
+     over the curtain rail), washes, dries and dresses in the clean set before the curtain opens again. Through the
+     thin curtain only a soft, blurred figure shows. Toilet: the same curtain is simply drawn while seated. */
+  const SHOWER_X = -68;                    // where the bather stands: the right half of the stall, clear of the toilet
   function drawShowerInUse(g, t, pose) {
     const { progress, running, garment } = pose;
+    const shower = pose.id === 'shower';
     const closed = Ease.inOutSine(clamp(Math.min(progress / 0.18, (1 - progress) / 0.18), 0, 1));
     if (closed <= 0) return;
     const x0 = -58 - 43 * closed, x1 = -57, top = -91, bottom = -9;
-    if (running && closed > 0.75) {
+    const T = CLOTHES.shower;
+    if (shower && running && closed > 0.75) {
       for (let i = 0; i < 12; i++) {
         const fall = (t * 2.75 + i * 0.129) % 1;
-        const x = -82.7 + (i % 5 - 2) * (0.55 + fall * 2.6);
+        const x = SHOWER_X - 2.6 + (i % 5 - 2) * (0.55 + fall * 2.6);
         const y = -77 + fall * 66;
         g.beginPath(); g.moveTo(x, y);
         g.lineTo(x + (i % 5 - 2) * 0.46, y + 3.7 + (i % 3));
         stroke(g, 1.15, `rgba(194,232,229,${Math.sin(fall * Math.PI) * 0.78})`);
       }
     }
+    // feet under the hem: boots while dressed, bare feet in between
+    if (shower && closed > 0.6) {
+      const bare = progress >= T.undress + 0.06 && progress < T.dressed - 0.04;
+      for (const dx of [-3.5, 3.5]) {
+        g.beginPath(); Art.rr(g, SHOWER_X + dx - 3, -6, 7, 5, 2);
+        g.fillStyle = bare ? (YW.HERO_META?.[Art.heroId()]?._skin || '#dca98d') : '#5b4637'; g.fill();
+      }
+    }
     g.save();
-    // The foreground curtain keeps the pose in soft silhouette.
+    // the curtain: thin cloth, lit from the stall's lamp side
     g.beginPath();
     g.moveTo(x0, top); g.lineTo(x1, top);
     g.lineTo(x1 + 1, bottom);
     g.quadraticCurveTo(x1 - 10, bottom - 3, x1 - 16, bottom);
     g.quadraticCurveTo(x0 + 5, bottom - 2, x0 - 1, bottom + 1);
     g.quadraticCurveTo(x0 + 1, -54, x0, top); g.closePath();
-    g.fillStyle = Art.vgrad(g, top, bottom, 'rgba(225,180,163,0.90)', 'rgba(169,123,128,0.96)');
+    g.fillStyle = Art.vgrad(g, top, bottom, 'rgba(232,196,180,0.92)', 'rgba(184,140,140,0.95)');
     g.fill(); stroke(g, 1.15, 'rgba(84,62,59,0.9)');
     g.clip();
-    if (progress >= CLOTHES.shower.undress && progress < CLOTHES.shower.dressed) {
-      // A single diffuse shadow on the fabric, clipped to the closed panel at every height.
-      const scrub = running ? Math.sin(t * 4.5) : 0;
-      g.save(); g.translate(-79 + scrub * 0.65, -5);
-      const height = clamp(Art.heroHeight(), 55, 82);
-      g.scale(height / 74, height / 74);
-      g.filter = 'blur(4px)';
-      g.globalAlpha *= 0.38;
-      g.beginPath(); g.ellipse(0, -62, 6.5, 9, -0.09, 0, TAU);
-      g.moveTo(-3, -55); g.quadraticCurveTo(-11, -50, -9, -34);
-      g.lineTo(-8, -7); g.lineTo(6, -7); g.lineTo(8, -36);
-      g.quadraticCurveTo(12, -51, 3, -54); g.closePath();
-      g.moveTo(3, -51); g.quadraticCurveTo(12, -48, 13, -44 + scrub * 2);
-      g.lineTo(4 + scrub * 1.7, -60 + scrub); g.lineTo(7, -62 + scrub);
-      g.quadraticCurveTo(22, -45, 16, -39); g.quadraticCurveTo(11, -37, 4, -44);
-      g.fillStyle = '#624e52'; g.fill();
-      g.restore();
-    }
+    if (shower && closed > 0.6 && progress < CLOTHES.shower.dressed) drawBather(g, t, pose);
     for (let i = 0; i < 5; i++) {
       const x = lerp(x0 + 4, x1 - 4, i / 4);
       const wave = Math.sin(t * 4.5 + i) * closed;
       g.beginPath();
       g.moveTo(x, top + 2); g.bezierCurveTo(x - 1, -69, x + 2 + wave, -28, x + 1, bottom);
-      stroke(g, 1.5, i % 2 ? 'rgba(105,58,72,0.28)' : 'rgba(255,212,179,0.32)');
+      stroke(g, 1.5, i % 2 ? 'rgba(105,58,72,0.22)' : 'rgba(255,222,196,0.3)');
     }
     g.restore();
-    if (pose.fresh && progress < CLOTHES.shower.dressed) {
+    if (!shower) return;
+    // the clothes taken off behind the curtain hang over its rail until the curtain opens again
+    if (garment && closed > 0.6) {
+      if (progress >= T.undress + 0.04) drawFolded(g, -88, top - 1, garment, 0.95);
+    }
+    if (pose.fresh && progress < T.dressed - 0.07) {
       g.beginPath(); g.moveTo(-106, -67); g.lineTo(-106, -61); stroke(g, 1.5, '#806b5b');
       drawGarment(g, -106, -60, pose.fresh, garmentScale(), 1.1 * Math.sin(t * 5));
     }
     if (!running || closed < 0.82) return;
     for (let i = 0; i < 5; i++) {
       const age = (t * 3.6 + i / 5) % 1;
-      const x = -97 + ((i * 11) % 37), y = -6 - Math.sin(age * Math.PI) * 5;
+      const x = -80 + ((i * 11) % 24), y = -6 - Math.sin(age * Math.PI) * 5;
       g.fillStyle = `rgba(180,219,218,${Math.sin(Math.PI * age) * 0.64})`;
       g.fillRect(x + age * 3, y, 1.3, 2);
     }
-    drawSteam(g, -77, -92, t, 0.39);
+    drawSteam(g, SHOWER_X, -92, t, 0.39);
+  }
+
+  /* the soft figure seen through the curtain. Adults read as a warm, skin-toned blur once undressed; the child hero
+     stays a plain neutral shadow throughout. No detail survives the blur and the cloth either way. */
+  function drawBather(g, t, pose) {
+    const T = CLOTHES.shower, p = pose.progress, kid = Art.heroId() === 'kid';
+    const undressing = p >= T.undress && p < T.waterOn - 0.02, dressing = p >= T.dressed - 0.08 && p < T.dressed;
+    const nude = p >= T.undress + 0.06 && p < T.dressed - 0.04;
+    const scrub = pose.running ? Math.sin(t * 4.5) : 0;
+    // arms: up over the head while pulling a top off or on, otherwise washing / at the sides
+    const lift = undressing ? Math.max(0, Math.sin((p - T.undress) / (T.waterOn - T.undress) * Math.PI * 2)) : dressing ? Math.sin((p - T.dressed + 0.08) / 0.08 * Math.PI) : 0;
+    const bend = undressing && p > T.undress + 0.07 ? Math.sin((p - T.undress - 0.07) / 0.05 * Math.PI) * 0.35 : 0;
+    const height = clamp(Art.heroHeight(), 55, 82);
+    g.save();
+    g.translate(SHOWER_X + scrub * 0.6, 0);
+    g.scale(height / 74, height / 74);
+    g.translate(0, -2);
+    g.rotate(bend * 0.4);
+    g.filter = 'blur(3px)';
+    const body = new Path2D();
+    const coat = !nude;
+    const sh = coat ? 9.5 : 7.5, waist = coat ? 9 : 5.6, hip = coat ? 9.5 : 7.4;
+    body.ellipse(0, -63, 6.4, 7.8, 0, 0, TAU);                                  // head
+    body.rect(-2.2, -57, 4.4, 4);                                                 // neck
+    body.moveTo(-sh, -53); body.quadraticCurveTo(0, -56, sh, -53);               // shoulders
+    body.quadraticCurveTo(waist + 1, -45, waist, -38); body.quadraticCurveTo(hip + 0.6, -31, hip, -27);
+    body.lineTo(6.2, -2); body.lineTo(1.3, -2); body.lineTo(0.4, -24); body.lineTo(-0.4, -24); body.lineTo(-1.3, -2);
+    body.lineTo(-6.2, -2); body.lineTo(-hip, -27); body.quadraticCurveTo(-hip - 0.6, -31, -waist, -38);
+    body.quadraticCurveTo(-waist - 1, -45, -sh, -53); body.closePath();
+    const arm = (side, up) => {   // shoulder → elbow → hand, as a thick soft stroke
+      const sx = side * (sh - 1.2), sy = -51;
+      const hx = up ? side * 4 : side * (sh + 1.5) + (side > 0 ? scrub * 2.5 : 0);
+      const hy = up ? -76 : side > 0 && pose.running ? -60 + scrub * 3 : -30;
+      const ex = lerp(sx, hx, 0.5) + side * (up ? 4 : 2.5), ey = lerp(sy, hy, 0.5);
+      g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(ex, ey, hx, hy);
+      g.lineWidth = coat ? 5.2 : 4; g.lineCap = 'round'; g.stroke();
+    };
+    const skin = YW.HERO_META?.[Art.heroId()]?._skin || '#f2b48a';
+    const fill = kid ? 'rgba(98,78,82,0.4)' : nude ? css(mix(skin, '#f2c4aa', 0.45), 0.8) : 'rgba(84,96,102,0.55)';
+    g.fillStyle = g.strokeStyle = fill;
+    g.fill(body);
+    arm(-1, lift > 0.5); arm(1, lift > 0.5 || (nude && pose.running && scrub > 0.6));
+    if (!kid) {
+      // hair: darker over the crown, wet and flatter while the water runs
+      g.fillStyle = nude ? 'rgba(76,56,46,0.55)' : 'rgba(70,58,52,0.5)';
+      g.beginPath(); g.ellipse(0.8, -66 + (pose.running ? 0.8 : 0), 6.8, 5.2, 0, Math.PI * 0.95, Math.PI * 2.05); g.fill();
+      if (nude) {   // a little warmth where the lamp catches the shoulder: a glow, not an outline
+        g.fillStyle = 'rgba(246,202,176,0.35)';
+        g.beginPath(); g.ellipse(-2, -46, 4, 8, 0, 0, TAU); g.fill();
+      }
+    }
+    g.filter = 'none';
+    g.restore();
   }
 
   function drawLaundryBasin(g, bus, t) {
@@ -1259,8 +1318,9 @@
     g.fillStyle = washing ? '#89bbc6' : '#496b6d';
     g.beginPath(); g.ellipse(x, y, 10.5, 3, 0, 0, TAU); g.fill();
     const pieces = bus.clothing?.pieces;
+    const onRail = bus.lifeActivity?.id === 'shower' && bus.lifeActivity.progress < 0.92 ? bus.lifeActivity.garment : null;
     const loose = washing ? bus.lifeActivity.garment
-      : Object.keys(pieces || {}).find((id) => ['dirty', 'wet'].includes(pieces[id].state));
+      : Object.keys(pieces || {}).find((id) => id !== onRail && ['dirty', 'wet'].includes(pieces[id].state));
     if (!loose) return;
     drawFolded(g, x + (washing ? Math.sin(t * 17) * 1.2 : 0), y + 1, loose, 0.8, washing || pieces[loose].state === 'wet');
     if (washing) for (let i = 0; i < 5; i++) {
@@ -1363,7 +1423,7 @@
     if (inside) inside(g);
     if (b.shower > 0.95) {
       drawLaundryBasin(g, bus, t);
-      if (activity?.id === 'shower') drawShowerInUse(g, t, activity);
+      if (activity?.id === 'shower' || activity?.id === 'toilet') drawShowerInUse(g, t, activity);
     }
     // string lights
     if (b.lamp > 0) drawLights(g, bus, t);

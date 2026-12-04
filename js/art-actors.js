@@ -282,7 +282,7 @@
     if (st === 'search') {
       const r = t * 8;
       return [-0.95 + 0.3 * Math.sin(r), -0.45 - 0.35 * Math.sin(r + 1), -0.7 + 0.3 * Math.sin(r + 2.6), -0.55 - 0.25 * Math.sin(r + 3.4),
-        -1.25, 2.1, 0, -0.12, 1.8, 1.15, 0.32, 0.18 + 0.03 * Math.sin(r * 0.5), 0, 0, 0];
+        -1.25, 2.1, -0.32, -0.12, 1.8, -0.32, 0.32, 0.18 + 0.03 * Math.sin(r * 0.5), 0, 0, 0];
     }
     if (st === 'climb') {
       const q = Math.sin(t * 7.5);
@@ -537,14 +537,15 @@
       bendLimb(g, 'legB', RIG.legX.b, hipY, [5 * K, hipY * 0.28], h.restBend, true);
       bendLimb(g, 'legF', RIG.legX.f, hipY, [9 * K, hipY * 0.22], h.restBend, true);
     } else if (life?.id === 'defend') {
-      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3 - 3 * life.amount, -2.6 * K), 1, true);
-      bendLimb(g, 'legF', RIG.legX.f, hipY, local(4 + 4 * life.amount, -2.6 * K), 1, true);
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-3 - 3 * life.amount, -2.6 * K), 1, true, -lean);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local(4 + 4 * life.amount, -2.6 * K), 1, true, -lean);
     } else if ((reach || life?.crouch) && crouch > 0.7) {
-      // a real squat: the front foot steps out so the knee juts forward past the coat;
-      // deeper down the back leg kneels, knee near the floor and the boot on its toes
-      const k = clamp(crouch / (-RIG.hipY * 0.62), 0, 1), kneel = clamp((k - 0.45) / 0.55, 0, 1);
-      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-(3 + 9 * k) * K, -(2.6 + 3 * kneel) * K), 1, true, -1.15 * kneel);
-      bendLimb(g, 'legF', RIG.legX.f, hipY, local((5 + 8 * k) * K, -2.6 * K), 1, true);
+      // a real squat: the front foot steps out so the knee juts forward past the coat, the back foot stays
+      // under the hips. Both boots sit flat on the floor and point the way the body faces (the torso's lean
+      // is undone on the feet, otherwise they tilt and splay)
+      const k = clamp(crouch / (-RIG.hipY * 0.62), 0, 1);
+      bendLimb(g, 'legB', RIG.legX.b, hipY, local(-(2 + 5 * k) * K, -2.6 * K), 1, true, -lean);
+      bendLimb(g, 'legF', RIG.legX.f, hipY, local((5 + 8 * k) * K, -2.6 * K), 1, true, -lean);
     } else if (ik) {
       limbFK(g, 'legB', RIG.legX.b, hipY, 0.06, 0.05, 0);
       limbFK(g, 'legF', RIG.legX.f, hipY, -0.05, 0.05, 0);
@@ -840,8 +841,8 @@
 
   Art.drawHero = function (g, h, t) {
     const pose = h.lifeActivity;
-    // The opaque curtain renderer supplies the diffuse shadow while changing and washing.
-    if (pose?.id === 'shower' && pose.progress >= CLOTHES.shower.undress && pose.progress < CLOTHES.shower.dressed) return;
+    // Behind the closed curtain the wet-room renderer draws the soft figure instead (undressing, washing, dressing).
+    if (pose?.id === 'shower' && pose.progress >= 0.11 && pose.progress < CLOTHES.shower.dressed) return;
     const draw = cur?.ready ? drawHeroRig : drawHeroVector;
     if (h.state === 'sleep' || h.lifeActivity?.id === 'rest') return drawRestingHero(g, h, t, draw);
     if (!cur?.ready && h.lifeActivity) {

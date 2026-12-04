@@ -967,7 +967,7 @@
   const CABIN_PLACES = {
     window: [BUS.slots.crossbow + 20, -1],
     bed: [BUS.slots.bed + 6, 1],
-    shower: [BUS.slots.shower, 1],
+    shower: [BUS.slots.shower + 10, 1],   // the right half of the wet room; the toilet takes the left
     table: [BUS.slots.table - 19, 1],
     cabinet: [BUS.slots.cabinet - 20, 1],
     fridge: [BUS.slots.fridge + 20, -1],
@@ -1404,6 +1404,7 @@
     if (moving) {
       b.speed = U.damp(b.speed, S.look.rain > 0.35 ? 195 : 255, 1.3, dt);
       if (stop.phase === 'approach' && S.site.x - b.x < Math.max(830, -parkOffset() + 490)) offerStop();
+      else if (stop.phase !== 'approach' && r.pursuit && b.x >= r.campPark - CAMP_LEAD) holdCamp();
       else if (stop.phase !== 'approach' && !r.campAsked && b.x >= r.campPark - 900) offerCamp();
       else if (stop.phase !== 'approach' && r.campGo && b.x >= r.campPark - 510) beginPark('camp', r.campPark);
     } else stopDrive();
@@ -1418,13 +1419,50 @@
     }
     if (r.pursuit) {
       S.horde.x = Math.min(S.horde.x + r.hordeV * dt, b.x - 245);
+      autoBolt(b.x - S.horde.x);
       const gap = b.x - S.horde.x;
       if (stop.phase === 'parked' || stop.phase === 'leaving') stopChase(gap);
-      else if (moving && gap > 2450) clearPursuit();
-      else UI.setChase(clamp((gap - 280) / 1500, 0, 1));
+      else if (moving && gap > SHAKE_OFF) {
+        clearPursuit();
+        UI.toast('甩掉尸群了<small>后面的路上看不见它们了。</small>', 'zombie', 2.6);
+      } else {
+        // one scale for the meter whether parked or driving: it reads the same gap, so stopping never makes it jump
+        const site = roadSite();
+        UI.setChase(clamp((gap - site.catchGap) / (SHAKE_OFF - site.catchGap), 0, 1), moving ? '正在甩开尸群' : undefined);
+      }
     }
     UI.setVstat(st.inv.fuel, st.warmth);
     UI.setRouteControls();
+  }
+
+  // nobody pulls into camp with a horde on the bumper: while it is still behind, the camp stays further up the road
+  const CAMP_LEAD = 1500, SHAKE_OFF = 2450;
+  function holdCamp() {
+    const r = st.road, shift = S.bus.x + CAMP_LEAD + 1 - r.campPark;
+    if (shift <= 0 || !S.routeCamp) return;
+    S.routeCamp.x += shift;
+    r.campPark += shift;
+    if (!r.campHeld) {
+      r.campHeld = true;
+      UI.caption('尸群还咬在后面。', '营地先不停，把它们甩开再说。', 3);
+    }
+  }
+
+  // the rear crossbow looks after itself: once the horde closes in on the bus it drops the one in front
+  function autoBolt(gap) {
+    const site = roadSite();
+    if (!st.built.crossbow || S.horde.show < 0.05 || gap > site.catchGap + site.dangerSeconds * site.hordeSpeed + 160) return;
+    // the last bolt stays in the rack for whatever climbs onto the bus
+    if (st.road.bolts < 2 || !G.boltReady('rear')) return;
+    const lead = S.horde.list?.filter((z) => !S.horde.down.has(z)).sort((a, b) => b.dx - a.dx)[0];
+    if (!lead || !G.launchBolt([S.horde.x + lead.dx, W.GROUND + 6 + lead.dy - 44], 'rear')) return;
+    S.horde.down.set(lead, S.t);
+    S.horde.x -= 110;
+    sfx('boltHit');
+    if (!st.road.autoBoltSaid) {
+      st.road.autoBoltSaid = true;
+      UI.toast('车尾弩自动开火<small>射倒了冲在最前面的僵尸。弩箭用完要回营地补。</small>', 'crossbow', 2.6);
+    }
   }
 
   function clearPursuit() {
@@ -1495,7 +1533,8 @@
     const camp = CAMP_BY_ID[today().camp];
     const width = Art.SITES[site.id].w || 300;
     S.site = { id: site.id, x: b.x + (st.day === 1 ? 2900 : 2300) + width * 0.45, state: 0 };
-    S.routeCamp = { id: camp.id, x: S.site.x + Math.max(1050, width / 2 + 720), state: st.life.salvaged[camp.id] ? 1 : 0 };
+    // a proper stretch of road between the day's stop and the camp (about ten seconds at cruising speed)
+    S.routeCamp = { id: camp.id, x: S.site.x + Math.max(1050, width / 2 + 720) + 1600, state: st.life.salvaged[camp.id] ? 1 : 0 };
     st.road.campPark = S.routeCamp.x - campParkOffset(camp.id);
     S.field = null;
     st.road.stop = {
@@ -2882,7 +2921,7 @@
       refreshLife();
       if (st.built.toilet) {
         await toBus(BUS.toiletSeat.x);
-        hero().dir = -1;
+        hero().dir = 1;
         await animate(2.35, (_, progress) => G.setCabinPose('toilet', progress), Ease.linear);
         Survival.relieve(st);
         G.setCabinPose(null);
@@ -3359,7 +3398,8 @@
   function chapterCard(chapter) {
     UI.caption(`${chapter.name} · ${chapter.title}`, chapter.opening || '', 4.2);
     const P = CHAPTER_PACKS.find((x) => x.chapter === chapter.id);
-    if (P && !YW.Monet.owned(P.sku) && !st.said[P.sku]) {
+    // a chapter pack is offered once; after the player turns one down, later packs wait quietly in the shop
+    if (P && !YW.Monet.owned(P.sku) && !st.said[P.sku] && !st.said.packDeclined) {
       st.said[P.sku] = true;
       setTimeout(async () => {
         if (st.phase !== 'dawn' || document.querySelector('#modals .veil')) return;
@@ -3367,6 +3407,7 @@
         const go = await UI.ask(`${YW.Monet.icon(P.sku)} ${p.name}`, `<p>${p.desc}</p><p class="stopline">${P.line}</p>`,
           [{ label: '先不用', value: false }, { label: `¥${p.price} 购买`, value: true, cls: 'primary' }]);
         if (go) await YW.Monet.buy(P.sku);
+        else st.said.packDeclined = true;
       }, 4600);
     }
   }

@@ -110,9 +110,9 @@
     { id: 'purifier', name: '简易净水器', cost: { wood: 2, wire: 1, cloth: 2 }, t: 7, warmth: 5, category: 'cabin',
       eff: '每批用 2 份雨水和 1 份布料处理出 2 份净水。', line: '下次下雨，咱们就能存点喝的水。' },
     { id: 'shower', name: '淋浴隔间', cost: { scrap: 2, cloth: 2, plumbing: 1 }, t: 4, warmth: 8, category: 'cabin',
-      eff: '消耗 1 份净水洗澡，也能在洗衣盆洗衣。用过的水流入车底污水箱。', line: '拉上帘子，外面就安静了一点。' },
+      eff: '淋浴如厕一体的小卫生间：拉上帘子在里面脱衣洗澡，消耗 1 份净水；也能在洗衣盆洗衣。用过的水流入车底污水箱。', line: '拉上帘子，外面就安静了一点。' },
     { id: 'toilet', name: '车载马桶', cost: { scrap: 2, cloth: 1 }, t: 5, warmth: 4, category: 'cabin',
-      eff: '安全如厕。废水流入车底污水箱，停车后可以清理。', line: '夜里再也不用摸黑下车了。' },
+      eff: '装在淋浴间里，淋浴如厕一体，拉上帘子就能用。废水流入车底污水箱，停车后可以清理。', line: '夜里再也不用摸黑下车了。' },
     { id: 'dryrack', name: '车顶晾衣架', cost: { wood: 2, wire: 1 }, t: 4, warmth: 4, category: 'cabin',
       eff: '雨停时把湿衣挂上去。晾干后取回，就能换上。', line: '等雨停，就把洗好的衣服晾出去。' },
     { id: 'battery', name: '生活蓄电池', cost: { scrap: 2, wire: 1, batteryCell: 1 }, t: 5, warmth: 3, category: 'cabin',
@@ -146,7 +146,8 @@
     },
     labels: { clean: '干衣', dirty: '待洗', wet: '洗好待晾', hanging: '晾晒中', dry: '已晾干' },
     drySeconds: 14,
-    // 洗澡: hang the clean change on the hook, curtain, dirty clothes off into the basin, water, dress in the clean set
+    // 洗澡: hang the clean change on the hook, step in and draw the curtain, undress behind it (clothes over the rail),
+    // water, dry and dress in the clean set, open the curtain; the worn clothes then go into the basin
     shower: { undress: 0.2, waterOn: 0.34, waterOff: 0.74, dressed: 0.86 },
   };
   const NIGHT = { food: 1, water: 1, warmMeal: 8, shortfall: 6 };

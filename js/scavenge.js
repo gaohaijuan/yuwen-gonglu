@@ -819,6 +819,8 @@
 
   /* the walker: one tap (or Space) and the hero runs up and bats it out of the room; if it reaches
      the hero first, pay or run */
+  let escapeAskedOn = null;   // the in-game day the "被缠住了" offer last came up
+  const adDay = () => YW.Winter?.active?.() ? 'winter' + YW.Winter.state().day : 'road' + (YW.Game.state?.()?.day ?? 0);
   async function fightIntruder(room, danger = 0, opts = {}) {
     // the brute (chapter 2): big and slow, takes two swings of the bat but only one shot
     const tough = !!opts.tough && Art.hasZombie?.('brute');
@@ -920,9 +922,19 @@
         flying = knockOut(tip);
       }, standoff);
       await flying;
+    } else if (escapeAskedOn === adDay()) {
+      // the "缠住了" offer comes once a day; after that the hero wrestles free on their own and takes a scratch
+      prompt.remove();
+      let flying;
+      await hero.strike(z.x, (tip) => { flying = knockOut(tip); }, standoff);
+      await flying;
+      if (!YW.Winter?.active?.()) YW.Game.loseHealth?.(4, '被僵尸缠了一下，挣开时挂了点彩，生命 −4。');
+      else UI.toast('被僵尸缠了一下，好不容易挣开了', 'zombie', 2.2);
+      result = 'hit';
     } else {
       prompt.remove();
       hero.pose('idle');
+      escapeAskedOn = adDay();
       const pick = await YW.Monet.offer('escapeRoom', {
         title: '被缠住了！', icon: 'video', timer: 6,
         desc: '它挡住了去路。甩开它就能接着搜；不然只能扔下没翻完的地方跑出去。',

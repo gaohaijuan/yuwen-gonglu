@@ -139,8 +139,8 @@
         { cost: { wood: 2, stone: 4 }, reward: '菜园翻好了' });
       if (home.crop < 0) return offer('菜园', '地化开了，可以播种。两晚就能收。', '播种', () => { home.crop = 0; },
         { cost: { seed: 1 }, sound: 'place', reward: '种下了' });
-      if (home.crop === 2) return offer('菜成熟了', '摘下来今晚就能吃，还能留一粒种子。', '收菜', () => { home.crop = -1; add({ food: 4, seed: 1 }); },
-        { reward: '+食物 4 · 菜种 1', sound: 'loot', ready: true });
+      if (home.crop === 2) return offer('菜成熟了', '摘下来今晚就能吃，还能留一粒种子。', '收菜', () => { home.crop = -1; add({ food: 3, seed: 1 }); },
+        { reward: '+食物 3 · 菜种 1', sound: 'loot', ready: true });
       return offer('菜园', `菜苗 ${home.crop}/2，过夜后再来看。`);
     }
     if (id === 'pond') {
@@ -148,8 +148,8 @@
         { cost: { stone: 6, wood: 2 }, reward: '鱼塘挖好了' });
       if (home.fish < 0) return offer('鱼塘', '从河里捞几条活鱼放进去，三晚后能捞。', '放鱼苗', () => { home.fish = 0; },
         { cost: { food: 1 }, sound: 'place', reward: '鱼苗下塘了' });
-      if (home.fish === 2) return offer('鱼长大了', '捞一半，留一半接着养。', '捞鱼', () => { home.fish = 1; add({ food: 5 }); },
-        { reward: '+食物 5', sound: 'loot', ready: true });
+      if (home.fish === 2) return offer('鱼长大了', '捞一半，留一半接着养。', '捞鱼', () => { home.fish = 1; add({ food: 3 }); },
+        { reward: '+食物 3', sound: 'loot', ready: true });
       return offer('鱼塘', `塘里的鱼 ${home.fish}/2，过夜后再来看。`);
     }
     if (id === 'cabin') {
@@ -184,8 +184,8 @@
   function riverTask() {
     if (spring()) {
       if (home.picked.includes('river')) return offer('松溪', '今天的网已经收过了。');
-      return offer('松溪', '冰化了，在河湾下一张网。', '下网捕鱼', () => { home.picked.push('river'); add({ food: 3 }); },
-        { reward: '+食物 3', sound: 'loot' });
+      return offer('松溪', '冰化了，在河湾下一张网。', '下网捕鱼', () => { home.picked.push('river'); add({ food: 2 }); },
+        { reward: '+食物 2', sound: 'loot' });
     }
     if (!home.hole) return offer('结冰的河', '冰面有一掌厚。用斧头和铁条凿个冰洞，以后天天能下钩。', '凿冰洞',
       () => { home.hole = true; }, { reward: '冰洞凿开了' });

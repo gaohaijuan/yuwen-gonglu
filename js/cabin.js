@@ -9,7 +9,7 @@
     { id: 'window', item: 'crossbow', name: '车尾弩', bounds: Art.rearBowBounds, actions: ['defend'] },
     { id: 'bed', item: 'bed', name: '小床', bounds: [-218, -63, 116, 63], actions: ['rest', 'bedRead', 'drawer'] },
     { id: 'wardrobe', item: 'wardrobe', name: '衣柜', bounds: Art.storageBounds.wardrobe, actions: ['wardrobe'] },
-    { id: 'shower', item: 'shower', name: '淋浴间', bounds: [-104, -114, 55, 114], actions: ['shower', 'washClothes'] },
+    { id: 'shower', item: 'shower', name: '淋浴间', bounds: [-80, -114, 31, 114], actions: ['shower', 'washClothes'] },
     { id: 'table', item: 'table', name: '小餐桌', bounds: [-56, -57, 54, 57], actions: ['eat', 'drink', 'read', 'coat'] },
     { id: 'cabinet', item: 'cabinet', name: '储物柜', bounds: Art.storageBounds.cabinet, actions: ['storage'] },
     { id: 'fridge', item: 'fridge', name: '车载冰箱', bounds: Art.storageBounds.fridge, actions: ['fridge', 'drink'] },
@@ -18,7 +18,7 @@
     { id: 'screen', item: 'screen', name: '幕布', bounds: Art.screenBounds, actions: ['project'] },
     { id: 'ac', item: 'ac', name: '空调', bounds: Art.powerBounds.ac, actions: ['climate'] },
     { id: 'battery', item: 'battery', name: '蓄电池', bounds: Art.powerBounds.battery, actions: ['batteryCheck'] },
-    { id: 'toilet', item: 'toilet', name: '马桶', bounds: [107, -49, 20, 49], actions: ['toilet'] },
+    { id: 'toilet', item: 'toilet', name: '马桶', bounds: [-104, -60, 24, 60], actions: ['toilet'] },
     { id: 'dryrack', item: 'dryrack', name: '晾衣架', bounds: Art.rackBounds, actions: ['dryrack'] },
   ];
   const activities = {
@@ -400,7 +400,7 @@
       }
       const running = !!action.showerStarted && p < timing.waterOff;
       G.setCabinPose('shower', p, { garment: action.garment, fresh: action.fresh, running });
-      setText(el.doing, p < timing.undress ? '挂好干净衣服，拉上浴帘' : p < timing.waterOn ? '脱下脏衣服，放进洗衣盆'
+      setText(el.doing, p < timing.undress ? '挂好干净衣服，进去拉上浴帘' : p < timing.waterOn ? '在帘子后脱下衣服，搭在帘杆上'
         : running ? '放水冲洗' : p < timing.dressed ? '关水擦干' : `换上${CLOTHES.items[action.fresh].name}`);
     } else G.setCabinPose(action.id, action.progress);
     if (storageAction(action.id)) {
