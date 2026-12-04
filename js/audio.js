@@ -123,20 +123,21 @@
     if (!ctx || ctx.state !== 'running') return;
     const S = YW.Scene, look = S.look, b = S.bus;
     const paused = YW.Clock.paused;
+    const speed = Math.abs(b.speed);   // backing up sounds like driving, not like a negative engine
     const inside = S.hero.space === 'bus';
     set(muffle.frequency, inside ? 850 : 11000, 0.35);
-    set(amb.windG.gain, paused ? 0.04 : 0.14 + 0.08 * Math.sin(S.t * 0.27) ** 2 + b.speed * 0.0005);
+    set(amb.windG.gain, paused ? 0.04 : 0.14 + 0.08 * Math.sin(S.t * 0.27) ** 2 + speed * 0.0005);
     set(amb.rainG.gain, look.rain * 0.3);
     set(amb.sirenG.gain, paused ? 0 : look.sirens * 0.03);
     const H = S.horde;
     const near = H.show > 0.02 ? U.clamp(1 - (b.x - H.x - 250) / 1400, 0, 1) : 0;
     set(amb.hordeG.gain, paused ? 0 : H.show * near * 0.26 + look.farHorde * 0.03);
     const run = b.running ? 1 : 0;
-    set(amb.engG.gain, paused ? run * 0.02 : run * (0.05 + b.speed * 0.00018) + b.shake * 0.03, 0.15);
-    const rpm = 38 + b.speed * 0.09 + b.shake * 8;
+    set(amb.engG.gain, paused ? run * 0.02 : run * (0.05 + speed * 0.00018) + b.shake * 0.03, 0.15);
+    const rpm = 38 + speed * 0.09 + b.shake * 8;
     set(amb.eng1.frequency, rpm, 0.2);
     set(amb.eng2.frequency, rpm * 2.01, 0.2);
-    set(amb.engF.frequency, 160 + b.speed * 1.2, 0.3);
+    set(amb.engF.frequency, 160 + speed * 1.2, 0.3);
     set(amb.humG.gain, inside ? b.lampOn * 0.006 : 0, 0.6);
     const radio = YW.Game.state()?.survival.radio;
     const track = radio?.on && YW.Survival.TRACKS.find((entry) => entry.id === radio.station);

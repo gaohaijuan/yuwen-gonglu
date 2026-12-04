@@ -1424,9 +1424,9 @@
     if (moving) {
       b.speed = U.damp(b.speed, S.look.rain > 0.35 ? 195 : 255, 1.3, dt);
       if (stop.phase === 'approach' && S.site.x - b.x < Math.max(830, -parkOffset() + 490)) offerStop();
-      else if (stop.phase !== 'approach' && r.pursuit && b.x >= r.campPark - CAMP_LEAD) holdCamp();
-      else if (stop.phase !== 'approach' && !r.campAsked && b.x >= r.campPark - 900) offerCamp();
+      else if (stop.phase !== 'approach' && !r.campAsked && b.x >= r.campPark - CAMP_NOTICE) offerCamp();
       else if (stop.phase !== 'approach' && r.campGo && b.x >= r.campPark - 510) beginPark('camp', r.campPark);
+      else if (stop.phase !== 'approach' && !r.campGo && !r.pursuit && !r.passedAsked && b.x > r.campPark + 350) passedCamp();
     } else stopDrive();
     if (b.speed > 5 && st.inv.fuel > 0) {
       r.burn += dt * D.RULES.fuelBurn * Math.min(1.2, b.speed / 255);
@@ -1447,26 +1447,17 @@
         UI.toast('甩掉尸群了<small>后面的路上看不见它们了。</small>', 'zombie', 2.6);
       } else {
         // one scale for the meter whether parked or driving: it reads the same gap, so stopping never makes it jump
-        const site = roadSite();
-        UI.setChase(clamp((gap - site.catchGap) / (SHAKE_OFF - site.catchGap), 0, 1), moving ? '正在甩开尸群' : undefined);
+        UI.setChase(chaseMargin(gap), moving ? '正在甩开尸群' : undefined);
       }
     }
     UI.setVstat(st.inv.fuel, st.warmth);
     UI.setRouteControls();
   }
 
-  // nobody pulls into camp with a horde on the bumper: while it is still behind, the camp stays further up the road
-  const CAMP_LEAD = 1500, SHAKE_OFF = 2450;
-  function holdCamp() {
-    const r = st.road, shift = S.bus.x + CAMP_LEAD + 1 - r.campPark;
-    if (shift <= 0 || !S.routeCamp) return;
-    S.routeCamp.x += shift;
-    r.campPark += shift;
-    if (!r.campHeld) {
-      r.campHeld = true;
-      UI.caption('尸群还咬在后面。', '营地先不停，把它们甩开再说。', 3);
-    }
-  }
+  // the horde is shaken off once it falls this far behind a moving bus; the chase meter uses the same scale
+  // whether the bus is moving or parked, so stopping never makes it jump
+  const SHAKE_OFF = 2450, CAMP_NOTICE = 1500;
+  const chaseMargin = (gap) => clamp((gap - roadSite().catchGap) / (SHAKE_OFF - roadSite().catchGap), 0, 1);
 
   // the rear crossbow looks after itself: once the horde closes in on the bus it drops the one in front
   function autoBolt(gap) {
@@ -1553,8 +1544,9 @@
     const camp = CAMP_BY_ID[today().camp];
     const width = Art.SITES[site.id].w || 300;
     S.site = { id: site.id, x: b.x + (st.day === 1 ? 2900 : 2300) + width * 0.45, state: 0 };
-    // a proper stretch of road between the day's stop and the camp (about ten seconds at cruising speed)
-    S.routeCamp = { id: camp.id, x: S.site.x + Math.max(1050, width / 2 + 720) + 1600, state: st.life.salvaged[camp.id] ? 1 : 0 };
+    // a proper stretch of road between the day's stop and the camp (about twenty seconds at cruising speed):
+    // long enough to shake off a horde from the stop before the camp comes up
+    S.routeCamp = { id: camp.id, x: S.site.x + Math.max(1050, width / 2 + 720) + 3800, state: st.life.salvaged[camp.id] ? 1 : 0 };
     st.road.campPark = S.routeCamp.x - campParkOffset(camp.id);
     S.field = null;
     st.road.stop = {
@@ -1608,13 +1600,13 @@
 
   function campParkOffset(id) { return id === 'campHarbor' ? 640 : 407; }
 
-  function beginPark(place, target) {
+  function beginPark(place, target, reverse = false) {
     const stop = st.road.stop;
     stop.resumePhase = place === 'shoulder' ? stop.phase : 'done';
     stop.place = place;
     stop.rooms = stop.area = stop.roadside = null;   // rooms belong to this parking place
     stop.phase = 'braking';
-    stop.target = Math.max(S.bus.x, target);
+    stop.target = reverse ? target : Math.max(S.bus.x, target);
     stop.inspecting = false;
     stop.leaving = stop.caught = stop.closeCall = stop.warned = stop.warnedWarn = false;
     if (place !== 'site') {
@@ -1628,13 +1620,18 @@
     if (st?.phase !== 'road' || r.ending || !stop || st.fieldTrip || stop.inside || stop.leaving || stop.phase === 'offer') return null;
     const supply = CAMP_BY_ID[today().camp];
     if (stop.phase === 'braking') return { label: '正在靠边停车', detail: '', disabled: true };
-    if (stop.phase === 'parked') return {
-      label: stop.place === 'camp' ? (canNightDrive() ? '扎营 / 连夜赶路' : '在这里扎营') : '继续开车',
-      detail: stop.place === 'camp' ? supply.name : '也可下车步行',
-      disabled: st.busy || !!stop.active,
-    };
+    if (stop.phase === 'parked') return stop.place === 'camp' && r.pursuit
+      ? { label: '尸群追来了 · 开车走', detail: '甩开它们再回来扎营', disabled: st.busy || !!stop.active }
+      : {
+        label: stop.place === 'camp' ? (canNightDrive() ? '扎营 / 连夜赶路' : '在这里扎营') : '继续开车',
+        detail: stop.place === 'camp' ? supply.name : '也可下车步行',
+        disabled: st.busy || !!stop.active,
+      };
     if (!cruising(stop)) return null;
-    return { label: '靠边停车', detail: stop.phase === 'approach' ? roadSite().name : supply.name, disabled: st.busy || r.pursuit };
+    // near the camp the button offers it; otherwise pull over anywhere (also with a horde behind: it keeps coming)
+    if (stop.phase !== 'approach' && !r.campGo && Math.abs(S.bus.x - r.campPark) < CAMP_NOTICE)
+      return { label: '到营地停车', detail: supply.name, disabled: st.busy };
+    return { label: '靠边停车', detail: stop.phase === 'approach' ? roadSite().name : supply.name, disabled: st.busy };
   };
 
   G.routeAction = function () {
@@ -1642,6 +1639,12 @@
     if (!control || control.disabled || nearInputLocked()) return;
     if (st.road.stop.phase === 'parked') { G.stopLeave(); return; }
     YW.Cabin.close();
+    if (control.label === '到营地停车') {
+      const r = st.road;
+      r.campGo = true;
+      if (S.bus.x >= r.campPark - 510) beginPark('camp', r.campPark, S.bus.x > r.campPark);
+      return;
+    }
     beginPark('shoulder', Math.min(st.road.campPark, S.bus.x + Math.max(60, S.bus.speed * 0.94)));
   };
 
@@ -1650,6 +1653,11 @@
     if (stop.phase === 'offer') return;
     if (stop.phase === 'braking') {
       const d = stop.target - b.x;
+      if (d < -1.5) {   // backing up to a camp we drove past
+        b.speed = -Math.min(420, Math.sqrt(2 * 90 * -d) + 25);
+        if (-d < 4) { b.x = stop.target; b.speed = 0; parkArrive(); }
+        return;
+      }
       b.speed = Math.min(Math.max(b.speed, 40), Math.sqrt(2 * 75 * Math.max(0, d)));
       if (d < 1.5) { b.x = stop.target; b.speed = 0; parkArrive(); }
       return;
@@ -1666,7 +1674,6 @@
     b.running = false;
     b.head = 0;
     if (stop.place === 'site') stop.stopped = true;
-    if (stop.place === 'camp') clearPursuit();
     if (st.road.pursuit) showHold();
     renderStop();
     UI.caption(stop.place === 'camp' ? `到了${CAMP_BY_ID[today().camp].short}。` : '车停稳了。',
@@ -1724,10 +1731,10 @@
   function stopChase(gap) {
     const stop = st.road.stop;
     const site = roadSite();
-    const left = (gap - site.catchGap) / site.hordeSpeed;
+    const left = (gap - site.catchGap) / Math.max(1, st.road.hordeV || site.hordeSpeed);
     const forced = left <= site.dangerSeconds ? 'danger' : left <= site.warnSeconds ? 'warn' : 'safe';
     const label = left > 0 ? `还能停约 ${Math.ceil(left)} 秒` : '追上来了！';
-    const stt = UI.setChase(clamp(left / stopWindow(site), 0, 1), label, forced);
+    const stt = UI.setChase(chaseMargin(gap), label, forced);
     if (forced === 'warn' && !stop.warnedWarn) { stop.warnedWarn = true; UI.toast('尸群越来越近了<small>还在外面的话，想想要不要收手。</small>', 'zombie', 2.6); }
     if (forced === 'danger' && !stop.warned) {
       stop.warned = true;
@@ -1974,6 +1981,21 @@
     const stop = st.road && st.road.stop;
     if (st.phase !== 'road' || !stop || stop.phase !== 'parked' || stop.leaving || st.busy || YW.Clock.paused) return;
     let drive = false;
+    if (stop.place === 'camp' && st.road.pursuit) {
+      // no camping with the horde at the door: get going, come back once it is shaken off
+      YW.Cabin.close();
+      stop.leaving = true;
+      hideHold();
+      renderStop();
+      await settleHero();
+      if (stop.caught) return;
+      await boardAndBank(BUS.slots.driver - 22);
+      if (stop.caught) return;
+      st.road.campGo = false;
+      st.road.passedAsked = false;
+      driveOff(true);
+      return;
+    }
     if (stop.place === 'camp' && canNightDrive()) {
       const pick = await campChoice(true);
       if (!pick || st.road?.stop !== stop || stop.phase !== 'parked' || stop.leaving) return;
@@ -2020,17 +2042,37 @@
     buttons.push({ label: '连夜赶路', value: 'drive' }, { label: parked ? '扎营过夜' : '去营地停车', value: 'camp', cls: 'primary' });
     return UI.ask(parked ? `在${camp.short}过夜？` : `前方：${camp.name}`, body, buttons, 'offer');
   }
-  async function offerCamp() {
-    const r = st.road;
+  // the camp is offered, not imposed: the bus keeps driving and the route button turns into 「到营地停车」.
+  // Story nights (the floodgate, the harbour) still need the stop, so the bus pulls in by itself then.
+  function offerCamp() {
+    const r = st.road, camp = CAMP_BY_ID[today().camp];
     r.campAsked = true;
-    if (!canNightDrive()) { r.campGo = true; return; }
+    if (!canNightDrive()) {
+      r.campGo = true;
+      UI.toast(`前方：${camp.name}<small>今晚必须在这里停：${today().nightEvent === 'gate' ? '要守到水闸打开' : '这是最后一晚'}。</small>`, 'house', 3.6);
+      return;
+    }
+    UI.toast(`前方：${camp.name}<small>想在这里过夜就点上方「到营地停车」；不停也行，接着往前开。</small>`, 'house', 4.2);
+    UI.setRouteControls();
+  }
+
+  // drove past the camp without stopping: back up to it, or make it a night drive
+  async function passedCamp() {
+    const r = st.road, camp = CAMP_BY_ID[today().camp];
+    r.passedAsked = true;
     YW.Clock.paused = true;
-    const pick = await campChoice(false);
+    const night = canNightDrive();
+    const pick = await UI.ask(`开过了${camp.short}`, `<p>前面没有能过夜的地方了。可以倒回${camp.name}扎营，也可以连夜赶路。</p>
+      <div class="risk"><div>倒回营地<b>睡一觉</b>生命慢慢恢复，还能搜营地的补给</div>
+      ${night ? `<div>连夜赶路<b>生命 −${NIGHT_DRIVE_HP}</b>天亮时已在下一段路上</div>` : ''}</div>`,
+      [...(night ? [{ label: '连夜赶路', value: 'drive' }] : []), { label: '倒回营地', value: 'camp', cls: 'primary' }], 'offer');
     YW.Clock.paused = false;
     if (st.road !== r || st.phase !== 'road') return;
-    if (pick === 'drive') nightDrive(false);
-    else r.campGo = true;
+    if (pick === 'drive') { nightDrive(false); return; }
+    r.campGo = true;
+    beginPark('camp', r.campPark, true);
   }
+
 
   async function nightDrive(parked) {
     const run = st;
@@ -2043,7 +2085,11 @@
       // too cold to push on without a coat: pull into the camp after all
       st.busy = false;
       st.road.ending = false;
-      if (parked) { st.road.stop.leaving = false; renderStop(); } else st.road.campGo = true;
+      if (parked) { st.road.stop.leaving = false; renderStop(); }
+      else {
+        st.road.campGo = true;
+        if (S.bus.x > st.road.campPark + 50) beginPark('camp', st.road.campPark, true);   // already past it: back up
+      }
       refreshLife();
       return;
     }
@@ -2201,6 +2247,8 @@
   function driveOff(fled) {
     const stop = st.road.stop, b = S.bus, h = hero();
     st.fieldTrip = null;
+    // leaving a camp (the horde got there too): it is offered again once the horde is shaken off
+    if (stop.place === 'camp') { st.road.campGo = false; st.road.passedAsked = false; }
     stop.phase = stop.resumePhase;
     stop.leaving = stop.caught = false;
     S.field = null;
