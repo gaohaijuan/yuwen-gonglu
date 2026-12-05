@@ -90,6 +90,7 @@
 
   Ds.has = (siteId) => !!DISTRICTS[siteId];
   Ds.active = () => !!d;
+  Ds.debug = () => d;   // test hook: the open district's live state (bus, horde, searching…)
 
   /* open the district for today's stop. hooks: { day, ambush, ambushDanger, tough, site, bank(loot), done(stats), hurt(), bolt() } */
   Ds.open = function (siteId, hooks) {
@@ -162,14 +163,16 @@
 
   async function go(slot) {
     if (!d || d.moving || d.searching || d.done[slot]) return;
+    const me = d;   // this district: if it is closed meanwhile (death, back to the title), stop here
     if (d.at.slot !== slot) await driveTo(route(d.at.slot, slot), slot);
-    if (!d) return;
+    if (d !== me) return;
     d.at = { main: SLOTS[slot].junction, slot };
     await search(slot);
   }
 
   async function search(slot) {
-    const p = d.def.places[slot], hooks = d.hooks, Scav = YW.Scav;
+    const p = d.def.places[slot], hooks = d.hooks, Scav = YW.Scav, me = d;
+    const gone = () => d !== me;   // closed while searching (death, back to the title): a later district is not ours
     d.searching = slot; sync();
     // noise: the noisy ones always bring the dead, the quiet ones sometimes
     if (!d.alarm && (p.noisy || Math.random() < 0.35)) raiseAlarm();
@@ -177,17 +180,17 @@
     el.style.visibility = 'hidden';   // the close-up takes the screen; the map comes back afterwards
     Scav.openRoad({ id: p.id, duration: p.dur, bag: {}, onSearch: () => { started = true; }, onAbort: () => { left = true; }, onLeave: () => { left = true; },
       backLabel: '回到车上' });
-    while (!started && !left && d) await YW.wait(0.05);
-    if (started && !left && d) {
+    while (!started && !left && !gone()) await YW.wait(0.05);
+    if (started && !left && !gone()) {
       let t0 = YW.Clock.t, ambush = Math.random() < (hooks.ambush || 0) ? 0.3 + Math.random() * 0.35 : 2;
       for (;;) {
         await YW.wait(0.05);
-        if (left || !d || d.caught) break;
+        if (left || gone() || d.caught) break;
         const q = clamp((YW.Clock.t - t0) / p.dur, 0, 1);
         if (q >= ambush) {
           ambush = 2;
           const f0 = YW.Clock.t;
-          const r = await Scav.roadIntrude(hooks.ambushDanger || 0.5, { tough: Math.random() < (hooks.tough || 0), cancelled: () => left || !d || d.caught });
+          const r = await Scav.roadIntrude(hooks.ambushDanger || 0.5, { tough: Math.random() < (hooks.tough || 0), cancelled: () => left || gone() || d.caught });
           t0 += YW.Clock.t - f0;
           if (r === 'fled') { left = true; break; }
         }
@@ -195,17 +198,18 @@
         if (q >= 1) { done = true; break; }
       }
     }
-    if (done && d && !d.caught) {
+    if (done && !gone() && !d.caught) {
       YW.Audio?.sfx('loot');
       Scav.roadLoot(p.loot);
       await YW.wait(1.2);
+      if (gone()) return;
       hooks.bank(p.loot, p.id);
       for (const [k, n] of Object.entries(p.loot)) d.found[k] = (d.found[k] || 0) + n;
       d.done[slot] = true;
     }
+    if (gone()) return;   // close() already shut the close-up
     Scav.closeRoad();
     if (el) el.style.visibility = '';
-    if (!d) return;
     if (d.caught) {
       d.caught = false;
       UI.toast('尸群围到车边<small>没翻完的东西只能扔下，赶紧开车。</small>', 'zombie', 3, 'warn');
@@ -240,7 +244,7 @@
     const gap = dist(h.p, [d.bus[0], d.bus[1]]);
     h.gap = gap;
     // the rear crossbow keeps them off while it has bolts (the last one stays for the boarders)
-    if (gap < CATCH * 3 && d.hooks.bolt?.() && d.t - h.shot > 1.5) {
+    if (gap < CATCH * 3 && d.t - h.shot > 1.5 && d.hooks.bolt?.()) {   // the cooldown first: no bolt spent while reloading
       h.shot = d.t;
       const back = along(h.p, [MAIN[0]], 30);
       h.p = [back[0], back[1]];
@@ -259,17 +263,20 @@
 
   async function leave() {
     if (!d || d.moving || d.searching) return;
+    const me = d;
     await driveTo(route(d.at.slot, null), null);
-    close(true);
+    if (d === me) close(true);
   }
 
   function close(finished) {
     if (!d) return;
-    const { hooks, found } = d;
-    cancelAnimationFrame(raf);
+    const { hooks, found, moving, searching } = d;
+    cancelAnimationFrame(raf); raf = 0;
+    if (searching) YW.Scav.closeRoad();   // the close-up of the place being searched goes too
     el?.remove(); el = null;
     document.body.classList.remove('in-district');
     d = null;
+    moving?.resolve();   // a drive in progress ends; its go() sees the district is gone and stops
     if (finished) hooks.done(found);
   }
   Ds.close = () => close(false);

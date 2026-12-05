@@ -611,6 +611,7 @@
   }
 
   function resetRunUI() {
+    YW.District.close();   // a district map left open (died in it) would keep running and block the next one
     YW.Winter.close();
     YW.Cabin.close();
     YW.SurvivalUI.close();
@@ -3672,6 +3673,7 @@
   };
 
   async function runLost(reason) {
+    YW.District.close();   // stop the district map at once: its horde must not keep hurting behind the dialog
     YW.Cabin.close();
     YW.SurvivalUI.close();
     YW.VehicleDefense.reset();
